@@ -2,6 +2,8 @@
 	import { onMount, tick } from 'svelte';
 	import { get } from 'svelte/store';
 	import { preventChordOverlap } from '#lib/client/chord-layout.js';
+	import { chordDiagramShapes, type ChordDiagramInstrument } from '#lib/client/chord-diagrams.js';
+	import type { ChordDiagramShape } from '#lib/client/chord-diagram-types.js';
 	import { chorusMode, initChorusMode } from '#lib/client/chorus-preference.js';
 	import { generalToneOffset, generalViewerSettings } from '#lib/client/viewer-defaults.js';
 	import {
@@ -14,8 +16,10 @@
 	import type { Song } from '#lib/client/types.js';
 	import {
 		chorusModes,
+		viewerInstruments,
 		viewerNotations,
-		type SongViewerPinUpdate
+		type SongViewerPinUpdate,
+		type ViewerInstrument
 	} from '#lib/core/viewer-preferences.js';
 	import {
 		defaultBisDisplayConfig,
@@ -31,6 +35,7 @@
 		transposeSongKey
 	} from '#lib/client/viewer-music.js';
 	import SongLine from './SongLine.svelte';
+	import ChordDiagramDialog from './ChordDiagramDialog.svelte';
 	import HighlightedText from './HighlightedText.svelte';
 	import Icon from './Icon.svelte';
 
@@ -47,6 +52,8 @@
 	const viewerId = $props.id();
 	let notation = $state<Notation>(generalViewerSettings.notation);
 	let notationInitialized = $state(false);
+	let instrument = $state<ViewerInstrument>(generalViewerSettings.instrument);
+	let instrumentInitialized = $state(false);
 	let chorusDisplay = $state<ChorusMode>('label');
 	let semitones = $state(0);
 	let toneInitialized = $state(false);
@@ -57,7 +64,14 @@
 	});
 	let library = $state.raw<typeof import('chordsheetjs') | null>(null);
 	let loadError = $state<string | null>(null);
-	let openMenu = $state<'transpose' | 'notation' | 'chorus' | 'zoom' | null>(null);
+	let openMenu = $state<'transpose' | 'notation' | 'instrument' | 'chorus' | 'zoom' | null>(null);
+	let chordDialog = $state<{
+		label: string;
+		symbol: string;
+		shapes: ChordDiagramShape[];
+		loading: boolean;
+	} | null>(null);
+	let chordDialogRequest = 0;
 	let returnReference = $state<{ sourceIndex: number; targetSourceIndex: number } | null>(null);
 	let pendingChorusFrame: number | null = null;
 	let chorusNavigation = 0;
@@ -69,6 +83,12 @@
 		roman: 'roman',
 		hidden: 'hiddenNotation'
 	} as const;
+	const instrumentLabels = {
+		guitar: 'guitar',
+		ukulele: 'ukulele',
+		piano: 'piano'
+	} as const;
+	const instrumentBadges = { guitar: 'G', ukulele: 'U', piano: 'P' } as const;
 
 	onMount(() => {
 		initChorusMode();
@@ -118,6 +138,12 @@
 			notationInitialized = true;
 		}
 	});
+	$effect(() => {
+		if (!instrumentInitialized) {
+			instrument = song.pinnedInstrument ?? generalViewerSettings.instrument;
+			instrumentInitialized = true;
+		}
+	});
 
 	$effect(() => {
 		if (!toneInitialized && originalKey) {
@@ -161,6 +187,15 @@
 		}
 	}
 
+	async function toggleInstrumentPin(mode: ChordDiagramInstrument) {
+		const unpinning = song.pinnedInstrument === mode;
+		const previous = instrument;
+		if (!unpinning) instrument = mode;
+		if (!(await savePin({ pinnedInstrument: unpinning ? null : mode })) && instrument === mode) {
+			instrument = previous;
+		}
+	}
+
 	async function toggleChorusPin(mode: ChorusMode) {
 		const unpinning = song.pinnedChorusMode === mode;
 		const previous = chorusDisplay;
@@ -175,6 +210,11 @@
 
 	function chooseNotation(mode: Notation) {
 		notation = mode;
+		openMenu = null;
+	}
+
+	function chooseInstrument(value: ViewerInstrument) {
+		instrument = value;
 		openMenu = null;
 	}
 
@@ -316,6 +356,22 @@
 		chorusNavigation++;
 		returnReference = null;
 	}
+	async function openChordDiagram(label: string, symbol: string) {
+		if (!library) return;
+		const request = ++chordDialogRequest;
+		chordDialog = { label, symbol, shapes: [], loading: true };
+		try {
+			const shapes = await chordDiagramShapes(library, content, symbol, instrument);
+			if (request === chordDialogRequest) chordDialog = { label, symbol, shapes, loading: false };
+		} catch {
+			if (request === chordDialogRequest)
+				chordDialog = { label, symbol, shapes: [], loading: false };
+		}
+	}
+	function closeChordDiagram() {
+		chordDialogRequest++;
+		chordDialog = null;
+	}
 </script>
 
 <svelte:window
@@ -355,7 +411,11 @@
 
 {#snippet renderPart(part: PreviewPart)}
 	{#if part.kind === 'line'}
-		<SongLine line={part} {query} />
+		<SongLine
+			line={part}
+			{query}
+			onChordClick={(label, symbol) => void openChordDiagram(label, symbol)}
+		/>
 	{:else if part.kind === 'capo'}
 		{@render capoDiagram(part.fret)}
 	{:else}
@@ -481,6 +541,55 @@
 										disabled={pinBusy}
 										aria-label={`${t($locale, song.pinnedNotation === mode ? 'unpinSetting' : 'pinSetting')}: ${t($locale, notationLabels[mode])}`}
 										onclick={() => toggleNotationPin(mode)}
+									>
+										<Icon name="pin" size={14} />
+									</button>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</div>
+				<div class="viewer-instrument-control viewer-menu-control">
+					<button
+						type="button"
+						class="viewer-control-button viewer-instrument-button"
+						class:pinned={song.pinnedInstrument !== null}
+						aria-label={`${t($locale, 'instrument')}: ${t($locale, instrumentLabels[instrument])}`}
+						title={`${t($locale, 'instrument')}: ${t($locale, instrumentLabels[instrument])}`}
+						aria-expanded={openMenu === 'instrument'}
+						onclick={() => (openMenu = openMenu === 'instrument' ? null : 'instrument')}
+					>
+						<Icon name="guitar" size={22} /><span class="viewer-key-badge">
+							{instrumentBadges[instrument]}
+						</span>
+					</button>
+					{#if openMenu === 'instrument'}
+						<div
+							class="viewer-control-menu"
+							role="menu"
+							tabindex="-1"
+							aria-label={t($locale, 'instrument')}
+						>
+							{#each viewerInstruments as value (value)}
+								<div class="viewer-option-row" role="none">
+									<button
+										type="button"
+										role="menuitemradio"
+										aria-checked={instrument === value}
+										class:active={instrument === value}
+										onclick={() => chooseInstrument(value)}
+									>
+										{t($locale, instrumentLabels[value])}
+									</button>
+									<button
+										type="button"
+										class="viewer-option-pin"
+										class:active={song.pinnedInstrument === value}
+										role="menuitemcheckbox"
+										aria-checked={song.pinnedInstrument === value}
+										disabled={pinBusy}
+										aria-label={`${t($locale, song.pinnedInstrument === value ? 'unpinSetting' : 'pinSetting')}: ${t($locale, instrumentLabels[value])}`}
+										onclick={() => toggleInstrumentPin(value)}
 									>
 										<Icon name="pin" size={14} />
 									</button>
@@ -652,3 +761,12 @@
 		{:else}<p>{t($locale, 'loading')}</p>{/if}
 	</div>
 </div>
+{#if chordDialog}
+	<ChordDiagramDialog
+		label={chordDialog.label}
+		symbol={chordDialog.symbol}
+		shapes={chordDialog.shapes}
+		loading={chordDialog.loading}
+		onClose={closeChordDiagram}
+	/>
+{/if}

@@ -15,6 +15,7 @@ import type { ChorusMode } from '#lib/core/viewer-preferences.js';
 
 export interface PreviewSegment {
 	chord: string;
+	symbolChord?: string;
 	lyrics: string;
 }
 
@@ -113,12 +114,25 @@ function displayParts(
 		}
 		return {
 			...part,
-			segments: part.segments.map((segment) => ({
-				...segment,
-				chord: segment.chord
-					? displayViewerChord(library, segment.chord, notation, key, musicDisplay)
-					: ''
-			}))
+			segments: part.segments.map((segment) => {
+				let symbolChord: string | null = null;
+				if (segment.chord) {
+					try {
+						const parsed = library.Chord.parse(segment.chord);
+						if (parsed?.isChordSymbol() && parsed.root)
+							symbolChord = displayViewerChord(library, segment.chord, 'symbol', key, musicDisplay);
+					} catch {
+						// Keep rendering the displayed text if this token is not a chord symbol.
+					}
+				}
+				return {
+					...segment,
+					chord: segment.chord
+						? displayViewerChord(library, segment.chord, notation, key, musicDisplay)
+						: '',
+					...(symbolChord ? { symbolChord } : {})
+				};
+			})
 		};
 	});
 }

@@ -11,10 +11,13 @@ export const viewerNotations = [
 export type Notation = (typeof viewerNotations)[number];
 export const chorusModes = ['label', 'expanded', 'hidden'] as const;
 export type ChorusMode = (typeof chorusModes)[number];
+export const viewerInstruments = ['guitar', 'ukulele', 'piano'] as const;
+export type ViewerInstrument = (typeof viewerInstruments)[number];
 
 export interface SongViewerPins {
 	pinnedTone: number | null;
 	pinnedNotation: Notation | null;
+	pinnedInstrument: ViewerInstrument | null;
 	pinnedChorusMode: ChorusMode | null;
 }
 
@@ -38,6 +41,13 @@ export function cleanSongViewerPins(input: Record<string, unknown>): SongViewerP
 			throw new ValidationError('Pinned notation is invalid');
 		}
 		pins.pinnedNotation = value as Notation | null;
+	}
+	if ('pinnedInstrument' in input) {
+		const value = input.pinnedInstrument;
+		if (value !== null && !viewerInstruments.some((instrument) => instrument === value)) {
+			throw new ValidationError('Pinned instrument is invalid');
+		}
+		pins.pinnedInstrument = value as ViewerInstrument | null;
 	}
 	if ('pinnedChorusMode' in input) {
 		const value = input.pinnedChorusMode;

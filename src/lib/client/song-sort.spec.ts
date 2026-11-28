@@ -19,6 +19,7 @@ const songs: Song[] = [
 		collections: [{ collectionId: collection.id, collection }],
 		pinnedTone: null,
 		pinnedNotation: null,
+		pinnedInstrument: null,
 		pinnedChorusMode: null
 	},
 	{
@@ -29,6 +30,7 @@ const songs: Song[] = [
 		collections: [{ collectionId: collection.id, collection }],
 		pinnedTone: null,
 		pinnedNotation: null,
+		pinnedInstrument: null,
 		pinnedChorusMode: null
 	},
 	{
@@ -39,6 +41,7 @@ const songs: Song[] = [
 		collections: [],
 		pinnedTone: null,
 		pinnedNotation: null,
+		pinnedInstrument: null,
 		pinnedChorusMode: null
 	}
 ];

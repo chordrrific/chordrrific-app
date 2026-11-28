@@ -388,6 +388,20 @@ button.danger {
 	white-space: nowrap;
 	line-height: 1.2;
 }
+.viewer .column .chord-button {
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+.viewer .column .chord-button:hover,
+.viewer .column .chord-button:focus-visible {
+	background: transparent;
+	text-decoration: underline;
+}
 .viewer .column .lyrics {
 	min-height: 1.4em;
 	white-space: pre;
@@ -490,6 +504,132 @@ button.danger {
 	text-underline-offset: 0.12em;
 }
 .viewer .chorus-return-dismiss {
+	color: var(--muted);
+}
+.chord-diagram-dialog {
+	width: min(19rem, calc(100vw - 2rem));
+	max-height: calc(100dvh - 2rem);
+	margin: auto;
+	padding: 1rem;
+	overflow: auto;
+	border: 1px solid var(--border);
+	border-radius: 0.85rem;
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: 0 24px 70px #0005;
+}
+.chord-diagram-dialog::backdrop {
+	background: #0917129c;
+}
+.chord-diagram-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 0.5rem;
+}
+.chord-diagram-header > div {
+	display: grid;
+	gap: 0.1rem;
+}
+.chord-diagram-header strong {
+	font-size: 1.2rem;
+}
+.chord-diagram-header span {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+.chord-diagram-close {
+	flex: none;
+	width: 2rem;
+	height: 2rem;
+	padding: 0;
+}
+.chord-diagram-swipe {
+	margin-top: 0.35rem;
+	touch-action: pan-y;
+	user-select: none;
+}
+.chord-diagram-swipe svg {
+	display: block;
+	width: 100%;
+	max-width: 14rem;
+	max-height: min(18rem, 55dvh);
+	margin-inline: auto;
+	stroke: var(--ink);
+}
+.chord-diagram-swipe svg.piano {
+	max-width: 18rem;
+}
+.chord-diagram-string,
+.chord-diagram-fret {
+	stroke-width: 1.3;
+}
+.chord-diagram-nut {
+	stroke-width: 5;
+}
+.chord-diagram-base,
+.chord-diagram-muted {
+	fill: var(--ink);
+	stroke: none;
+	font-size: 13px;
+}
+.chord-diagram-muted,
+.chord-diagram-finger {
+	text-anchor: middle;
+}
+.chord-diagram-open {
+	fill: none;
+	stroke-width: 1.7;
+}
+.chord-diagram-barre,
+.chord-diagram-dot {
+	fill: var(--accent);
+	stroke: none;
+}
+.chord-diagram-finger {
+	fill: #fff;
+	stroke: none;
+	font-size: 11px;
+	font-weight: 700;
+}
+.chord-piano-white {
+	fill: var(--surface);
+	stroke: var(--ink);
+	stroke-width: 1.5;
+}
+.chord-piano-black {
+	fill: var(--ink);
+	stroke: var(--ink);
+	stroke-width: 1;
+}
+.chord-piano-white.played,
+.chord-piano-black.played {
+	fill: var(--accent);
+}
+.chord-piano-white.bass,
+.chord-piano-black.bass {
+	stroke: #e04936;
+	stroke-width: 3;
+}
+.chord-diagram-pages {
+	display: flex;
+	justify-content: center;
+	gap: 0.5rem;
+	margin-top: 0.35rem;
+}
+.chord-diagram-pages button {
+	width: 0.7rem;
+	height: 0.7rem;
+	padding: 0;
+	border: 1px solid var(--accent);
+	border-radius: 50%;
+	background: transparent;
+}
+.chord-diagram-pages button.active {
+	background: var(--accent);
+}
+.chord-diagram-empty {
+	margin: 1.5rem 0 0.5rem;
 	color: var(--muted);
 }
 .viewer .song-comment {
@@ -1499,6 +1639,7 @@ body:has(.library-shell) > div > main {
 }
 .viewer-controls .toolbar {
 	align-items: center;
+	gap: 0.4rem;
 	margin-bottom: 0;
 }
 .viewer-controls .toolbar > * {
@@ -1525,17 +1666,23 @@ body:has(.library-shell) > div > main {
 .viewer-notation-button {
 	position: relative;
 	grid-template-areas: 'badge';
-	width: 4.5rem;
 	height: 2.5rem;
 	padding: 0 0.25rem;
 }
 .viewer-tone-button > *,
-.viewer-notation-button > * {
+.viewer-notation-button > *,
+.viewer-instrument-button > * {
 	grid-area: badge;
 }
 .viewer-tone-button svg,
-.viewer-notation-button svg {
+.viewer-notation-button svg,
+.viewer-instrument-button svg {
 	justify-self: center;
+}
+.viewer-instrument-button {
+	position: relative;
+	grid-template-areas: 'badge';
+	width: 2.5rem;
 }
 .viewer-key-badge {
 	position: relative;
@@ -1708,6 +1855,14 @@ body:has(.library-shell) > div > main {
 .viewer-control-menu .viewer-option-pin.active,
 .viewer-control-menu .viewer-option-pin:hover {
 	color: var(--accent);
+}
+@media (max-width: 600px) {
+	.viewer-controls {
+		padding-inline: 0.5rem;
+	}
+	.viewer-controls .toolbar {
+		gap: 0.25rem;
+	}
 }
 .song-dialog-body .viewer {
 	max-width: 100%;

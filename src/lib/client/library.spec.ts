@@ -27,6 +27,7 @@ const songs: Song[] = [
 	{
 		pinnedTone: null,
 		pinnedNotation: null,
+		pinnedInstrument: null,
 		pinnedChorusMode: null,
 		id: 'a',
 		title: 'A',
@@ -37,6 +38,7 @@ const songs: Song[] = [
 	{
 		pinnedTone: null,
 		pinnedNotation: null,
+		pinnedInstrument: null,
 		pinnedChorusMode: null,
 		id: 'b',
 		title: 'B',
@@ -50,6 +52,7 @@ const songs: Song[] = [
 		content: '{title: C}\n{composer: Bach}',
 		pinnedTone: null,
 		pinnedNotation: null,
+		pinnedInstrument: null,
 		pinnedChorusMode: null,
 		tags: [],
 		collections: []
