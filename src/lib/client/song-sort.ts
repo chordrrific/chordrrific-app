@@ -4,6 +4,7 @@ import type { Collection, Song } from './types.js';
 export const songSortFields = [...metadataKeys, 'collection'] as const;
 export type SongSortKey = 'title' | MetadataKey | 'collection';
 export type SongSortMode = SongSortKey | 'collection-order';
+export type SongSortDirection = 'asc' | 'desc';
 
 export function isSongSortKey(value: string | null): value is SongSortKey {
 	return value === 'title' || songSortFields.some((field) => field === value);
@@ -13,9 +14,11 @@ export function sortLibrarySongs(
 	songs: readonly Song[],
 	mode: SongSortMode,
 	collection: Collection | null,
-	locale: string
+	locale: string,
+	direction: SongSortDirection = 'asc'
 ): Song[] {
 	const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
+	const multiplier = mode !== 'collection-order' && direction === 'desc' ? -1 : 1;
 	const positions = new Map(collection?.songs.map((entry) => [entry.songId, entry.position]));
 	const decorated = songs.map((song) => {
 		const values =
@@ -36,10 +39,13 @@ export function sortLibrarySongs(
 			if (a.value !== null && b.value === null) return -1;
 			if (a.value !== null && b.value !== null) {
 				const byValue = collator.compare(a.value, b.value);
-				if (byValue !== 0) return byValue;
+				if (byValue !== 0) return byValue * multiplier;
 			}
 		}
-		return collator.compare(a.song.title, b.song.title) || a.song.id.localeCompare(b.song.id);
+		return (
+			collator.compare(a.song.title, b.song.title) * multiplier ||
+			a.song.id.localeCompare(b.song.id)
+		);
 	});
 	return decorated.map(({ song }) => song);
 }

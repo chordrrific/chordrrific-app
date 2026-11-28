@@ -71,7 +71,9 @@
 					onclick={(event) =>
 						onChoose(facet.key, undefined, event.ctrlKey || event.metaKey || modifierHeld)}
 				>
-					<span>{t($locale, facet.key)}</span><span class="facet-count">{facet.count}</span>
+					<span class="facet-name">{t($locale, facet.key)}</span><span class="facet-count">
+						{facet.count}
+					</span>
 				</button>
 				<button
 					type="button"

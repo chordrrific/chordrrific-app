@@ -12,8 +12,10 @@
 		selected,
 		reorderable,
 		reorderDisabled,
+		reorderMultiple,
 		dragging,
 		dropTarget,
+		dropInvalid,
 		onReorderStart,
 		onReorderKey,
 		onOpen,
@@ -30,8 +32,10 @@
 		selected: boolean;
 		reorderable: boolean;
 		reorderDisabled: boolean;
+		reorderMultiple: boolean;
 		dragging: boolean;
 		dropTarget: boolean;
+		dropInvalid: boolean;
 		onReorderStart: (event: PointerEvent) => void;
 		onReorderKey: (delta: number) => void;
 		onOpen: (event: MouseEvent) => void;
@@ -67,9 +71,13 @@
 	class:reorderable
 	class:dragging
 	class:drop-target={dropTarget}
+	class:drop-invalid={dropInvalid}
 	data-song-id={reorderable ? song.id : undefined}
 	use:cardClick
 >
+	{#if dropInvalid}<div class="song-drop-invalid" aria-hidden="true">
+			<Icon name="close" size={64} />
+		</div>{/if}
 	{#if reorderable}<button
 			type="button"
 			class="song-drag-handle"
@@ -81,8 +89,10 @@
 				event.stopPropagation();
 				onReorderKey(event.key === 'ArrowUp' ? -1 : 1);
 			}}
-			aria-label={`${t($locale, 'reorderSong')}: ${song.title}`}
-			title={t($locale, 'reorderSong')}
+			aria-label={reorderMultiple
+				? t($locale, 'reorderSongs')
+				: `${t($locale, 'reorderSong')}: ${song.title}`}
+			title={t($locale, reorderMultiple ? 'reorderSongs' : 'reorderSong')}
 		>
 			<Icon name="grip" size={20} />
 		</button>{/if}

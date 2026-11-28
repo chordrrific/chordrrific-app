@@ -31,7 +31,7 @@
 	}}
 >
 	<p>{request.message}</p>
-	<div class="actions">
+	<div class="actions dialog-actions">
 		<button type="button" onclick={() => onResolve(false)}>
 			{request.cancelLabel}
 		</button>

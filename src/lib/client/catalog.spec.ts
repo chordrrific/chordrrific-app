@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedMembershipIds, moved, movedTo, withSongOrder } from './catalog';
+import { changedMembershipIds, moved, movedTo, shiftSelectedSongs, withSongOrder } from './catalog';
 import type { Collection } from './types';
 
 const collection: Collection = {
@@ -25,5 +25,16 @@ describe('collection ordering', () => {
 			0, 1
 		]);
 		expect(withSongOrder(collection, ['a', 'a'])).toBeNull();
+	});
+	it('moves selected songs together without changing their spacing', () => {
+		const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+		expect(shiftSelectedSongs(ids, ['b', 'd'], 'd', 'e')).toEqual(['a', 'c', 'b', 'e', 'd', 'f']);
+		expect(shiftSelectedSongs(ids, ['b', 'd'], 'b', 'a')).toEqual(['b', 'a', 'd', 'c', 'e', 'f']);
+	});
+	it('rejects group moves that would cross either end of the collection', () => {
+		const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+		expect(shiftSelectedSongs(ids, ['a', 'c'], 'c', 'b')).toBeNull();
+		expect(shiftSelectedSongs(ids, ['b', 'd', 'f'], 'b', 'c')).toBeNull();
+		expect(shiftSelectedSongs(ids, ['b'], 'b', 'missing')).toBeNull();
 	});
 });

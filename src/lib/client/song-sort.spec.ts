@@ -72,6 +72,24 @@ describe('song sorting', () => {
 		).toEqual(['a', 'b']);
 	});
 
+	it('reverses title and metadata order while keeping missing values last', () => {
+		expect(sortLibrarySongs(songs, 'title', null, 'es', 'desc').map((song) => song.id)).toEqual([
+			'c',
+			'b',
+			'a'
+		]);
+		expect(sortLibrarySongs(songs, 'artist', null, 'es', 'desc').map((song) => song.id)).toEqual([
+			'a',
+			'b',
+			'c'
+		]);
+		expect(
+			sortLibrarySongs(songs.slice(0, 2), 'collection-order', collection, 'es', 'desc').map(
+				(song) => song.id
+			)
+		).toEqual(['b', 'a']);
+	});
+
 	it('accepts only the persisted fields available in the menu', () => {
 		expect(isSongSortKey('collection')).toBe(true);
 		expect(isSongSortKey('tempo')).toBe(true);

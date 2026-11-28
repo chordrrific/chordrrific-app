@@ -58,6 +58,9 @@
 	let library = $state.raw<typeof import('chordsheetjs') | null>(null);
 	let loadError = $state<string | null>(null);
 	let openMenu = $state<'transpose' | 'notation' | 'chorus' | 'zoom' | null>(null);
+	let returnReference = $state<{ sourceIndex: number; targetSourceIndex: number } | null>(null);
+	let pendingChorusFrame: number | null = null;
+	let chorusNavigation = 0;
 	const notationLabels = {
 		symbol: 'letters',
 		solfege: 'solfege',
@@ -78,6 +81,9 @@
 			.catch((cause: unknown) => {
 				loadError = cause instanceof Error ? cause.message : String(cause);
 			});
+		return () => {
+			if (pendingChorusFrame !== null) cancelAnimationFrame(pendingChorusFrame);
+		};
 	});
 
 	let activeReferenceModes = $derived(
@@ -158,7 +164,10 @@
 	async function toggleChorusPin(mode: ChorusMode) {
 		const unpinning = song.pinnedChorusMode === mode;
 		const previous = chorusDisplay;
-		if (!unpinning) chorusDisplay = mode;
+		if (!unpinning) {
+			chorusDisplay = mode;
+			returnReference = null;
+		}
 		if (!(await savePin({ pinnedChorusMode: unpinning ? null : mode })) && chorusDisplay === mode) {
 			chorusDisplay = previous;
 		}
@@ -171,6 +180,7 @@
 
 	function chooseChorusMode(mode: ChorusMode) {
 		referenceModes = { content, modes: {} };
+		returnReference = null;
 		chorusDisplay = mode;
 		openMenu = null;
 	}
@@ -198,6 +208,114 @@
 			}
 		};
 	}
+	function flashChorus(target: HTMLElement) {
+		target.classList.remove('chorus-highlight');
+		void target.offsetWidth;
+		target.classList.add('chorus-highlight');
+	}
+	function flashAfterScroll(viewer: HTMLElement, target: HTMLElement, destination: number) {
+		let previousPosition = viewer.scrollTop;
+		let moved = false;
+		let stableFrames = 0;
+		const startedAt = performance.now();
+		const checkPosition = () => {
+			pendingChorusFrame = null;
+			if (!viewer.isConnected || !target.isConnected) return;
+			const position = viewer.scrollTop;
+			if (Math.abs(position - previousPosition) < 0.1) stableFrames++;
+			else {
+				moved = true;
+				stableFrames = 0;
+			}
+			previousPosition = position;
+			const elapsed = performance.now() - startedAt;
+			if (
+				Math.abs(position - destination) < 1 ||
+				(moved && stableFrames >= 4) ||
+				(!moved && elapsed > 400) ||
+				elapsed > 3000
+			) {
+				flashChorus(target);
+				return;
+			}
+			pendingChorusFrame = requestAnimationFrame(checkPosition);
+		};
+		pendingChorusFrame = requestAnimationFrame(checkPosition);
+	}
+	function stopPendingChorusScroll() {
+		if (pendingChorusFrame !== null) cancelAnimationFrame(pendingChorusFrame);
+		pendingChorusFrame = null;
+	}
+	function scrollToViewerItem(
+		target: HTMLElement
+	): { viewer: HTMLElement; destination: number } | null {
+		const viewer = target.closest<HTMLElement>('.viewer');
+		if (!viewer) return null;
+		viewer.scrollTo({ top: viewer.scrollTop, behavior: 'auto' });
+		const visible = viewer.getBoundingClientRect();
+		const item = target.getBoundingClientRect();
+		if (item.top >= visible.top && item.bottom <= visible.bottom) return null;
+		const gap = 16;
+		const offset =
+			item.top < visible.top || item.height > visible.height - gap * 2
+				? item.top - visible.top - gap
+				: item.bottom - visible.bottom + gap;
+		const destination = Math.max(
+			0,
+			Math.min(viewer.scrollTop + offset, viewer.scrollHeight - viewer.clientHeight)
+		);
+		if (Math.abs(destination - viewer.scrollTop) < 1) return null;
+		viewer.scrollTo({ top: destination, behavior: 'smooth' });
+		return { viewer, destination };
+	}
+	async function followChorusReference(
+		event: MouseEvent,
+		sourceIndex: number,
+		targetSourceIndex: number
+	) {
+		if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+			return;
+		const originalTarget = document.getElementById(`${viewerId}-chorus-${targetSourceIndex}`);
+		if (!(originalTarget instanceof HTMLElement)) return;
+		const originalViewer = originalTarget.closest<HTMLElement>('.viewer');
+		originalViewer?.scrollTo({ top: originalViewer.scrollTop, behavior: 'auto' });
+		const originalBounds = originalTarget.getBoundingClientRect();
+		const viewerBounds = originalViewer?.getBoundingClientRect();
+		const alreadyVisible =
+			viewerBounds !== undefined &&
+			originalBounds.top >= viewerBounds.top &&
+			originalBounds.bottom <= viewerBounds.bottom;
+		event.preventDefault();
+		const navigation = ++chorusNavigation;
+		stopPendingChorusScroll();
+		returnReference = { sourceIndex, targetSourceIndex };
+		await tick();
+		if (navigation !== chorusNavigation) return;
+		const target = document.getElementById(`${viewerId}-chorus-${targetSourceIndex}`);
+		if (!(target instanceof HTMLElement)) return;
+		target.classList.remove('chorus-highlight');
+		const scroll = alreadyVisible ? null : scrollToViewerItem(target);
+		if (scroll) {
+			flashAfterScroll(scroll.viewer, target, scroll.destination);
+			return;
+		}
+		flashChorus(target);
+	}
+	async function returnToChorusReference() {
+		const sourceIndex = returnReference?.sourceIndex;
+		if (sourceIndex === undefined) return;
+		const navigation = ++chorusNavigation;
+		stopPendingChorusScroll();
+		returnReference = null;
+		await tick();
+		if (navigation !== chorusNavigation) return;
+		const target = document.getElementById(`${viewerId}-chorus-reference-${sourceIndex}`);
+		if (target instanceof HTMLElement) scrollToViewerItem(target);
+	}
+	function dismissChorusReturn() {
+		chorusNavigation++;
+		returnReference = null;
+	}
 </script>
 
 <svelte:window
@@ -206,7 +324,7 @@
 />
 
 {#snippet chorusReference(sourceIndex: number, targetSourceIndex: number, expanded: boolean)}
-	<div class="chorus-reference" class:expanded>
+	<div id={`${viewerId}-chorus-reference-${sourceIndex}`} class="chorus-reference" class:expanded>
 		<button
 			type="button"
 			class="chorus-toggle"
@@ -218,7 +336,10 @@
 				<path d="m7 4 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
 			</svg>
 		</button>
-		<a href={`#${viewerId}-chorus-${targetSourceIndex}`}>
+		<a
+			href={`#${viewerId}-chorus-${targetSourceIndex}`}
+			onclick={(event) => void followChorusReference(event, sourceIndex, targetSourceIndex)}
+		>
 			<HighlightedText text={t($locale, 'chorusLabel')} {query} />
 		</a>
 	</div>
@@ -490,6 +611,27 @@
 							class:chorus={block.section === 'chorus'}
 							class:recalled={block.recalled}
 						>
+							{#if block.section === 'chorus' && !block.recalled && returnReference?.targetSourceIndex === block.sourceIndex}
+								<div class="chorus-return">
+									<button
+										type="button"
+										class="chorus-return-link"
+										onclick={() => void returnToChorusReference()}
+									>
+										<Icon name="left" size={16} />
+										<span>{t($locale, 'returnToChorusReference')}</span>
+									</button>
+									<button
+										type="button"
+										class="chorus-return-dismiss"
+										aria-label={t($locale, 'dismissChorusReturn')}
+										title={t($locale, 'dismissChorusReturn')}
+										onclick={dismissChorusReturn}
+									>
+										<Icon name="close" size={14} />
+									</button>
+								</div>
+							{/if}
 							{#each block.parts as part, partIndex (partIndex)}
 								{@render renderPart(part)}
 							{/each}

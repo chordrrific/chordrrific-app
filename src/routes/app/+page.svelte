@@ -4,8 +4,7 @@
 	import {
 		changedMembershipIds,
 		collectionSongIds,
-		moved,
-		movedTo,
+		shiftSelectedSongs,
 		withSongOrder
 	} from '#lib/client/catalog.js';
 	import { catalogRevision } from '#lib/client/catalog-state.js';
@@ -31,6 +30,7 @@
 		isSongSortKey,
 		songSortFields,
 		sortLibrarySongs,
+		type SongSortDirection,
 		type SongSortKey,
 		type SongSortMode
 	} from '#lib/client/song-sort.js';
@@ -63,7 +63,9 @@
 	let modifierHeld = $state(false);
 	let selectedIds = $state<string[]>([]);
 	let sortMenuOpen = $state(false);
+	let positionMenuOpen = $state(false);
 	let preferredSort = $state<SongSortKey>('title');
+	let preferredDirection = $state<SongSortDirection>('asc');
 	let collectionSortOverride = $state<{ id: string; mode: SongSortMode } | null>(null);
 	let previousCollectionId: string | null = null;
 	let modalOpen = $state(false);
@@ -84,7 +86,9 @@
 	let drag = $state<{
 		pointerId: number;
 		songId: string;
+		movingIds: string[];
 		targetId: string | null;
+		invalidTarget: boolean;
 		collectionId: string;
 		ids: string[];
 	} | null>(null);
@@ -97,16 +101,36 @@
 	function focusOnMount(node: HTMLElement) {
 		node.focus();
 	}
+	function revealActiveSort(node: HTMLElement) {
+		const frame = requestAnimationFrame(() => {
+			const active = node.querySelector<HTMLElement>('[aria-checked="true"]');
+			if (!active) return;
+			const menu = node.getBoundingClientRect();
+			const item = active.getBoundingClientRect();
+			if (item.top < menu.top) node.scrollTop -= menu.top - item.top + 8;
+			else if (item.bottom > menu.bottom) node.scrollTop += item.bottom - menu.bottom + 8;
+		});
+		return { destroy: () => cancelAnimationFrame(frame) };
+	}
 
 	let searchIndex = $derived(createSongSearch(songs));
+	let hasActiveFilters = $derived(filters.length > 0 || search.trim().length > 0);
 	let singleFilter = $derived(soleDisplayFilter(filters, search));
 	let singleCollection = $derived(soleCollectionFilter(filters, search, collections));
+	let selectedInCollection = $derived(
+		singleCollection
+			? collectionSongIds(singleCollection).filter((id) => selectedIds.includes(id)).length
+			: 0
+	);
 	let effectiveSort = $derived<SongSortMode>(
 		singleCollection
 			? collectionSortOverride?.id === singleCollection.id
 				? collectionSortOverride.mode
 				: 'collection-order'
 			: preferredSort
+	);
+	let effectiveDirection = $derived<SongSortDirection>(
+		effectiveSort === 'collection-order' ? 'asc' : preferredDirection
 	);
 	let singleFilterLabel = $derived(
 		singleFilter
@@ -118,7 +142,7 @@
 	);
 	let facets = $derived(contextualLibraryFacets(visibleSongs, filters));
 	let sortedSongs = $derived(
-		sortLibrarySongs(visibleSongs, effectiveSort, singleCollection, $locale)
+		sortLibrarySongs(visibleSongs, effectiveSort, singleCollection, $locale, effectiveDirection)
 	);
 	let displayedSongs = $derived.by(() => {
 		if (
@@ -170,6 +194,8 @@
 	onMount(() => {
 		const savedSort = localStorage.getItem('chordrrific-song-sort');
 		if (isSongSortKey(savedSort)) preferredSort = savedSort;
+		const savedDirection = localStorage.getItem('chordrrific-song-sort-direction');
+		if (savedDirection === 'asc' || savedDirection === 'desc') preferredDirection = savedDirection;
 		try {
 			const saved = JSON.parse(localStorage.getItem('chordrrific-pinned-facets') ?? '[]');
 			if (Array.isArray(saved))
@@ -195,6 +221,10 @@
 		search = '';
 		selectedIds = [];
 		sidebarOpen = false;
+	}
+	function clearAllFilters() {
+		filters = [];
+		search = '';
 	}
 	function togglePin(key: FacetKey) {
 		pinned = pinned.includes(key) ? pinned.filter((item) => item !== key) : [...pinned, key];
@@ -225,6 +255,7 @@
 	}
 	function openSong(song: Song, mode: 'view' | 'edit' = 'view') {
 		sortMenuOpen = false;
+		positionMenuOpen = false;
 		modalId = song.id;
 		creating = false;
 		modalMode = mode;
@@ -236,6 +267,7 @@
 	}
 	function newSong() {
 		sortMenuOpen = false;
+		positionMenuOpen = false;
 		modalId = null;
 		creating = true;
 		modalMode = 'edit';
@@ -247,6 +279,7 @@
 	}
 	function forceCloseSong() {
 		modalOpen = false;
+		positionMenuOpen = false;
 		creating = false;
 		content = '';
 		savedContent = '';
@@ -271,6 +304,7 @@
 		if (pendingExit) finishLeavingEditor(pendingExit);
 	}
 	function switchMode() {
+		positionMenuOpen = false;
 		if (modalMode === 'edit') {
 			requestLeaveEditor(creating ? 'close' : 'view');
 		} else {
@@ -279,14 +313,18 @@
 			modalMode = 'edit';
 		}
 	}
-	function navigateSong(delta: number) {
-		const song = displayedSongs[modalIndex + delta];
-		if (!song) return;
+	function goToSong(song: Song) {
+		positionMenuOpen = false;
+		if (song.id === modalId) return;
 		if (modalMode === 'edit' && content !== savedContent) {
 			pendingSongId = song.id;
 			return;
 		}
 		openSong(song, modalMode);
+	}
+	function navigateSong(delta: number) {
+		const song = displayedSongs[modalIndex + delta];
+		if (song) goToSong(song);
 	}
 	function gestureBegin(x: number, y: number, target: EventTarget | null) {
 		if (creating || pendingSongId || pendingExit || !(target instanceof Element)) return;
@@ -310,6 +348,10 @@
 		if (event.key === 'Escape') {
 			if (drag) {
 				cancelDrag();
+				return;
+			}
+			if (positionMenuOpen) {
+				positionMenuOpen = false;
 				return;
 			}
 			if (pendingExit) {
@@ -351,19 +393,25 @@
 	function chooseSort(mode: SongSortMode) {
 		if (singleCollection) collectionSortOverride = { id: singleCollection.id, mode };
 		if (mode !== 'collection-order') {
+			preferredDirection = effectiveSort === mode && preferredDirection === 'asc' ? 'desc' : 'asc';
 			preferredSort = mode;
 			localStorage.setItem('chordrrific-song-sort', mode);
+			localStorage.setItem('chordrrific-song-sort-direction', preferredDirection);
 		}
 		sortMenuOpen = false;
 		cancelDrag();
 	}
-	function closeSortMenuOutside(event: PointerEvent) {
-		if (
-			sortMenuOpen &&
-			event.target instanceof Element &&
-			!event.target.closest('.library-sort-control')
-		)
-			sortMenuOpen = false;
+	function sortOptionLabel(mode: SongSortKey): string {
+		const label = t($locale, mode);
+		return effectiveSort === mode
+			? `${label}, ${t($locale, effectiveDirection === 'asc' ? 'ascending' : 'descending')}`
+			: label;
+	}
+	function closeMenusOutside(event: PointerEvent) {
+		if (!(event.target instanceof Element)) return;
+		if (sortMenuOpen && !event.target.closest('.library-sort-control')) sortMenuOpen = false;
+		if (positionMenuOpen && !event.target.closest('.song-position-control'))
+			positionMenuOpen = false;
 	}
 	function toggleSongSelection(id: string) {
 		selectedIds = selectedIds.includes(id)
@@ -378,7 +426,11 @@
 	function updateDragTarget(x: number, y: number) {
 		if (!drag) return;
 		const targetId = dragTargetAt(x, y);
-		if (targetId !== drag.targetId) drag = { ...drag, targetId };
+		const invalidTarget =
+			targetId !== null &&
+			shiftSelectedSongs(drag.ids, drag.movingIds, drag.songId, targetId) === null;
+		if (targetId !== drag.targetId || invalidTarget !== drag.invalidTarget)
+			drag = { ...drag, targetId, invalidTarget };
 	}
 	function autoScrollDrag() {
 		if (!drag || !dragPointer || !scrollElement) return;
@@ -413,13 +465,18 @@
 			return;
 		const ids = collectionSongIds(singleCollection);
 		if (ids.length < 2) return;
+		const movingIds = selectedIds.includes(songId)
+			? ids.filter((id) => selectedIds.includes(id))
+			: [songId];
 		event.preventDefault();
 		(event.currentTarget as HTMLButtonElement).setPointerCapture(event.pointerId);
 		dragPointer = { x: event.clientX, y: event.clientY };
 		drag = {
 			pointerId: event.pointerId,
 			songId,
+			movingIds,
 			targetId: null,
+			invalidTarget: false,
 			collectionId: singleCollection.id,
 			ids
 		};
@@ -436,13 +493,19 @@
 		const targetId = dragTargetAt(event.clientX, event.clientY);
 		cancelDrag();
 		if (!targetId || singleCollection?.id !== active.collectionId) return;
-		void saveCollectionOrder(active.collectionId, movedTo(active.ids, active.songId, targetId));
+		const next = shiftSelectedSongs(active.ids, active.movingIds, active.songId, targetId);
+		if (next) void saveCollectionOrder(active.collectionId, next);
 	}
 	function keyReorder(songId: string, delta: number) {
 		if (!singleCollection || effectiveSort !== 'collection-order' || reordering) return;
 		const ids = collectionSongIds(singleCollection);
-		const next = moved(ids, ids.indexOf(songId), delta);
-		if (next !== ids) void saveCollectionOrder(singleCollection.id, next);
+		const targetId = ids[ids.indexOf(songId) + delta];
+		if (!targetId) return;
+		const movingIds = selectedIds.includes(songId)
+			? ids.filter((id) => selectedIds.includes(id))
+			: [songId];
+		const next = shiftSelectedSongs(ids, movingIds, songId, targetId);
+		if (next) void saveCollectionOrder(singleCollection.id, next);
 	}
 	async function saveCollectionOrder(collectionId: string, ids: string[]) {
 		const collection = collections.find((item) => item.id === collectionId);
@@ -676,7 +739,7 @@
 	ontouchstart={touchBegin}
 	ontouchend={touchEnd}
 	onpointermove={moveDrag}
-	onpointerdown={closeSortMenuOutside}
+	onpointerdown={closeMenusOutside}
 	onpointerup={endDrag}
 	onpointercancel={(event) => {
 		if (drag?.pointerId === event.pointerId) cancelDrag();
@@ -698,12 +761,9 @@
 			<h2>{t($locale, 'filters')}</h2>
 			<button
 				class="clear-filters"
-				disabled={!filters.length && !search}
+				disabled={!hasActiveFilters}
 				aria-label={`${t($locale, 'clearFilters')} ${t($locale, 'filters')}`}
-				onclick={() => {
-					filters = [];
-					search = '';
-				}}
+				onclick={clearAllFilters}
 			>
 				{t($locale, 'clearFilters')}
 			</button>
@@ -763,16 +823,26 @@
 				>
 					<span>{singleFilterLabel}</span>
 				</h1>
-				<span class="muted">{visibleSongs.length}</span>
 			{:else}
 				<h1>{t($locale, 'songs')}</h1>
+			{/if}
+			<div class="library-results-summary">
 				<span class="muted">
-					{visibleSongs.length}{#if filters.length || search.trim()}&nbsp;({t(
+					{visibleSongs.length}{#if !singleFilter && hasActiveFilters}&nbsp;({t(
 							$locale,
 							'filteredCount'
 						)}){/if}
 				</span>
-			{/if}
+				{#if hasActiveFilters}<button
+						type="button"
+						class="icon-button results-clear"
+						aria-label={`${t($locale, 'clearFilters')} ${t($locale, 'filters')}`}
+						title={t($locale, 'clearFilters')}
+						onclick={clearAllFilters}
+					>
+						<Icon name="close" size={16} />
+					</button>{/if}
+			</div>
 			<div class="library-heading-actions">
 				<div class="library-sort-control">
 					<button
@@ -789,15 +859,8 @@
 							role="menu"
 							tabindex="-1"
 							aria-label={t($locale, 'sortSongs')}
+							use:revealActiveSort
 						>
-							<button
-								role="menuitemradio"
-								aria-checked={effectiveSort === 'title'}
-								class:active={effectiveSort === 'title'}
-								onclick={() => chooseSort('title')}
-							>
-								{t($locale, 'title')}
-							</button>
 							{#if singleCollection}<button
 									role="menuitemradio"
 									aria-checked={effectiveSort === 'collection-order'}
@@ -805,14 +868,33 @@
 									onclick={() => chooseSort('collection-order')}
 								>
 									{t($locale, 'collectionOrder')}
-								</button>{/if}
+								</button>
+								<div class="library-sort-divider" role="separator"></div>{/if}
+							<button
+								role="menuitemradio"
+								aria-checked={effectiveSort === 'title'}
+								aria-label={sortOptionLabel('title')}
+								class:active={effectiveSort === 'title'}
+								onclick={() => chooseSort('title')}
+							>
+								<span>{t($locale, 'title')}</span>
+								{#if effectiveSort === 'title'}<Icon
+										name={effectiveDirection === 'asc' ? 'arrow-up' : 'arrow-down'}
+										size={16}
+									/>{/if}
+							</button>
 							{#each songSortFields as field (field)}<button
 									role="menuitemradio"
 									aria-checked={effectiveSort === field}
+									aria-label={sortOptionLabel(field)}
 									class:active={effectiveSort === field}
 									onclick={() => chooseSort(field)}
 								>
-									{t($locale, field)}
+									<span>{t($locale, field)}</span>
+									{#if effectiveSort === field}<Icon
+											name={effectiveDirection === 'asc' ? 'arrow-up' : 'arrow-down'}
+											size={16}
+										/>{/if}
 								</button>{/each}
 						</div>{/if}
 				</div>
@@ -885,8 +967,12 @@
 							selected={selectedIds.includes(song.id)}
 							reorderable={singleCollection !== null && effectiveSort === 'collection-order'}
 							reorderDisabled={reordering || visibleSongs.length < 2}
-							dragging={drag?.songId === song.id}
-							dropTarget={drag?.targetId === song.id && drag?.songId !== song.id}
+							reorderMultiple={selectedIds.includes(song.id) && selectedInCollection > 1}
+							dragging={drag?.movingIds.includes(song.id) ?? false}
+							dropTarget={drag?.targetId === song.id &&
+								drag?.invalidTarget === false &&
+								drag?.songId !== song.id}
+							dropInvalid={drag?.targetId === song.id && drag?.invalidTarget === true}
 							onReorderStart={(event) => startDrag(event, song.id)}
 							onReorderKey={(delta) => keyReorder(song.id, delta)}
 							onOpen={(event) => cardOpen(song, event)}
@@ -939,9 +1025,42 @@
 					aria-label={t($locale, 'previousSong')}
 				>
 					<Icon name="left" />
-				</button><strong title={creating ? t($locale, 'newSong') : modalSong?.title}>
-					{modalIndex >= 0 && !creating ? modalIndex + 1 : '—'} / {displayedSongs.length}
-				</strong><button
+				</button>
+				<div class="song-position-control">
+					{#if modalMode === 'view' && !creating}
+						<button
+							type="button"
+							class="song-position-trigger"
+							disabled={modalIndex < 0}
+							aria-label={`${t($locale, 'chooseSong')}: ${modalIndex + 1} / ${displayedSongs.length}`}
+							aria-haspopup="menu"
+							aria-expanded={positionMenuOpen}
+							title={modalSong?.title}
+							onclick={() => (positionMenuOpen = !positionMenuOpen)}
+						>
+							{modalIndex >= 0 ? modalIndex + 1 : '—'} / {displayedSongs.length}
+						</button>
+						{#if positionMenuOpen}<div
+								class="song-position-menu"
+								role="menu"
+								aria-label={t($locale, 'chooseSong')}
+							>
+								{#each displayedSongs as song, index (song.id)}<button
+										type="button"
+										role="menuitemradio"
+										aria-checked={song.id === modalId}
+										class:active={song.id === modalId}
+										onclick={() => goToSong(song)}
+									>
+										<span class="song-position-number">{index + 1}</span>
+										<span class="song-position-name" title={song.title}>{song.title}</span>
+									</button>{/each}
+							</div>{/if}
+					{:else}<strong title={creating ? t($locale, 'newSong') : modalSong?.title}>
+							{modalIndex >= 0 && !creating ? modalIndex + 1 : '—'} / {displayedSongs.length}
+						</strong>{/if}
+				</div>
+				<button
 					class="icon-button"
 					disabled={creating || modalIndex < 0 || modalIndex >= displayedSongs.length - 1}
 					onclick={() => navigateSong(1)}
@@ -991,15 +1110,20 @@
 						autoFocus={creating}
 						onChange={(value) => (content = value)}
 					/>
-					<div class="actions">
-						<button type="button" onclick={() => (content = formatChordPro(content))}>
-							{t($locale, 'formatSong')}
-						</button><button class="primary" disabled={busy}>{t($locale, 'save')}</button><button
+					<div class="actions dialog-actions">
+						<button
 							type="button"
-							onclick={() => requestLeaveEditor(creating ? 'close' : 'view')}
+							class="secondary"
+							onclick={() => (content = formatChordPro(content))}
 						>
-							{t($locale, 'cancel')}
+							{t($locale, 'formatSong')}
 						</button>
+						<div class="actions dialog-actions-main">
+							<button type="button" onclick={() => requestLeaveEditor(creating ? 'close' : 'view')}>
+								{t($locale, 'cancel')}
+							</button>
+							<button class="primary" disabled={busy}>{t($locale, 'save')}</button>
+						</div>
 					</div>
 				</form>
 			{:else if modalSong}{#key `${modalSong.id}:${modalSong.content}`}<SongViewer
@@ -1060,7 +1184,7 @@
 					</button>
 				</span>{/each}
 		</div>
-		<div class="actions membership-actions">
+		<div class="actions dialog-actions membership-actions">
 			<button onclick={() => (membershipKind = null)}>{t($locale, 'cancel')}</button><button
 				class="primary"
 				disabled={busy}
@@ -1087,7 +1211,7 @@
 		aria-label={t($locale, 'unsavedNavigation')}
 	>
 		<p>{t($locale, 'unsavedNavigation')}</p>
-		<div class="actions">
+		<div class="actions dialog-actions">
 			<button type="button" disabled={busy} onclick={() => (pendingSongId = null)}>
 				{t($locale, 'stayEditing')}
 			</button><button type="button" class="primary" disabled={busy} onclick={saveAndNavigate}>
@@ -1108,7 +1232,7 @@
 		aria-label={t($locale, 'unsavedDiscard')}
 	>
 		<p>{t($locale, 'unsavedDiscard')}</p>
-		<div class="actions">
+		<div class="actions dialog-actions">
 			<button type="button" onclick={() => (pendingExit = null)}>
 				{t($locale, 'continueEditing')}
 			</button>

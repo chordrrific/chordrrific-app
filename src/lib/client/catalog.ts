@@ -33,6 +33,39 @@ export function movedTo(ids: readonly string[], songId: string, targetId: string
 	return next;
 }
 
+export function shiftSelectedSongs(
+	ids: readonly string[],
+	selectedIds: readonly string[],
+	anchorId: string,
+	targetId: string
+): string[] | null {
+	const anchor = ids.indexOf(anchorId);
+	const target = ids.indexOf(targetId);
+	const selected = new Set(selectedIds);
+	if (anchor < 0 || target < 0 || !selected.has(anchorId)) return null;
+	const offset = target - anchor;
+	const placed = new Map<number, string>();
+	for (const [index, id] of ids.entries()) {
+		if (!selected.has(id)) continue;
+		const nextIndex = index + offset;
+		if (nextIndex < 0 || nextIndex >= ids.length) return null;
+		placed.set(nextIndex, id);
+	}
+	const remaining = ids.filter((id) => !selected.has(id));
+	const result: string[] = [];
+	let remainingIndex = 0;
+	for (let index = 0; index < ids.length; index++) {
+		const moved = placed.get(index);
+		if (moved !== undefined) result.push(moved);
+		else {
+			const next = remaining[remainingIndex++];
+			if (next === undefined) return null;
+			result.push(next);
+		}
+	}
+	return result;
+}
+
 export function withSongOrder(collection: Collection, ids: readonly string[]): Collection | null {
 	const entries = new Map(collection.songs.map((entry) => [entry.songId, entry]));
 	if (
