@@ -81,6 +81,18 @@ describe('song preview', () => {
 		expect(preview.hasChords).toBe(true);
 		expect(chords(sections(preview)[0])).toEqual(['Do', 'Fa#', 'La#']);
 	});
+	it('keeps the displayed chord symbol for diagrams across notation and transposition', () => {
+		const solfege = renderSongPreview(library, '[C]Hola', 'solfege', 2);
+		const roman = renderSongPreview(library, '[C]Hola', 'roman', 2);
+		expect(lines(sections(solfege)[0])[0].segments[0]).toMatchObject({
+			chord: 'Re',
+			symbolChord: 'D'
+		});
+		expect(lines(sections(roman)[0])[0].segments[0]).toMatchObject({
+			chord: 'I',
+			symbolChord: 'D'
+		});
+	});
 	it('identifies a song with no chords even when it has a key directive', () => {
 		const preview = renderSongPreview(
 			library,
@@ -116,7 +128,7 @@ describe('song preview', () => {
 
 	it('also hides chords inside repeated choruses and bis groups', () => {
 		const content =
-			'{start_of_chorus}\n{x_start_of_bis}\nAl[D]egria\n{x_end_of_bis}\n{end_of_chorus}\n{chorus}';
+			'{start_of_chorus}\n{x_chordrrific_start_of_bis}\nAl[D]egria\n{x_chordrrific_end_of_bis}\n{end_of_chorus}\n{chorus}';
 		const preview = renderSongPreview(library, content, 'hidden', 0, 'expanded');
 		expect(preview.error).toBeNull();
 		for (const section of sections(preview)) {
@@ -125,6 +137,17 @@ describe('song preview', () => {
 				segments: [{ chord: '', lyrics: 'Alegria' }]
 			});
 		}
+	});
+
+	it('ignores the old bis names as unknown custom directives', () => {
+		const preview = renderSongPreview(
+			library,
+			'{x_start_of_bis}\n[C]Uno\n{x_end_of_bis}',
+			'symbol',
+			0
+		);
+		expect(preview.error).toBeNull();
+		expect(sections(preview)[0].parts.map((part) => part.kind)).toEqual(['line']);
 	});
 
 	it('reports incomplete input and recovers when it is complete', () => {
@@ -312,7 +335,7 @@ describe('song preview', () => {
 	it('keeps an unparameterized bis inside its verse', () => {
 		const content =
 			'{start_of_verse}\n[E]Dim dom\nRep[B7]ican las camp[E]anas.\n' +
-			'{x_start_of_bis}\nDim dom\nLleg[B7]ó la Navi[E]dad.\n{x_end_of_bis}\n{end_of_verse}';
+			'{x_chordrrific_start_of_bis}\nDim dom\nLleg[B7]ó la Navi[E]dad.\n{x_chordrrific_end_of_bis}\n{end_of_verse}';
 		const preview = renderSongPreview(library, content, 'symbol', 0);
 		const verse = sections(preview)[0];
 		expect(preview.error).toBeNull();
@@ -325,7 +348,7 @@ describe('song preview', () => {
 
 	it('uses a numeric repeat and preserves the label as text', () => {
 		const content =
-			'{x_start_of_bis repeat="3" label="<script>alert(1)</script>"}\n[C]Uno\n{x_end_of_bis}';
+			'{x_chordrrific_start_of_bis repeat="3" label="<script>alert(1)</script>"}\n[C]Uno\n{x_chordrrific_end_of_bis}';
 		const preview = renderSongPreview(library, content, 'symbol', 0);
 		const group = bis(sections(preview)[0])[0];
 		expect(group.repeat).toBe(3);
@@ -337,7 +360,7 @@ describe('song preview', () => {
 		const config = { defaultMarker: 'Again', repeatMarkerTemplate: 'Play {count} times' };
 		const plain = renderSongPreview(
 			library,
-			'{x_start_of_bis}\n[C]Uno\n{x_end_of_bis}',
+			'{x_chordrrific_start_of_bis}\n[C]Uno\n{x_chordrrific_end_of_bis}',
 			'symbol',
 			0,
 			'label',
@@ -345,7 +368,7 @@ describe('song preview', () => {
 		);
 		const counted = renderSongPreview(
 			library,
-			'{x_start_of_bis repeat="2"}\n[C]Uno\n{x_end_of_bis}',
+			'{x_chordrrific_start_of_bis repeat="2"}\n[C]Uno\n{x_chordrrific_end_of_bis}',
 			'symbol',
 			0,
 			'label',
@@ -358,7 +381,7 @@ describe('song preview', () => {
 	it('repeats bis blocks when a chorus is expanded', () => {
 		const content =
 			'{start_of_chorus}\n[C]Uno\n' +
-			'{x_start_of_bis repeat="2" label="Tenores"}\n[D]Dos\n{x_end_of_bis}\n' +
+			'{x_chordrrific_start_of_bis repeat="2" label="Tenores"}\n[D]Dos\n{x_chordrrific_end_of_bis}\n' +
 			'{end_of_chorus}\n\n{chorus}';
 		const preview = renderSongPreview(library, content, 'solfege', 0, 'expanded');
 		const repeated = sections(preview).at(-1)!;
@@ -371,9 +394,9 @@ describe('song preview', () => {
 	it('nests one bis inside another and keeps the outer span around it', () => {
 		const content =
 			'{start_of_verse}\n[A]Antes\n' +
-			'{x_start_of_bis repeat="2" label="Todos"}\n[B]Exterior\n' +
-			'{x_start_of_bis repeat="3" label="Tenores"}\n[C]Interior\n{x_end_of_bis}\n' +
-			'[D]Exterior otra\n{x_end_of_bis}\n[E]Después\n{end_of_verse}';
+			'{x_chordrrific_start_of_bis repeat="2" label="Todos"}\n[B]Exterior\n' +
+			'{x_chordrrific_start_of_bis repeat="3" label="Tenores"}\n[C]Interior\n{x_chordrrific_end_of_bis}\n' +
+			'[D]Exterior otra\n{x_chordrrific_end_of_bis}\n[E]Después\n{end_of_verse}';
 		const preview = renderSongPreview(library, content, 'symbol', 0);
 		const verse = sections(preview)[0];
 		const outer = bis(verse)[0];
@@ -392,8 +415,8 @@ describe('song preview', () => {
 
 	it('preserves nested bis blocks in an expanded chorus', () => {
 		const content =
-			'{start_of_chorus}\n{x_start_of_bis}\n[A]Outer\n' +
-			'{x_start_of_bis}\n[B]Inner\n{x_end_of_bis}\n{x_end_of_bis}\n' +
+			'{start_of_chorus}\n{x_chordrrific_start_of_bis}\n[A]Outer\n' +
+			'{x_chordrrific_start_of_bis}\n[B]Inner\n{x_chordrrific_end_of_bis}\n{x_chordrrific_end_of_bis}\n' +
 			'{end_of_chorus}\n\n{chorus}';
 		const preview = renderSongPreview(library, content, 'symbol', 0, 'expanded');
 		const repeated = sections(preview).at(-1)!;
@@ -405,8 +428,8 @@ describe('song preview', () => {
 
 	it('reports a third bis level as a preview error', () => {
 		const content =
-			'{x_start_of_bis}\n{x_start_of_bis}\n{x_start_of_bis}\n[A]Too deep\n' +
-			'{x_end_of_bis}\n{x_end_of_bis}\n{x_end_of_bis}';
+			'{x_chordrrific_start_of_bis}\n{x_chordrrific_start_of_bis}\n{x_chordrrific_start_of_bis}\n[A]Too deep\n' +
+			'{x_chordrrific_end_of_bis}\n{x_chordrrific_end_of_bis}\n{x_chordrrific_end_of_bis}';
 		const preview = renderSongPreview(library, content, 'symbol', 0);
 		expect(preview.error).toContain('at most two nested levels');
 		expect(preview.blocks).toEqual([]);
@@ -416,16 +439,16 @@ describe('song preview', () => {
 		expect(
 			renderSongPreview(
 				library,
-				'{x_start_of_bis repeat="two"}\n[C]Uno\n{x_end_of_bis}',
+				'{x_chordrrific_start_of_bis repeat="two"}\n[C]Uno\n{x_chordrrific_end_of_bis}',
 				'symbol',
 				0
 			).error
 		).toContain('positive integer');
-		expect(renderSongPreview(library, '{x_start_of_bis}\n[C]Uno', 'symbol', 0).error).toContain(
-			'Missing {x_end_of_bis}'
-		);
-		expect(renderSongPreview(library, '{x_end_of_bis}', 'symbol', 0).error).toContain(
-			'Unexpected {x_end_of_bis}'
+		expect(
+			renderSongPreview(library, '{x_chordrrific_start_of_bis}\n[C]Uno', 'symbol', 0).error
+		).toContain('Missing {x_chordrrific_end_of_bis}');
+		expect(renderSongPreview(library, '{x_chordrrific_end_of_bis}', 'symbol', 0).error).toContain(
+			'Unexpected {x_chordrrific_end_of_bis}'
 		);
 	});
 

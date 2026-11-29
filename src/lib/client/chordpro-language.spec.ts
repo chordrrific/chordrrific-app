@@ -15,7 +15,7 @@ describe('ChordPro editor language', () => {
 	it('offers canonical directive names, including all documented environments and custom bis', () => {
 		expect(directiveNames('verse', null)).toEqual(['start_of_verse', 'end_of_verse']);
 		expect(directiveNames('', null, true)).toContain('start_of_abc');
-		expect(directiveNames('', null, true)).toContain('x_start_of_bis');
+		expect(directiveNames('', null, true)).toContain('x_chordrrific_start_of_bis');
 		expect(directiveNames('', null)).not.toContain('t');
 		expect(directiveNames('start_of_refrain', null)).toContain('start_of_refrain');
 		expect(directiveNames('start_of_verse-alto', null)).toContain('start_of_verse-alto');
@@ -40,6 +40,9 @@ describe('ChordPro editor language', () => {
 		expect(insertDirective('start_of_verse-alto').text).toBe(
 			'{start_of_verse-alto}\n\n{end_of_verse}'
 		);
+		expect(insertDirective('x_chordrrific_start_of_bis').text).toBe(
+			'{x_chordrrific_start_of_bis}\n\n{x_chordrrific_end_of_bis}'
+		);
 	});
 	it('moves Tab past a completed directive or chord', () => {
 		const title = '{title: Alegría}';
@@ -52,17 +55,20 @@ describe('ChordPro editor language', () => {
 	});
 
 	it('suggests the nearest unmatched closing tag and matches nested environments', () => {
-		const content = '{start_of_verse}\n{x_start_of_bis}\n[x]Text\n{x_end_of_bis}\n{end_of_verse}';
+		const content =
+			'{start_of_verse}\n{x_chordrrific_start_of_bis}\n[x]Text\n{x_chordrrific_end_of_bis}\n{end_of_verse}';
 		const tokens = scanDirectives(content);
-		expect(suggestedClosingDirective(tokens, content.indexOf('[x]'))).toBe('x_end_of_bis');
-		expect(directiveNames('', 'x_end_of_bis')[0]).toBe('x_end_of_bis');
+		expect(suggestedClosingDirective(tokens, content.indexOf('[x]'))).toBe(
+			'x_chordrrific_end_of_bis'
+		);
+		expect(directiveNames('', 'x_chordrrific_end_of_bis')[0]).toBe('x_chordrrific_end_of_bis');
 		const pairs = matchingEnvironments(tokens);
 		expect(pairs.get(tokens[0].from)).toBe(tokens[3].from);
 		expect(pairs.get(tokens[1].from)).toBe(tokens[2].from);
 	});
 
 	it('omits parameters already present', () => {
-		expect(availableParameters('x_start_of_bis', ' repeat="2" ')).toEqual(['label']);
+		expect(availableParameters('x_chordrrific_start_of_bis', ' repeat="2" ')).toEqual(['label']);
 		expect(availableParameters('image', ': src="score.png" align="left" ')).not.toContain('src');
 		expect(availableParameters('define', ': C frets 0 3 2 0 1 0 ')).not.toContain('frets');
 		expect(availableParameters('start_of_abc', ' label="Intro" ')).toContain('staffsep');
@@ -82,9 +88,9 @@ describe('ChordPro editor language', () => {
 
 	it('formats spacing around standard environments but not custom bis', () => {
 		const source =
-			'{title: Test}{start_of_verse}\n[C]Uno\n{x_start_of_bis}\n[D]Dos\n{x_end_of_bis}\n{end_of_verse}{chorus}';
+			'{title: Test}{start_of_verse}\n[C]Uno\n{x_chordrrific_start_of_bis}\n[D]Dos\n{x_chordrrific_end_of_bis}\n{end_of_verse}{chorus}';
 		expect(formatChordPro(source)).toBe(
-			'{title: Test}\n\n{start_of_verse}\n[C]Uno\n{x_start_of_bis}\n[D]Dos\n{x_end_of_bis}\n{end_of_verse}\n\n{chorus}'
+			'{title: Test}\n\n{start_of_verse}\n[C]Uno\n{x_chordrrific_start_of_bis}\n[D]Dos\n{x_chordrrific_end_of_bis}\n{end_of_verse}\n\n{chorus}'
 		);
 		expect(formatChordPro(formatChordPro(source))).toBe(formatChordPro(source));
 	});

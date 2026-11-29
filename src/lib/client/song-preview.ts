@@ -147,7 +147,7 @@ function collectBlocks(
 	const bisStack: PreviewBis[] = [];
 
 	function flush() {
-		if (bisStack.length > 0) throw new Error('Missing {x_end_of_bis} directive.');
+		if (bisStack.length > 0) throw new Error('Missing {x_chordrrific_end_of_bis} directive.');
 		if (current && (current.parts.length > 0 || current.section === 'chorus')) blocks.push(current);
 		current = null;
 	}
@@ -184,9 +184,9 @@ function collectBlocks(
 				flush();
 				continue;
 			}
-			if (directive.name === 'x_start_of_bis') {
+			if (directive.name === 'x_chordrrific_start_of_bis') {
 				if (bisStack.length >= 2) {
-					throw new Error('{x_start_of_bis} supports at most two nested levels.');
+					throw new Error('{x_chordrrific_start_of_bis} supports at most two nested levels.');
 				}
 				if (!current) {
 					current = {
@@ -203,7 +203,9 @@ function collectBlocks(
 				if (rawRepeat !== undefined) {
 					repeat = Number(rawRepeat);
 					if (!/^\d+$/.test(rawRepeat) || !Number.isSafeInteger(repeat) || repeat < 1) {
-						throw new Error('The repeat attribute of {x_start_of_bis} must be a positive integer.');
+						throw new Error(
+							'The repeat attribute of {x_chordrrific_start_of_bis} must be a positive integer.'
+						);
 					}
 				}
 				const bis: PreviewBis = {
@@ -222,8 +224,9 @@ function collectBlocks(
 				bisStack.push(bis);
 				continue;
 			}
-			if (directive.name === 'x_end_of_bis') {
-				if (bisStack.length === 0) throw new Error('Unexpected {x_end_of_bis} directive.');
+			if (directive.name === 'x_chordrrific_end_of_bis') {
+				if (bisStack.length === 0)
+					throw new Error('Unexpected {x_chordrrific_end_of_bis} directive.');
 				bisStack.pop();
 				continue;
 			}

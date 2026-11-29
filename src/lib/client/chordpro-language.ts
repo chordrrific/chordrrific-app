@@ -161,8 +161,8 @@ export const directives: readonly DirectiveDefinition[] = [
 	{ name: 'no_grid', aliases: ['ng'] },
 	{ name: 'titles', required: 'value' },
 	{ name: 'columns', aliases: ['col'], required: 'value' },
-	{ name: 'x_start_of_bis', parameters: ['repeat', 'label'], environment: 'start' },
-	{ name: 'x_end_of_bis', environment: 'end' }
+	{ name: 'x_chordrrific_start_of_bis', parameters: ['repeat', 'label'], environment: 'start' },
+	{ name: 'x_chordrrific_end_of_bis', environment: 'end' }
 ];
 
 const byName = new Map<string, DirectiveDefinition>();
@@ -229,8 +229,9 @@ export function scanDirectives(content: string): DirectiveToken[] {
 
 export function environmentIdentity(name: string): { kind: 'start' | 'end'; name: string } | null {
 	const canonical = directiveDefinition(name)?.name ?? name;
-	if (canonical === 'x_start_of_bis') return { kind: 'start', name: 'x_bis' };
-	if (canonical === 'x_end_of_bis') return { kind: 'end', name: 'x_bis' };
+	if (canonical === 'x_chordrrific_start_of_bis')
+		return { kind: 'start', name: 'x_chordrrific_bis' };
+	if (canonical === 'x_chordrrific_end_of_bis') return { kind: 'end', name: 'x_chordrrific_bis' };
 	const match = /^(start|end)_of_([\w]+)(?:-[\w!]+)?$/.exec(canonical);
 	return match ? { kind: match[1] as 'start' | 'end', name: match[2] } : null;
 }
@@ -270,7 +271,11 @@ export function suggestedClosingDirective(
 		}
 	}
 	const name = stack.at(-1);
-	return name ? (name === 'x_bis' ? 'x_end_of_bis' : `end_of_${name}`) : null;
+	return name
+		? name === 'x_chordrrific_bis'
+			? 'x_chordrrific_end_of_bis'
+			: `end_of_${name}`
+		: null;
 }
 
 export function directiveNames(
@@ -328,7 +333,10 @@ export function insertDirective(name: string): InsertedDirective {
 	const canonical = name.includes('-') ? name : (definition?.name ?? name);
 	const environment = environmentIdentity(canonical);
 	if (environment?.kind === 'start') {
-		const closing = environment.name === 'x_bis' ? 'x_end_of_bis' : `end_of_${environment.name}`;
+		const closing =
+			environment.name === 'x_chordrrific_bis'
+				? 'x_chordrrific_end_of_bis'
+				: `end_of_${environment.name}`;
 		const opening = `{${canonical}}`;
 		return {
 			text: `${opening}\n\n{${closing}}`,
@@ -373,7 +381,8 @@ export function wrapEnvironment(
 	const selectedEnd = to > from && content[to - 1] === '\n' ? to - 1 : to;
 	const nextBreak = content.indexOf('\n', selectedEnd);
 	const end = nextBreak < 0 ? content.length : nextBreak;
-	const closing = identity.name === 'x_bis' ? 'x_end_of_bis' : `end_of_${identity.name}`;
+	const closing =
+		identity.name === 'x_chordrrific_bis' ? 'x_chordrrific_end_of_bis' : `end_of_${identity.name}`;
 	return { from: start, to: end, text: `{${name}}\n${content.slice(start, end)}\n{${closing}}` };
 }
 
