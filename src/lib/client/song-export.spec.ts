@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Collection, Song } from './types.js';
+import { buildChordProExport, deliverChordProExport } from './song-export.js';
+
+const collection: Collection = {
+	id: 'set',
+	name: 'Prueba',
+	songs: [
+		{ songId: 'second', position: 0, song: { id: 'second', title: 'Dos' } },
+		{ songId: 'first', position: 7, song: { id: 'first', title: 'Uno' } }
+	]
+};
+const songs: Song[] = [
+	{
+		id: 'first',
+		title: 'Uno/Primero',
+		content: '{title: Uno/Primero}\n[C]Uno',
+		collections: [{ collectionId: 'set', collection }],
+		tags: [],
+		pinnedTone: null,
+		pinnedNotation: null,
+		pinnedInstrument: null,
+		pinnedChorusMode: null
+	},
+	{
+		id: 'second',
+		title: 'Dos',
+		content: '{title: Dos}\n[G]Dos',
+		collections: [{ collectionId: 'set', collection }],
+		tags: [],
+		pinnedTone: null,
+		pinnedNotation: null,
+		pinnedInstrument: null,
+		pinnedChorusMode: null
+	}
+];
+
+describe('song export', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('uses collection order rather than the current song list order', () => {
+		expect(buildChordProExport(songs, [collection], true)).toEqual({
+			fileName: 'Chordrrific-2-songs.chordpro',
+			content:
+				'{x_chordrrific_collection name="Prueba" order="8"}\n' +
+				'{title: Uno/Primero}\n[C]Uno\n\n{new_song}\n\n' +
+				'{x_chordrrific_collection name="Prueba" order="1"}\n' +
+				'{title: Dos}\n[G]Dos'
+		});
+	});
+
+	it('can omit collection metadata without changing the saved songs', () => {
+		expect(buildChordProExport([songs[0]], [], false)).toEqual({
+			fileName: 'Uno Primero.chordpro',
+			content: songs[0].content
+		});
+		expect(songs[0].content).toContain('{title: Uno/Primero}');
+	});
+
+	it('does not silently export an unknown collection position', () => {
+		expect(() => buildChordProExport([songs[0]], [], true)).toThrow('Collection order');
+	});
+
+	it('opens the native file share on a touch device', async () => {
+		const share = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+		vi.stubGlobal('navigator', { canShare: () => true, share });
+		await deliverChordProExport({ fileName: 'song.chordpro', content: '{title: Song}' });
+		expect(share).toHaveBeenCalledOnce();
+		const request = share.mock.calls[0][0] as { files: File[] };
+		expect(request.files[0].name).toBe('song.chordpro');
+		expect(await request.files[0].text()).toBe('{title: Song}');
+	});
+
+	it('opens the native save picker on a desktop', async () => {
+		const write = vi.fn().mockResolvedValue(undefined);
+		const close = vi.fn().mockResolvedValue(undefined);
+		const showSaveFilePicker = vi
+			.fn()
+			.mockResolvedValue({ createWritable: async () => ({ write, close }) });
+		vi.stubGlobal('window', {
+			matchMedia: () => ({ matches: false }),
+			showSaveFilePicker
+		});
+		vi.stubGlobal('navigator', {});
+		await deliverChordProExport({ fileName: 'song.chordpro', content: '{title: Song}' });
+		expect(showSaveFilePicker).toHaveBeenCalledWith(
+			expect.objectContaining({ suggestedName: 'song.chordpro' })
+		);
+		expect(await (write.mock.calls[0][0] as File).text()).toBe('{title: Song}');
+		expect(close).toHaveBeenCalledOnce();
+	});
+
+	it('downloads the file when the browser has no native save picker', async () => {
+		const click = vi.fn();
+		const remove = vi.fn();
+		const append = vi.fn();
+		const link = { href: '', download: '', click, remove };
+		const revokeObjectURL = vi.fn();
+		vi.stubGlobal('window', {
+			matchMedia: () => ({ matches: false }),
+			setTimeout: (callback: () => void) => callback()
+		});
+		vi.stubGlobal('navigator', {});
+		vi.stubGlobal('document', { createElement: () => link, body: { append } });
+		vi.stubGlobal('URL', {
+			createObjectURL: () => 'blob:song',
+			revokeObjectURL
+		});
+		await deliverChordProExport({ fileName: 'song.chordpro', content: '{title: Song}' });
+		expect(link).toMatchObject({ href: 'blob:song', download: 'song.chordpro' });
+		expect(append).toHaveBeenCalledWith(link);
+		expect(click).toHaveBeenCalledOnce();
+		expect(remove).toHaveBeenCalledOnce();
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:song');
+	});
+});

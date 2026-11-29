@@ -19,6 +19,7 @@
 			| 'menu'
 			| 'search'
 			| 'upload'
+			| 'share'
 			| 'check'
 			| 'select-all'
 			| 'sort'
@@ -71,6 +72,11 @@
 	{:else if name === 'menu'}<path d="M4 6h16M4 12h16M4 18h16" />
 	{:else if name === 'search'}<circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" />
 	{:else if name === 'upload'}<path d="M12 16V3m-4 4 4-4 4 4M4 16v5h16v-5" />
+	{:else if name === 'share'}<circle cx="18" cy="5" r="2.4" /><circle
+			cx="6"
+			cy="12"
+			r="2.4"
+		/><circle cx="18" cy="19" r="2.4" /><path d="m8.2 10.8 7.5-4.5m-7.5 7 7.5 4.5" />
 	{:else if name === 'check'}<path d="m4 12 5 5L20 6" />
 	{:else if name === 'select-all'}<rect
 			x="2"

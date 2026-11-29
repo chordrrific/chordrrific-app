@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import type { PageData } from './$types';
 	import { request } from '#lib/client/api.js';
 	import {
 		changedMembershipIds,
@@ -24,6 +25,7 @@
 	import { locale, t } from '#lib/client/i18n.js';
 	import { formatChordPro, insertDirective } from '#lib/client/chordpro-language.js';
 	import { notify, notifyTransient } from '#lib/client/notifications.js';
+	import { buildChordProExport, deliverChordProExport } from '#lib/client/song-export.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
 	import {
@@ -51,7 +53,10 @@
 	import ChordProEditor from '#lib/components/ChordProEditor.svelte';
 	import FacetSidebar from '#lib/components/FacetSidebar.svelte';
 	import SongCard from '#lib/components/SongCard.svelte';
+	import ShareMenu from '#lib/components/ShareMenu.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+
+	let { data } = $props<{ data: PageData }>();
 
 	let songs = $state<Song[]>([]);
 	let collections = $state<Collection[]>([]);
@@ -64,6 +69,7 @@
 	let selectedIds = $state<string[]>([]);
 	let sortMenuOpen = $state(false);
 	let positionMenuOpen = $state(false);
+	let shareMenu = $state<string | null>(null);
 	let preferredSort = $state<SongSortKey>('title');
 	let preferredDirection = $state<SongSortDirection>('asc');
 	let collectionSortOverride = $state<{ id: string; mode: SongSortMode } | null>(null);
@@ -256,6 +262,7 @@
 	function openSong(song: Song, mode: 'view' | 'edit' = 'view') {
 		sortMenuOpen = false;
 		positionMenuOpen = false;
+		shareMenu = null;
 		modalId = song.id;
 		creating = false;
 		modalMode = mode;
@@ -268,6 +275,7 @@
 	function newSong() {
 		sortMenuOpen = false;
 		positionMenuOpen = false;
+		shareMenu = null;
 		modalId = null;
 		creating = true;
 		modalMode = 'edit';
@@ -280,6 +288,7 @@
 	function forceCloseSong() {
 		modalOpen = false;
 		positionMenuOpen = false;
+		shareMenu = null;
 		creating = false;
 		content = '';
 		savedContent = '';
@@ -305,6 +314,7 @@
 	}
 	function switchMode() {
 		positionMenuOpen = false;
+		shareMenu = null;
 		if (modalMode === 'edit') {
 			requestLeaveEditor(creating ? 'close' : 'view');
 		} else {
@@ -354,6 +364,10 @@
 				positionMenuOpen = false;
 				return;
 			}
+			if (shareMenu) {
+				shareMenu = null;
+				return;
+			}
 			if (pendingExit) {
 				if (!busy) pendingExit = null;
 			} else if (pendingSongId) {
@@ -364,7 +378,8 @@
 			else sidebarOpen = false;
 			return;
 		}
-		if (!modalOpen || creating || pendingSongId || pendingExit || membershipKind) return;
+		if (!modalOpen || creating || pendingSongId || pendingExit || membershipKind || shareMenu)
+			return;
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 		if (
 			event.target instanceof Element &&
@@ -412,6 +427,38 @@
 		if (sortMenuOpen && !event.target.closest('.library-sort-control')) sortMenuOpen = false;
 		if (positionMenuOpen && !event.target.closest('.song-position-control'))
 			positionMenuOpen = false;
+		if (shareMenu && !event.target.closest('.song-share-control')) shareMenu = null;
+	}
+	function toggleShareMenu(key: string) {
+		shareMenu = shareMenu === key ? null : key;
+		sortMenuOpen = false;
+		positionMenuOpen = false;
+	}
+	async function shareSongs(targets: readonly Song[]) {
+		shareMenu = null;
+		try {
+			const bundle = buildChordProExport(
+				targets,
+				collections,
+				data.user?.exportCollections ?? true
+			);
+			await deliverChordProExport(bundle);
+		} catch (cause) {
+			if (cause instanceof DOMException && cause.name === 'AbortError') return;
+			void notify(
+				'error',
+				t($locale, 'error'),
+				cause instanceof Error ? cause.message : String(cause)
+			);
+		}
+	}
+	function shareSelectedSongs() {
+		const selected = new Set(selectedIds);
+		const ordered = [
+			...displayedSongs,
+			...songs.filter((song) => !displayedSongs.some((visible) => visible.id === song.id))
+		];
+		void shareSongs(ordered.filter((song) => selected.has(song.id)));
 	}
 	function toggleSongSelection(id: string) {
 		selectedIds = selectedIds.includes(id)
@@ -939,7 +986,12 @@
 					<Icon name="folder" size={17} /><span class="bulk-action-label">
 						{t($locale, 'collections')}
 					</span>
-				</button><button
+				</button><ShareMenu
+					variant="bulk"
+					open={shareMenu === 'bulk'}
+					onToggle={() => toggleShareMenu('bulk')}
+					onSelect={shareSelectedSongs}
+				/><button
 					class="bulk-action danger"
 					disabled={busy}
 					onclick={() => deleteSongs(selectedIds)}
@@ -958,7 +1010,7 @@
 					<Icon name="close" size={17} />
 				</button>
 			</div>{/if}
-		<div class="song-results-scroll" bind:this={scrollElement}>
+		<div class="song-results-scroll" bind:this={scrollElement} onscroll={() => (shareMenu = null)}>
 			{#if visibleSongs.length}<div class="song-grid">
 					{#each displayedSongs as song, index (song.id)}<SongCard
 							{song}
@@ -978,6 +1030,9 @@
 							onOpen={(event) => cardOpen(song, event)}
 							onSelect={() => toggleSongSelection(song.id)}
 							onEdit={() => openSong(song, 'edit')}
+							shareOpen={shareMenu === song.id}
+							onShareToggle={() => toggleShareMenu(song.id)}
+							onShare={() => void shareSongs([song])}
 							onDelete={() => deleteSongs([song.id])}
 							onTags={() => openMembership('tag', [song.id])}
 							onCollections={() => openMembership('collection', [song.id])}
@@ -1077,7 +1132,13 @@
 						title={t($locale, modalMode === 'view' ? 'edit' : 'view')}
 					>
 						<Icon name={modalMode === 'view' ? 'edit' : 'eye'} />
-					</button><button
+					</button>{#if modalMode === 'view' && modalSong}<ShareMenu
+							variant="viewer"
+							open={shareMenu === 'viewer'}
+							title={modalSong.title}
+							onToggle={() => toggleShareMenu('viewer')}
+							onSelect={() => modalSong && void shareSongs([modalSong])}
+						/>{/if}<button
 						class="icon-button danger"
 						disabled={busy || !modalSong}
 						onclick={() => modalSong && void deleteSongs([modalSong.id])}

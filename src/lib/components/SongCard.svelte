@@ -5,6 +5,7 @@
 	import type { Song } from '#lib/client/types.js';
 	import Icon from './Icon.svelte';
 	import HighlightedText from './HighlightedText.svelte';
+	import ShareMenu from './ShareMenu.svelte';
 	let {
 		song,
 		query = '',
@@ -22,6 +23,9 @@
 		onSelect,
 		onEdit,
 		onDelete,
+		shareOpen,
+		onShareToggle,
+		onShare,
 		onTags,
 		onCollections,
 		onFilter
@@ -42,6 +46,9 @@
 		onSelect: () => void;
 		onEdit: () => void;
 		onDelete: () => void;
+		shareOpen: boolean;
+		onShareToggle: () => void;
+		onShare: () => void;
 		onTags: () => void;
 		onCollections: () => void;
 		onFilter: (key: FacetKey, value: string) => void;
@@ -72,6 +79,7 @@
 	class:dragging
 	class:drop-target={dropTarget}
 	class:drop-invalid={dropInvalid}
+	class:share-open={shareOpen}
 	data-song-id={reorderable ? song.id : undefined}
 	use:cardClick
 >
@@ -202,6 +210,7 @@
 			>
 				<Icon name="folder" size={18} />
 			</button>
+			<ShareMenu open={shareOpen} title={song.title} onToggle={onShareToggle} onSelect={onShare} />
 			<button
 				type="button"
 				class="icon-button danger"

@@ -24,7 +24,10 @@ export default defineConfig({
 				'src/lib/client/chord-diagrams.ts',
 				'src/lib/client/chordpro-language.ts',
 				'src/lib/client/song-preview.ts',
+				'src/lib/client/song-import.ts',
+				'src/lib/client/song-export.ts',
 				'src/lib/client/viewer-defaults.ts',
+				'src/lib/core/song-sharing.ts',
 				'src/lib/core/viewer-preferences.ts'
 			]
 		},
