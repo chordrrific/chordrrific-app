@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	addMembershipNames,
 	applyTagMembership,
+	availableMembershipNames,
 	createMembershipDraft,
 	membershipActionForName,
 	removeMembershipName
@@ -53,5 +54,35 @@ describe('editing memberships across songs', () => {
 		expect(membershipActionForName(removeMembershipName(initial, 'Concierto'), 'Concierto')).toBe(
 			false
 		);
+	});
+
+	it('shows partial names in both columns until they are added to every song', () => {
+		const names = ['Navidad', 'Ensayo', 'directo', 'Directo'];
+		const initial = createMembershipDraft([['Navidad', 'Ensayo'], ['Navidad']]);
+		expect(availableMembershipNames(names, initial)).toEqual(['directo', 'Ensayo']);
+		const added = addMembershipNames(initial, 'Ensayo');
+		expect(availableMembershipNames(names, added)).toEqual(['directo']);
+		const removed = removeMembershipName(added, 'Navidad');
+		expect(availableMembershipNames(names, removed)).toEqual(['directo', 'Navidad']);
+		expect(membershipActionForName(removed, 'Navidad')).toBe(false);
+	});
+
+	it('moves an unsaved name back to Existing when removed from Selected', () => {
+		const selected = addMembershipNames(createMembershipDraft([[]]), 'Nueva');
+		expect(availableMembershipNames([], selected)).toEqual([]);
+		const moved = removeMembershipName(selected, 'Nueva');
+		expect(availableMembershipNames([], moved)).toEqual(['Nueva']);
+		expect(applyTagMembership([], moved)).toEqual([]);
+		expect(availableMembershipNames([], createMembershipDraft([[]]))).toEqual([]);
+		const restored = addMembershipNames(moved, 'nueva');
+		expect(availableMembershipNames([], restored)).toEqual([]);
+		expect(restored.entries[0].name).toBe('Nueva');
+		expect(applyTagMembership([], restored)).toEqual(['Nueva']);
+	});
+
+	it('reuses the saved spelling when a known name is typed in another case', () => {
+		const draft = addMembershipNames(createMembershipDraft([[]]), 'navidad', ['Navidad']);
+		expect(draft.entries[0].name).toBe('Navidad');
+		expect(availableMembershipNames(['Navidad'], draft)).toEqual([]);
 	});
 });

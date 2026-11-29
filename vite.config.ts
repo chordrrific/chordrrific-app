@@ -23,6 +23,7 @@ export default defineConfig({
 			include: [
 				'src/lib/client/chord-diagrams.ts',
 				'src/lib/client/chordpro-language.ts',
+				'src/lib/client/membership-draft.ts',
 				'src/lib/client/song-preview.ts',
 				'src/lib/client/song-import.ts',
 				'src/lib/client/song-export.ts',

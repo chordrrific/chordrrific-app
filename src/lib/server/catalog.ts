@@ -12,6 +12,7 @@ async function syncSongTags(
 	songId: string,
 	content: string
 ) {
+	const previous = await tx.songTag.findMany({ where: { songId }, select: { tagId: true } });
 	await tx.songTag.deleteMany({ where: { songId } });
 	for (const name of songMetadata(content).tag) {
 		const tag = await tx.tag.upsert({
@@ -20,6 +21,15 @@ async function syncSongTags(
 			update: {}
 		});
 		await tx.songTag.create({ data: { songId, tagId: tag.id } });
+	}
+	if (previous.length) {
+		await tx.tag.deleteMany({
+			where: {
+				ownerId,
+				id: { in: previous.map((link) => link.tagId) },
+				songs: { none: {} }
+			}
+		});
 	}
 }
 
@@ -78,8 +88,28 @@ export async function updateSong(ownerId: string, id: string, input: Record<stri
 }
 
 export async function deleteSong(ownerId: string, id: string) {
-	await getSong(ownerId, id);
-	await db.song.delete({ where: { id } });
+	const song = await getSong(ownerId, id);
+	await db.$transaction(async (tx) => {
+		await tx.song.delete({ where: { id } });
+		if (song.tags.length) {
+			await tx.tag.deleteMany({
+				where: {
+					ownerId,
+					id: { in: song.tags.map((link) => link.tagId) },
+					songs: { none: {} }
+				}
+			});
+		}
+		if (song.collections.length) {
+			await tx.collection.deleteMany({
+				where: {
+					ownerId,
+					id: { in: song.collections.map((link) => link.collectionId) },
+					songs: { none: {} }
+				}
+			});
+		}
+	});
 }
 
 export function listCollections(ownerId: string) {
@@ -133,9 +163,11 @@ export async function setCollectionSongs(ownerId: string, id: string, idsInput: 
 			await tx.collectionSong.createMany({
 				data: songIds.map((songId, position) => ({ collectionId: id, songId, position }))
 			});
+		} else {
+			await tx.collection.delete({ where: { id } });
 		}
 	});
-	return getCollection(ownerId, id);
+	return songIds.length ? getCollection(ownerId, id) : null;
 }
 
 export function listTags(ownerId: string) {

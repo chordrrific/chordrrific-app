@@ -39,6 +39,7 @@
 	import {
 		addMembershipNames,
 		applyTagMembership,
+		availableMembershipNames,
 		createMembershipDraft,
 		membershipActionForName,
 		membershipNameKey,
@@ -84,8 +85,10 @@
 	let pendingExit = $state<'close' | 'view' | null>(null);
 	let membershipKind = $state<'tag' | 'collection' | null>(null);
 	let membershipTargets = $state<string[]>([]);
-	let membershipDraft = $state<MembershipDraft>({ entries: [], removed: [] });
+	let membershipDraft = $state<MembershipDraft>({ entries: [], removed: [], availableNew: [] });
 	let membershipInput = $state('');
+	let membershipDrag = $state<{ name: string; source: 'existing' | 'selected' } | null>(null);
+	let membershipDropTarget = $state<'existing' | 'selected' | null>(null);
 	let busy = $state(false);
 	let reordering = $state(false);
 	let pendingOrder = $state<{ collectionId: string; ids: string[] } | null>(null);
@@ -174,11 +177,12 @@
 	});
 	let existingNames = $derived(
 		membershipKind === 'tag'
-			? [...new Set(songs.flatMap((song) => songMetadata(song.content).tag))].sort((a, b) =>
-					a.localeCompare(b)
-				)
-			: collections.map((collection) => collection.name)
+			? songs.flatMap((song) => songMetadata(song.content).tag)
+			: collections
+					.filter((collection) => collection.songs.length > 0)
+					.map((collection) => collection.name)
 	);
+	let availableNames = $derived(availableMembershipNames(existingNames, membershipDraft));
 	async function loadCatalog() {
 		try {
 			const [loadedSongs, loadedCollections] = await Promise.all([
@@ -675,6 +679,8 @@
 		membershipKind = kind;
 		membershipTargets = ids;
 		membershipInput = '';
+		membershipDrag = null;
+		membershipDropTarget = null;
 		membershipDraft = createMembershipDraft(
 			ids.flatMap((id) => {
 				const song = songs.find((item) => item.id === id);
@@ -688,15 +694,35 @@
 		);
 	}
 	function addMembershipName(value = membershipInput) {
-		membershipDraft = addMembershipNames(membershipDraft, value);
+		membershipDraft = addMembershipNames(membershipDraft, value, existingNames);
 		membershipInput = '';
 	}
 	function membershipKeydown(event: KeyboardEvent) {
-		if (event.ctrlKey || event.metaKey) return;
+		if (event.ctrlKey || event.metaKey || event.isComposing) return;
 		if (event.key === ',' || event.key === 'Enter') {
 			event.preventDefault();
 			addMembershipName();
 		}
+	}
+	function startMembershipDrag(event: DragEvent, name: string, source: 'existing' | 'selected') {
+		if (!event.dataTransfer) return;
+		event.dataTransfer.effectAllowed = 'move';
+		event.dataTransfer.setData('text/plain', name);
+		membershipDrag = { name, source };
+	}
+	function membershipDragOver(event: DragEvent, target: 'existing' | 'selected') {
+		if (!membershipDrag || membershipDrag.source === target) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+		membershipDropTarget = target;
+	}
+	function dropMembership(event: DragEvent, target: 'existing' | 'selected') {
+		if (!membershipDrag || membershipDrag.source === target) return;
+		event.preventDefault();
+		if (target === 'selected') addMembershipName(membershipDrag.name);
+		else membershipDraft = removeMembershipName(membershipDraft, membershipDrag.name);
+		membershipDrag = null;
+		membershipDropTarget = null;
 	}
 	async function saveMembership() {
 		if (!membershipKind || busy) return;
@@ -1220,30 +1246,77 @@
 				<Icon name="close" />
 			</button>
 		</div>
-		<label>
-			{t($locale, 'name')}<input
-				bind:value={membershipInput}
-				list="membership-options"
-				placeholder={t($locale, membershipKind === 'tag' ? 'addTagHint' : 'addCollectionHint')}
-				onkeydown={membershipKeydown}
-			/>
-		</label>
-		<datalist id="membership-options">
-			{#each existingNames as name (name)}<option value={name}></option>{/each}
-		</datalist>
-		<div class="membership-chips">
-			{#each membershipDraft.entries as entry (entry.name)}<span
-					class="tag-chip"
-					class:partial={entry.partial}
+		<div class="membership-columns">
+			<div class="membership-column">
+				<h3>{t($locale, 'existingMemberships')}</h3>
+				<ul
+					class="membership-list"
+					class:drop-target={membershipDropTarget === 'existing'}
+					aria-label={t($locale, 'existingMemberships')}
+					ondragover={(event) => membershipDragOver(event, 'existing')}
+					ondrop={(event) => dropMembership(event, 'existing')}
 				>
-					{entry.name}<button
-						class="chip-remove"
-						onclick={() => (membershipDraft = removeMembershipName(membershipDraft, entry.name))}
-						aria-label={`${t($locale, 'remove')} ${entry.name}`}
-					>
-						<Icon name="close" size={14} />
-					</button>
-				</span>{/each}
+					{#each availableNames as name (membershipNameKey(name))}<li>
+							<button
+								type="button"
+								class="membership-item"
+								class:tag-chip={membershipKind === 'tag'}
+								class:collection-chip={membershipKind === 'collection'}
+								title={name}
+								aria-label={`${t($locale, 'selectedMemberships')}: ${name}`}
+								draggable="true"
+								onclick={() => addMembershipName(name)}
+								ondragstart={(event) => startMembershipDrag(event, name, 'existing')}
+								ondragend={() => {
+									membershipDrag = null;
+									membershipDropTarget = null;
+								}}
+							>
+								{name}
+							</button>
+						</li>{/each}
+				</ul>
+			</div>
+			<div class="membership-column">
+				<h3>{t($locale, 'selectedMemberships')}</h3>
+				<ul
+					class="membership-list"
+					class:drop-target={membershipDropTarget === 'selected'}
+					aria-label={t($locale, 'selectedMemberships')}
+					ondragover={(event) => membershipDragOver(event, 'selected')}
+					ondrop={(event) => dropMembership(event, 'selected')}
+				>
+					{#each membershipDraft.entries as entry (membershipNameKey(entry.name))}<li>
+							<button
+								type="button"
+								class="membership-item"
+								class:tag-chip={membershipKind === 'tag'}
+								class:collection-chip={membershipKind === 'collection'}
+								class:partial={entry.partial}
+								title={entry.name}
+								aria-label={`${t($locale, 'remove')} ${entry.name}`}
+								draggable="true"
+								onclick={() =>
+									(membershipDraft = removeMembershipName(membershipDraft, entry.name))}
+								ondragstart={(event) => startMembershipDrag(event, entry.name, 'selected')}
+								ondragend={() => {
+									membershipDrag = null;
+									membershipDropTarget = null;
+								}}
+							>
+								{entry.name}
+							</button>
+						</li>{/each}
+				</ul>
+				<input
+					class="membership-new-input"
+					bind:value={membershipInput}
+					title={t($locale, 'newMembership')}
+					aria-label={t($locale, 'newMembership')}
+					placeholder={t($locale, 'newMembership')}
+					onkeydown={membershipKeydown}
+				/>
+			</div>
 		</div>
 		<div class="actions dialog-actions membership-actions">
 			<button onclick={() => (membershipKind = null)}>{t($locale, 'cancel')}</button><button

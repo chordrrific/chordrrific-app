@@ -12,6 +12,7 @@ import {
 	createCollection,
 	createSong,
 	createTag,
+	deleteSong,
 	getSong,
 	listSongs,
 	setCollectionSongs,
@@ -26,6 +27,47 @@ afterAll(async () => {
 });
 
 describe('SQLite integration', () => {
+	it('removes metadata when the last song is detached', async () => {
+		const owner = await createUser({
+			email: 'metadata-owner@example.com',
+			password: 'long-test-password-metadata'
+		});
+		const other = await createUser({
+			email: 'metadata-other@example.com',
+			password: 'long-test-password-metadata'
+		});
+		const first = await createSong(owner.id, { content: '{title: One}\n{tag: Shared}' });
+		const second = await createSong(owner.id, { content: '{title: Two}\n{tag: Shared}' });
+		const collection = await createCollection(owner.id, { name: 'Shared' });
+		await setCollectionSongs(owner.id, collection.id, [first.id, second.id]);
+		await createSong(other.id, { content: '{title: Other}\n{tag: Shared}' });
+		await updateSong(owner.id, first.id, { content: '{title: One}' });
+		await setCollectionSongs(owner.id, collection.id, [second.id]);
+		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Shared' } })).toBe(1);
+		expect(await db.collection.count({ where: { id: collection.id } })).toBe(1);
+		await updateSong(owner.id, second.id, { content: '{title: Two}' });
+		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Shared' } })).toBe(0);
+		expect(await db.tag.count({ where: { ownerId: other.id, name: 'Shared' } })).toBe(1);
+		expect(await setCollectionSongs(owner.id, collection.id, [])).toBeNull();
+		expect(await db.collection.count({ where: { id: collection.id } })).toBe(0);
+		await deleteUser(owner.id);
+		await deleteUser(other.id);
+	});
+
+	it('removes metadata orphaned by deleting a song', async () => {
+		const owner = await createUser({
+			email: 'metadata-deletion@example.com',
+			password: 'long-test-password-metadata'
+		});
+		const song = await createSong(owner.id, { content: '{title: Only}\n{tag: Solo}' });
+		const collection = await createCollection(owner.id, { name: 'Solo' });
+		await setCollectionSongs(owner.id, collection.id, [song.id]);
+		await deleteSong(owner.id, song.id);
+		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Solo' } })).toBe(0);
+		expect(await db.collection.count({ where: { ownerId: owner.id, name: 'Solo' } })).toBe(0);
+		await deleteUser(owner.id);
+	});
+
 	it('imports collection memberships in source order and appends to existing collections', async () => {
 		const owner = await createUser({
 			email: 'share-owner@example.com',
