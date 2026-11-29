@@ -2,22 +2,21 @@ import { request } from './api.js';
 import { t, type Locale } from './i18n.js';
 import { notify } from './notifications.js';
 import { importChordProFiles } from './song-import.js';
-import type { Song } from './types.js';
 
 export async function importSongsWithReport(
 	files: readonly File[],
 	language: Locale
 ): Promise<number> {
 	try {
-		const results = await importChordProFiles(files, (song) =>
-			request<Song>('/api/songs', 'POST', song)
+		const results = await importChordProFiles(files, (songs) =>
+			request<{ id: string; title: string }[]>('/api/songs/import', 'POST', { songs })
 		);
 		const imported = results.filter((result) => result.status === 'imported').length;
 		const failed = results.length - imported;
 		const report = results
 			.map((result) =>
 				result.status === 'imported'
-					? `${result.fileName} → ${result.title}`
+					? `${result.fileName} → ${result.titles.join(', ')}`
 					: `${result.fileName}: ${result.error}`
 			)
 			.join('\n');
