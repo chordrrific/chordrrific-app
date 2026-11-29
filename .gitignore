@@ -10,3 +10,4 @@ node_modules
 /data/*.db-*
 /data/integration-*/
 /src/lib/server/generated/
+.idea
