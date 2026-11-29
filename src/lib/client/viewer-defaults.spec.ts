@@ -4,7 +4,11 @@ import { offsetForTone, transposeSongKey } from './viewer-music.js';
 
 describe('viewer tone preferences', () => {
 	it('uses the original tone and solfege as general defaults', () => {
-		expect(generalViewerSettings).toMatchObject({ tone: 'original', notation: 'solfege' });
+		expect(generalViewerSettings).toMatchObject({
+			tone: 'original',
+			notation: 'solfege',
+			instrument: 'guitar'
+		});
 		expect(generalToneOffset({ pitchClass: 9, minor: true })).toBe(0);
 	});
 

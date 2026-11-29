@@ -17,6 +17,17 @@ export default defineConfig({
 	],
 	test: {
 		expect: { requireAssertions: true },
+		coverage: {
+			provider: 'v8',
+			reporter: ['text', 'json-summary'],
+			include: [
+				'src/lib/client/chord-diagrams.ts',
+				'src/lib/client/chordpro-language.ts',
+				'src/lib/client/song-preview.ts',
+				'src/lib/client/viewer-defaults.ts',
+				'src/lib/core/viewer-preferences.ts'
+			]
+		},
 		projects: [
 			{
 				extends: './vite.config.ts',
