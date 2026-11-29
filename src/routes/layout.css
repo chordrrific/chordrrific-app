@@ -203,6 +203,18 @@ button.danger {
 	padding: 1.2rem;
 	box-shadow: 0 3px 18px #153c3108;
 }
+.account-preferences {
+	max-width: 500px;
+	margin-top: 1rem;
+}
+.account-preferences .checkbox-label {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+}
+.account-preferences-actions {
+	justify-content: flex-end;
+}
 .auth-card {
 	max-width: 430px;
 	margin: 4rem auto;

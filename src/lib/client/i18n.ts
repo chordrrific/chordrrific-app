@@ -24,6 +24,9 @@ const strings = {
 		tags: 'Etiquetas',
 		admin: 'Usuarios',
 		settings: 'Cuenta',
+		exportCollectionsSetting: 'Incluir colecciones al compartir canciones',
+		exportCollectionsDescription:
+			'Añade una directiva de colección y su orden a cada canción exportada.',
 		signIn: 'Entrar',
 		signOut: 'Salir',
 		email: 'Correo',
@@ -186,6 +189,9 @@ const strings = {
 		tags: 'Tags',
 		admin: 'Users',
 		settings: 'Account',
+		exportCollectionsSetting: 'Include collections when sharing songs',
+		exportCollectionsDescription:
+			'Adds each collection and its saved song order to exported songs.',
 		signIn: 'Sign in',
 		signOut: 'Sign out',
 		email: 'Email',
