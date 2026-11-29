@@ -4,7 +4,7 @@ declare global {
 	namespace App {
 		// interface Error {}
 		interface Locals {
-			user: { id: string; email: string; isAdmin: boolean } | null;
+			user: { id: string; email: string; isAdmin: boolean; exportCollections: boolean } | null;
 		}
 		// interface PageData {}
 		// interface PageState {}

@@ -18,12 +18,101 @@ import {
 	setSongTags,
 	updateSong
 } from '../../src/lib/server/catalog';
+import { importPreparedSongs } from '../../src/lib/server/song-import';
+import { updateOwnPreferences } from '../../src/lib/server/user-preferences';
 
 afterAll(async () => {
 	await db.$disconnect();
 });
 
 describe('SQLite integration', () => {
+	it('imports collection memberships in source order and appends to existing collections', async () => {
+		const owner = await createUser({
+			email: 'share-owner@example.com',
+			password: 'long-test-password-share'
+		});
+		const other = await createUser({
+			email: 'share-other@example.com',
+			password: 'long-test-password-other-share'
+		});
+		const existing = await createCollection(owner.id, { name: 'Prueba' });
+		const previous = await createSong(owner.id, { content: '{title: Anterior}\n[C]Antes' });
+		await setCollectionSongs(owner.id, existing.id, [previous.id]);
+		await createCollection(other.id, { name: 'Nueva' });
+
+		const imported = await importPreparedSongs(owner.id, {
+			songs: [
+				{
+					content: '{title: Diez}\n[C]Diez',
+					collections: [
+						{ name: 'Prueba', order: 10 },
+						{ name: 'Nueva', order: 10 }
+					]
+				},
+				{
+					content: '{title: Uno}\n[D]Uno',
+					collections: [
+						{ name: 'Prueba', order: 1 },
+						{ name: 'Nueva', order: 1 }
+					]
+				},
+				{
+					content: '{title: Ocho}\n[E]Ocho',
+					collections: [
+						{ name: 'Prueba', order: 8 },
+						{ name: 'Nueva', order: 8 }
+					]
+				}
+			]
+		});
+		expect(imported.map((song) => song.title)).toEqual(['Diez', 'Uno', 'Ocho']);
+		const all = await db.collection.findMany({
+			where: { ownerId: owner.id },
+			include: { songs: { orderBy: { position: 'asc' }, include: { song: true } } }
+		});
+		expect(
+			all.find((collection) => collection.name === 'Prueba')?.songs.map((link) => link.song.title)
+		).toEqual(['Anterior', 'Uno', 'Ocho', 'Diez']);
+		expect(
+			all
+				.find((collection) => collection.name === 'Nueva')
+				?.songs.map((link) => [link.song.title, link.position])
+		).toEqual([
+			['Uno', 0],
+			['Ocho', 1],
+			['Diez', 2]
+		]);
+		expect(await db.collection.count({ where: { ownerId: other.id, name: 'Nueva' } })).toBe(1);
+		await expect(
+			importPreparedSongs(owner.id, {
+				songs: [{ content: '{title: Incorrecta}', collections: [{ name: 'Prueba', order: 0 }] }]
+			})
+		).rejects.toThrow('Collection order');
+		expect(await db.song.count({ where: { ownerId: owner.id } })).toBe(4);
+		await deleteUser(owner.id);
+		await deleteUser(other.id);
+	});
+
+	it('stores the collection export preference per user', async () => {
+		const user = await createUser({
+			email: 'share-preference@example.com',
+			password: 'long-test-password-preference'
+		});
+		expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).exportCollections).toBe(
+			true
+		);
+		expect(await updateOwnPreferences(user.id, { exportCollections: false })).toEqual({
+			exportCollections: false
+		});
+		expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).exportCollections).toBe(
+			false
+		);
+		await expect(updateOwnPreferences(user.id, { exportCollections: 'no' })).rejects.toThrow(
+			'exportCollections must be a boolean'
+		);
+		await deleteUser(user.id);
+	});
+
 	it('persists optional viewer pins per song and protects their ownership', async () => {
 		const owner = await createUser({
 			email: 'viewer-owner@example.com',

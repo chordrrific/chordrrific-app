@@ -56,7 +56,12 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 	if (Date.now() - session.lastVerifiedAt.getTime() > 60 * 60 * 1000) {
 		await db.session.update({ where: { id }, data: { lastVerifiedAt: new Date() } });
 	}
-	return { id: session.user.id, email: session.user.email, isAdmin: session.user.isAdmin };
+	return {
+		id: session.user.id,
+		email: session.user.email,
+		isAdmin: session.user.isAdmin,
+		exportCollections: session.user.exportCollections
+	};
 }
 
 export function requireUser(event: RequestEvent): NonNullable<App.Locals['user']> {

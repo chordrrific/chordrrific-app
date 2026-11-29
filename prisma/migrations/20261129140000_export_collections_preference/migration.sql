@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "exportCollections" BOOLEAN NOT NULL DEFAULT true;

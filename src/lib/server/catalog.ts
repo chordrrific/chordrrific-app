@@ -23,6 +23,17 @@ async function syncSongTags(
 	}
 }
 
+export async function createSongInTransaction(
+	tx: Prisma.TransactionClient,
+	ownerId: string,
+	content: string,
+	title: string
+) {
+	const song = await tx.song.create({ data: { ownerId, title, content } });
+	await syncSongTags(tx, ownerId, song.id, content);
+	return song;
+}
+
 export function listSongs(ownerId: string, query?: string, tagId?: string, collectionId?: string) {
 	return db.song.findMany({
 		where: {
@@ -48,13 +59,7 @@ export async function getSong(ownerId: string, id: string) {
 export function createSong(ownerId: string, input: Record<string, unknown>) {
 	const content = cleanSongContent(input.content);
 	const title = titleFromChordPro(content);
-	return db.$transaction(async (tx) => {
-		const song = await tx.song.create({
-			data: { ownerId, title, content }
-		});
-		await syncSongTags(tx, ownerId, song.id, content);
-		return song;
-	});
+	return db.$transaction((tx) => createSongInTransaction(tx, ownerId, content, title));
 }
 
 export async function updateSong(ownerId: string, id: string, input: Record<string, unknown>) {

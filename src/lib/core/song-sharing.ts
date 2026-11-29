@@ -16,7 +16,7 @@ const collectionDirective =
 	/^\s*\{x_chordrrific_collection\s+name=("(?:\\.|[^"\\])*")\s+order="(\d+)"\s*\}\s*$/i;
 const songSeparator = /^\s*\{(?:new_song|ns)(?:\s+[^{}]*)?\}\s*$/i;
 
-function cleanCollection(value: SharedCollection): SharedCollection {
+export function cleanSharedCollection(value: SharedCollection): SharedCollection {
 	const name = cleanText(value.name, 'Collection name', 100);
 	if (!Number.isSafeInteger(value.order) || value.order < 1) {
 		throw new ValidationError('Collection order must be a positive integer');
@@ -30,7 +30,7 @@ export function exportChordPro(songs: readonly SharedSong[], includeCollections 
 		.map((song) => {
 			const metadata = includeCollections
 				? song.collections
-						.map(cleanCollection)
+						.map(cleanSharedCollection)
 						.sort((a, b) => a.name.localeCompare(b.name))
 						.map(
 							({ name, order }) =>
@@ -66,7 +66,7 @@ export function splitImportedChordPro(source: string): SharedSong[] {
 			} catch {
 				throw new ValidationError('Invalid collection name');
 			}
-			const cleaned = cleanCollection({ name: name as string, order: Number(match[2]) });
+			const cleaned = cleanSharedCollection({ name: name as string, order: Number(match[2]) });
 			if (collections.some((item) => item.name === cleaned.name)) {
 				throw new ValidationError(`Duplicate collection directive: ${cleaned.name}`);
 			}
