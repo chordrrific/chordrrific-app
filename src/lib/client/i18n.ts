@@ -42,6 +42,10 @@ const strings = {
 		bisWithoutRepeat: 'Sin repeticiones',
 		exportCollectionsPreference: 'Incluir colecciones al exportar ChordPro',
 		preferencesSaved: 'Preferencias guardadas.',
+		preferencesRestored: 'Preferencias restablecidas.',
+		restoreDefaults: 'Restablecer',
+		confirmRestorePreferences:
+			'Todas las preferencias volverán a sus valores por defecto. ¿Quieres continuar?',
 		unsavedPreferencesNavigation:
 			'Hay cambios sin guardar en las preferencias. Si sales, se perderán.',
 		stayOnPage: 'Permanecer',
@@ -222,6 +226,10 @@ const strings = {
 		bisWithoutRepeat: 'Without repeat',
 		exportCollectionsPreference: 'Include collections when exporting ChordPro',
 		preferencesSaved: 'Preferences saved.',
+		preferencesRestored: 'Preferences restored.',
+		restoreDefaults: 'Reset',
+		confirmRestorePreferences:
+			'All preferences will return to their default values. Do you want to continue?',
 		unsavedPreferencesNavigation:
 			'There are unsaved preference changes. If you leave, they will be lost.',
 		stayOnPage: 'Stay',

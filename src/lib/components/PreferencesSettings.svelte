@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { beforeNavigate, goto, refreshAll } from '$app/navigation';
 	import { request } from '#lib/client/api.js';
+	import { confirmAction } from '#lib/client/confirmation.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
 	import { notifyTransient } from '#lib/client/notifications.js';
@@ -116,16 +117,19 @@
 		mobileMenuOpen = false;
 		openSelect = null;
 	}
-	async function persist(): Promise<boolean> {
-		if (bisError || busy) return false;
+	async function persist(
+		value: UserPreferences = draft,
+		successMessage: 'preferencesSaved' | 'preferencesRestored' = 'preferencesSaved'
+	): Promise<boolean> {
+		if (templateError(value.bisMarkerTemplate) || busy) return false;
 		busy = true;
 		message = '';
 		try {
-			const updated = await request<UserPreferences>('/api/auth/preferences', 'PATCH', draft);
+			const updated = await request<UserPreferences>('/api/auth/preferences', 'PATCH', value);
 			draft = updated;
 			saved = { ...updated };
 			await refreshAll();
-			notifyTransient('success', t($locale, 'preferencesSaved'));
+			notifyTransient('success', t($locale, successMessage));
 			return true;
 		} catch (cause) {
 			message = cause instanceof Error ? cause.message : String(cause);
@@ -137,6 +141,14 @@
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		await persist();
+	}
+	async function restoreDefaults() {
+		if (
+			busy ||
+			!(await confirmAction(t($locale, 'confirmRestorePreferences'), { destructive: true }))
+		)
+			return;
+		await persist({ ...defaultUserPreferences }, 'preferencesRestored');
 	}
 	async function continueNavigation() {
 		const target = pendingNavigation;
@@ -323,6 +335,14 @@
 			</div>
 		</div>
 		<div class="actions preferences-actions">
+			<button
+				class="danger restore-preferences"
+				type="button"
+				disabled={busy}
+				onclick={restoreDefaults}
+			>
+				{t($locale, 'restoreDefaults')}
+			</button>
 			<button type="button" onclick={reset}>{t($locale, 'cancel')}</button>
 			<button class="primary" type="submit" disabled={busy || Boolean(bisError)}>
 				{t($locale, 'save')}
@@ -421,6 +441,15 @@
 	.preferences-actions {
 		justify-content: flex-end;
 		margin-top: 1.5rem;
+	}
+	.restore-preferences {
+		margin-right: auto;
+		border-color: color-mix(in srgb, #c83035 40%, var(--border));
+		background: color-mix(in srgb, #c83035 8%, var(--surface));
+		color: color-mix(in srgb, #b4222a 65%, var(--ink));
+	}
+	.restore-preferences:hover {
+		background: color-mix(in srgb, #c83035 15%, var(--surface));
 	}
 	.preferences-mobile-navigation {
 		display: none;
