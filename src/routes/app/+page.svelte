@@ -24,8 +24,8 @@
 	import { confirmAction } from '#lib/client/confirmation.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
 	import {
+		availableSongSortFields,
 		isSongSortKey,
-		songSortFields,
 		sortLibrarySongs,
 		type SongSortDirection,
 		type SongSortKey,
@@ -127,23 +127,35 @@
 			? collectionSongIds(singleCollection).filter((id) => selectedIds.includes(id)).length
 			: 0
 	);
-	let effectiveSort = $derived<SongSortMode>(
+	let visibleSongs = $derived(
+		visibleLibrarySongs(songs, filters, search, collections, searchIndex)
+	);
+	let availableSortFields = $derived(availableSongSortFields(visibleSongs));
+	let requestedSort = $derived<SongSortMode>(
 		singleCollection
 			? collectionSortOverride?.id === singleCollection.id
 				? collectionSortOverride.mode
 				: 'collection-order'
 			: preferredSort
 	);
+	let effectiveSort = $derived<SongSortMode>(
+		requestedSort === 'title' ||
+			requestedSort === 'collection-order' ||
+			availableSortFields.includes(requestedSort)
+			? requestedSort
+			: singleCollection
+				? 'collection-order'
+				: 'title'
+	);
 	let effectiveDirection = $derived<SongSortDirection>(
-		effectiveSort === 'collection-order' ? 'asc' : preferredDirection
+		effectiveSort === 'collection-order' || effectiveSort !== requestedSort
+			? 'asc'
+			: preferredDirection
 	);
 	let singleFilterLabel = $derived(
 		singleFilter
 			? `${singleFilter.mode === 'exclude' ? '− ' : ''}${singleFilter.value ?? t($locale, singleFilter.key)}`
 			: ''
-	);
-	let visibleSongs = $derived(
-		visibleLibrarySongs(songs, filters, search, collections, searchIndex)
 	);
 	let facets = $derived(contextualLibraryFacets(visibleSongs, filters));
 	let sortedSongs = $derived(
@@ -411,7 +423,7 @@
 	function chooseSort(mode: SongSortMode) {
 		if (singleCollection) collectionSortOverride = { id: singleCollection.id, mode };
 		if (mode !== 'collection-order') {
-			preferredDirection = effectiveSort === mode && preferredDirection === 'asc' ? 'desc' : 'asc';
+			preferredDirection = requestedSort === mode && preferredDirection === 'asc' ? 'desc' : 'asc';
 			preferredSort = mode;
 			localStorage.setItem('chordrrific-song-sort', mode);
 			localStorage.setItem('chordrrific-song-sort-direction', preferredDirection);
@@ -910,7 +922,7 @@
 										size={16}
 									/>{/if}
 							</button>
-							{#each songSortFields as field (field)}<button
+							{#each availableSortFields as field (field)}<button
 									role="menuitemradio"
 									aria-checked={effectiveSort === field}
 									aria-label={sortOptionLabel(field)}

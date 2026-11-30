@@ -1,4 +1,5 @@
 import { metadataKeys, songMetadata, type MetadataKey } from '#lib/core/song-metadata.js';
+import { libraryFacets } from './library.js';
 import type { Collection, Song } from './types.js';
 
 export const songSortFields = [...metadataKeys, 'collection'] as const;
@@ -8,6 +9,11 @@ export type SongSortDirection = 'asc' | 'desc';
 
 export function isSongSortKey(value: string | null): value is SongSortKey {
 	return value === 'title' || songSortFields.some((field) => field === value);
+}
+
+export function availableSongSortFields(songs: readonly Song[]): (typeof songSortFields)[number][] {
+	const present = new Set(libraryFacets(songs).map((facet) => facet.key));
+	return songSortFields.filter((field) => present.has(field));
 }
 
 export function sortLibrarySongs(

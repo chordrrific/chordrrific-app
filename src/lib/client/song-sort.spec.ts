@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSongSortKey, sortLibrarySongs } from './song-sort.js';
+import { availableSongSortFields, isSongSortKey, sortLibrarySongs } from './song-sort.js';
 import type { Collection, Song } from './types.js';
 
 const collection: Collection = {
@@ -36,7 +36,7 @@ const songs: Song[] = [
 	{
 		id: 'c',
 		title: 'Canción',
-		content: '{title: Canción}',
+		content: '{title: Canción}\n{composer: Bach}',
 		tags: [],
 		collections: [],
 		pinnedTone: null,
@@ -47,6 +47,13 @@ const songs: Song[] = [
 ];
 
 describe('song sorting', () => {
+	it('offers only fields present in the currently visible songs', () => {
+		expect(availableSongSortFields(songs)).toEqual(['artist', 'composer', 'year', 'collection']);
+		expect(availableSongSortFields(songs.slice(0, 2))).toEqual(['artist', 'year', 'collection']);
+		expect(availableSongSortFields(songs.slice(2))).toEqual(['composer']);
+		expect(availableSongSortFields([])).toEqual([]);
+	});
+
 	it('sorts titles and metadata, with missing metadata last', () => {
 		expect(sortLibrarySongs(songs, 'title', null, 'es').map((song) => song.id)).toEqual([
 			'a',
