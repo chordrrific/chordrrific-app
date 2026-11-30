@@ -36,6 +36,12 @@
 			}
 		}}
 	>
+		{#if data.user}
+			<div class="account-email">
+				<strong>{t($locale, 'email')}</strong>
+				<span>{data.user.email}</span>
+			</div>
+		{/if}
 		<label>
 			{t($locale, 'currentPassword')}<input
 				type="password"
@@ -58,3 +64,13 @@
 	{#if message}<p class="error" role="alert">{message}</p>{/if}
 </section>
 <PreferencesSettings user={data.user} />
+
+<style>
+	.account-email {
+		display: grid;
+		gap: 0.3rem;
+	}
+	.account-email span {
+		overflow-wrap: anywhere;
+	}
+</style>

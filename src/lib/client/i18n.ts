@@ -23,7 +23,7 @@ const strings = {
 		collections: 'Colecciones',
 		tags: 'Etiquetas',
 		classify: 'Clasificar',
-		admin: 'Usuarios',
+		admin: 'Administración',
 		settings: 'Cuenta',
 		preferences: 'Preferencias',
 		preferenceSections: 'Apartados',
@@ -49,6 +49,7 @@ const strings = {
 		saveAndLeave: 'Guardar y salir',
 		signIn: 'Entrar',
 		signOut: 'Salir',
+		suggestions: 'Sugerencias',
 		email: 'Correo',
 		password: 'Contraseña',
 		currentPassword: 'Contraseña actual',
@@ -194,13 +195,7 @@ const strings = {
 		deleteNotification: 'Eliminar notificación',
 		deleteAllNotifications: 'Eliminar todas las notificaciones',
 		confirmDeleteAllNotifications: '¿Eliminar definitivamente todas las notificaciones?',
-		unsavedNavigation:
-			'Hay cambios sin guardar en esta canción. ¿Quieres guardarlos antes de pasar a otra?',
-		saveAndNavigate: 'Guardar y cambiar',
-		stayEditing: 'Cancelar y seguir editando',
-		unsavedDiscard: 'Hay cambios sin guardar. Si sales de la edición, se perderán.',
-		discardChanges: 'Descartar cambios',
-		continueEditing: 'Seguir editando'
+		unsavedDiscard: 'Hay cambios sin guardar. Si sales de la edición, se perderán.'
 	},
 	en: {
 		brand: 'Chordrrific',
@@ -208,7 +203,7 @@ const strings = {
 		collections: 'Collections',
 		tags: 'Tags',
 		classify: 'Classify',
-		admin: 'Users',
+		admin: 'Administration',
 		settings: 'Account',
 		preferences: 'Preferences',
 		preferenceSections: 'Sections',
@@ -234,6 +229,7 @@ const strings = {
 		saveAndLeave: 'Save and leave',
 		signIn: 'Sign in',
 		signOut: 'Sign out',
+		suggestions: 'Suggestions',
 		email: 'Email',
 		password: 'Password',
 		currentPassword: 'Current password',
@@ -379,12 +375,7 @@ const strings = {
 		deleteNotification: 'Delete notification',
 		deleteAllNotifications: 'Delete all notifications',
 		confirmDeleteAllNotifications: 'Permanently delete all notifications?',
-		unsavedNavigation: 'This song has unsaved changes. Save them before moving to another song?',
-		saveAndNavigate: 'Save and move',
-		stayEditing: 'Cancel and keep editing',
-		unsavedDiscard: 'There are unsaved changes. Leaving the editor will discard them.',
-		discardChanges: 'Discard changes',
-		continueEditing: 'Keep editing'
+		unsavedDiscard: 'There are unsaved changes. Leaving the editor will discard them.'
 	}
 } as const;
 

@@ -14,6 +14,7 @@
 	} from '#lib/core/user-preferences.js';
 	import { chorusModes, viewerInstruments, viewerNotations } from '#lib/core/viewer-preferences.js';
 	import PreferenceSelect from './PreferenceSelect.svelte';
+	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 
 	let { user } = $props<{ user: App.Locals['user'] }>();
 	type Block = 'visualization' | 'transfer';
@@ -92,15 +93,6 @@
 			delta: navigation.type === 'popstate' ? navigation.delta : null
 		};
 	});
-	function openNavigationDialog(node: HTMLDialogElement) {
-		node.showModal();
-		return {
-			destroy() {
-				if (node.open) node.close();
-			}
-		};
-	}
-
 	function templateError(value: string): string | null {
 		try {
 			cleanUserPreferencesPatch({ bisMarkerTemplate: value });
@@ -341,60 +333,18 @@
 </section>
 
 {#if pendingNavigation}
-	<dialog
-		class="unsaved-dialog confirmation-dialog preferences-navigation-dialog"
-		use:openNavigationDialog
-		use:keyboardShortcuts={{
-			onSave: () => void saveAndLeave(),
-			onCancel: () => (pendingNavigation = null)
-		}}
-		role="alertdialog"
-		aria-modal="true"
-		aria-label={t($locale, 'unsavedPreferencesNavigation')}
-		oncancel={(event) => {
-			event.preventDefault();
-			pendingNavigation = null;
-		}}
-	>
-		<p>{t($locale, 'unsavedPreferencesNavigation')}</p>
-		{#if bisError}<p class="error" role="alert">{bisError}</p>{/if}
-		{#if message}<p class="error" role="alert">{message}</p>{/if}
-		<div class="actions dialog-actions preferences-navigation-actions">
-			<button type="button" disabled={busy} onclick={() => (pendingNavigation = null)}>
-				{t($locale, 'stayOnPage')}
-			</button>
-			<button type="button" class="danger" disabled={busy} onclick={leaveWithoutSaving}>
-				{t($locale, 'leaveWithoutSaving')}
-			</button>
-			<button
-				type="button"
-				class="primary"
-				disabled={busy || Boolean(bisError)}
-				onclick={saveAndLeave}
-			>
-				{t($locale, 'saveAndLeave')}
-			</button>
-		</div>
-	</dialog>
+	<UnsavedChangesDialog
+		message={t($locale, 'unsavedPreferencesNavigation')}
+		{busy}
+		saveDisabled={Boolean(bisError)}
+		errors={[bisError, message].filter((error): error is string => Boolean(error))}
+		onStay={() => (pendingNavigation = null)}
+		onLeave={leaveWithoutSaving}
+		onSave={saveAndLeave}
+	/>
 {/if}
 
 <style>
-	.preferences-navigation-dialog {
-		width: min(540px, calc(100vw - 2rem));
-		container-type: inline-size;
-	}
-	.preferences-navigation-actions {
-		flex-wrap: nowrap;
-	}
-	.preferences-navigation-actions button {
-		white-space: nowrap;
-	}
-	@container (max-width: 405px) {
-		.preferences-navigation-actions {
-			flex-direction: column;
-			align-items: stretch;
-		}
-	}
 	.preferences-card {
 		width: 100%;
 		margin-top: 1.5rem;

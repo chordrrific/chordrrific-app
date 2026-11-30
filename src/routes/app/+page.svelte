@@ -53,6 +53,7 @@
 	import ShareMenu from '#lib/components/ShareMenu.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import TextZoomPopover from '#lib/components/TextZoomPopover.svelte';
+	import UnsavedChangesDialog from '#lib/components/UnsavedChangesDialog.svelte';
 
 	let { data } = $props<{ data: PageData }>();
 
@@ -330,7 +331,20 @@
 		}
 		finishLeavingEditor(action);
 	}
-	function discardAndLeave() {
+	function stayInEditor() {
+		if (busy) return;
+		pendingSongId = null;
+		pendingExit = null;
+	}
+	function leaveEditorWithoutSaving() {
+		if (busy) return;
+		const target = pendingSongId;
+		if (target) {
+			const song = songs.find((item) => item.id === target);
+			if (song) openSong(song, 'edit');
+			else stayInEditor();
+			return;
+		}
 		if (pendingExit) finishLeavingEditor(pendingExit);
 	}
 	function switchMode() {
@@ -656,16 +670,15 @@
 			return false;
 		}
 	}
-	async function saveAndNavigate() {
+	async function saveAndLeaveEditor() {
 		const target = pendingSongId;
-		if (!target || busy) return;
-		if (!(await persistSong())) {
-			pendingSongId = null;
-			return;
-		}
-		const song = songs.find((item) => item.id === target);
-		if (song) openSong(song, 'edit');
-		else pendingSongId = null;
+		const exit = pendingExit;
+		if ((!target && !exit) || busy || !(await persistSong())) return;
+		if (target) {
+			const song = songs.find((item) => item.id === target);
+			if (song) openSong(song, 'edit');
+			else stayInEditor();
+		} else if (exit) finishLeavingEditor(exit);
 	}
 	async function deleteSongs(ids: readonly string[]) {
 		const deletingEditedSong =
@@ -1364,49 +1377,12 @@
 	</div>
 {/if}
 
-{#if pendingSongId}
-	<div class="dialog-scrim top"></div>
-	<div
-		class="unsaved-dialog"
-		role="alertdialog"
-		tabindex="-1"
-		use:focusOnMount
-		use:keyboardShortcuts={{
-			onSave: () => void saveAndNavigate(),
-			onCancel: () => (pendingSongId = null)
-		}}
-		aria-modal="true"
-		aria-label={t($locale, 'unsavedNavigation')}
-	>
-		<p>{t($locale, 'unsavedNavigation')}</p>
-		<div class="actions dialog-actions">
-			<button type="button" disabled={busy} onclick={() => (pendingSongId = null)}>
-				{t($locale, 'stayEditing')}
-			</button><button type="button" class="primary" disabled={busy} onclick={saveAndNavigate}>
-				{t($locale, 'saveAndNavigate')}
-			</button>
-		</div>
-	</div>
-{/if}
-
-{#if pendingExit}
-	<div class="dialog-scrim top"></div>
-	<div
-		class="unsaved-dialog"
-		role="alertdialog"
-		tabindex="-1"
-		use:focusOnMount
-		aria-modal="true"
-		aria-label={t($locale, 'unsavedDiscard')}
-	>
-		<p>{t($locale, 'unsavedDiscard')}</p>
-		<div class="actions dialog-actions">
-			<button type="button" onclick={() => (pendingExit = null)}>
-				{t($locale, 'continueEditing')}
-			</button>
-			<button type="button" class="danger" onclick={discardAndLeave}>
-				{t($locale, 'discardChanges')}
-			</button>
-		</div>
-	</div>
+{#if pendingSongId || pendingExit}
+	<UnsavedChangesDialog
+		message={t($locale, 'unsavedDiscard')}
+		{busy}
+		onStay={stayInEditor}
+		onLeave={leaveEditorWithoutSaving}
+		onSave={saveAndLeaveEditor}
+	/>
 {/if}

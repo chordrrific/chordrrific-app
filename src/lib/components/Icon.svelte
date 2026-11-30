@@ -5,6 +5,10 @@
 			| 'moon'
 			| 'globe'
 			| 'user'
+			| 'settings'
+			| 'import-file'
+			| 'sign-out'
+			| 'message'
 			| 'chevron'
 			| 'pin'
 			| 'eye'
@@ -54,6 +58,12 @@
 			d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"
 		/>
 	{:else if name === 'user'}<circle cx="12" cy="8" r="3.5" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" />
+	{:else if name === 'settings'}<path
+			d="M10 2h4l.5 2.3 1.6.7 2-.9 2 3.5-1.8 1.5.2 1.9-.2 1.9 1.8 1.5-2 3.5-2-.9-1.6.7L14 22h-4l-.5-2.3-1.6-.7-2 .9-2-3.5 1.8-1.5-.2-1.9.2-1.9-1.8-1.5 2-3.5 2 .9 1.6-.7L10 2Z"
+		/><circle cx="12" cy="12" r="3" />
+	{:else if name === 'import-file'}<path d="M8 3h8l4 4v14H8v-5M16 3v4h4M2 12h12m-4-4 4 4-4 4" />
+	{:else if name === 'sign-out'}<path d="M9 4H5v16h4M13 8l4 4-4 4M7 12h10" />
+	{:else if name === 'message'}<path d="M4 4h16v13H9l-5 4V4Z" /><path d="M8 9h8M8 13h5" />
 	{:else if name === 'chevron'}<path d="m7 10 5 5 5-5" />
 	{:else if name === 'pin'}<path d="m9 3 6 0-1 6 4 4v2H6v-2l4-4-1-6ZM12 15v7" />
 	{:else if name === 'eye'}<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle
