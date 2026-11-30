@@ -81,6 +81,31 @@ describe('song preview', () => {
 		expect(preview.hasChords).toBe(true);
 		expect(chords(sections(preview)[0])).toEqual(['Do', 'Fa#', 'La#']);
 	});
+
+	it('renders transposed accidentals using the chosen spelling', () => {
+		const flat = renderSongPreview(
+			library,
+			'[C]Hola',
+			'symbol',
+			-2,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: 'b' }
+		);
+		const sharp = renderSongPreview(
+			library,
+			'[C]Hola',
+			'symbol',
+			-2,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: '#' }
+		);
+		expect(chords(sections(flat)[0])).toEqual(['Bb']);
+		expect(chords(sections(sharp)[0])).toEqual(['A#']);
+	});
 	it('keeps the displayed chord symbol for diagrams across notation and transposition', () => {
 		const solfege = renderSongPreview(library, '[C]Hola', 'solfege', 2);
 		const roman = renderSongPreview(library, '[C]Hola', 'roman', 2);
@@ -357,7 +382,7 @@ describe('song preview', () => {
 	});
 
 	it('allows the bis marker text to be configured', () => {
-		const config = { defaultMarker: 'Again', repeatMarkerTemplate: 'Play {count} times' };
+		const config = { markerTemplate: '%{chordrrific.bis.repeat|Play %{} times|Again}' };
 		const plain = renderSongPreview(
 			library,
 			'{x_chordrrific_start_of_bis}\n[C]Uno\n{x_chordrrific_end_of_bis}',
@@ -376,6 +401,18 @@ describe('song preview', () => {
 		);
 		expect(bis(sections(plain)[0])[0].marker).toBe('Again');
 		expect(bis(sections(counted)[0])[0].marker).toBe('Play 2 times');
+	});
+
+	it('substitutes the bis label without interpreting it as markup', () => {
+		const preview = renderSongPreview(
+			library,
+			'{x_chordrrific_start_of_bis repeat="2" label="Tenores"}\n[C]Uno\n{x_chordrrific_end_of_bis}',
+			'symbol',
+			0,
+			'label',
+			{ markerTemplate: '%{chordrrific.bis.label|%{}: }%{chordrrific.bis.repeat|x%{}|bis}' }
+		);
+		expect(bis(sections(preview)[0])[0].marker).toBe('Tenores: x2');
 	});
 
 	it('repeats bis blocks when a chorus is expanded', () => {

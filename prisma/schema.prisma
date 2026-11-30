@@ -13,6 +13,11 @@ model User {
   passwordHash      String
   isAdmin           Boolean        @default(false)
   exportCollections Boolean        @default(true)
+  defaultNotation   String         @default("solfege")
+  accidentalMode    String         @default("sharp")
+  defaultInstrument String         @default("guitar")
+  defaultChorusMode String         @default("label")
+  bisMarkerTemplate String         @default("%{chordrrific.bis.repeat|(x%{})|(bis)}")
   createdAt         DateTime       @default(now())
   sessions          Session[]
   songs             Song[]

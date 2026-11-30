@@ -44,6 +44,7 @@
 	import { songMetadata } from '#lib/core/song-metadata.js';
 	import { hasTitleDirective, titleFromChordPro } from '#lib/core/song-title.js';
 	import type { SongViewerPins, SongViewerPinUpdate } from '#lib/core/viewer-preferences.js';
+	import { defaultUserPreferences } from '#lib/core/user-preferences.js';
 	import type { Collection, Song } from '#lib/client/types.js';
 	import SongViewer from '#lib/components/SongViewer.svelte';
 	import ChordProEditor from '#lib/components/ChordProEditor.svelte';
@@ -1215,6 +1216,7 @@
 			{:else if modalSong}{#key `${modalSong.id}:${modalSong.content}`}<SongViewer
 						song={modalSong}
 						query={search}
+						preferences={data.user ?? defaultUserPreferences}
 						onPinChange={updateViewerPins}
 					/>{/key}{/if}
 		</div>

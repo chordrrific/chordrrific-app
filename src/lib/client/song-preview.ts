@@ -1,4 +1,6 @@
 type ChordSheetLibrary = typeof import('chordsheetjs');
+import { expandMetadataTemplate } from '#lib/core/metadata-template.js';
+import { bisMetadataNames, defaultBisMarkerTemplate } from '#lib/core/user-preferences.js';
 import {
 	defaultViewerMusicConfig,
 	displayViewerChord,
@@ -27,13 +29,11 @@ export interface PreviewLine {
 }
 
 export interface BisDisplayConfig {
-	defaultMarker: string;
-	repeatMarkerTemplate: string;
+	markerTemplate: string;
 }
 
 export const defaultBisDisplayConfig: BisDisplayConfig = {
-	defaultMarker: '(bis)',
-	repeatMarkerTemplate: '(x{count})'
+	markerTemplate: defaultBisMarkerTemplate
 };
 
 export interface PreviewBis {
@@ -213,10 +213,14 @@ function collectBlocks(
 					parts: [],
 					repeat,
 					label: directive.attributes.label ?? null,
-					marker:
-						repeat === null
-							? bisDisplay.defaultMarker
-							: bisDisplay.repeatMarkerTemplate.replaceAll('{count}', String(repeat))
+					marker: expandMetadataTemplate(
+						bisDisplay.markerTemplate,
+						{
+							'chordrrific.bis.label': directive.attributes.label ?? null,
+							'chordrrific.bis.repeat': repeat
+						},
+						bisMetadataNames
+					)
 				};
 				const parent = bisStack.at(-1);
 				if (parent) parent.parts.push(bis);

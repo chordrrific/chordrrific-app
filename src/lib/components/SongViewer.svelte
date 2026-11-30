@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { get } from 'svelte/store';
 	import { preventChordOverlap } from '#lib/client/chord-layout.js';
 	import { chordDiagramShapes, type ChordDiagramInstrument } from '#lib/client/chord-diagrams.js';
 	import type { ChordDiagramShape } from '#lib/client/chord-diagram-types.js';
-	import { chorusMode, initChorusMode } from '#lib/client/chorus-preference.js';
-	import { generalToneOffset, generalViewerSettings } from '#lib/client/viewer-defaults.js';
+	import { generalToneOffset } from '#lib/client/viewer-defaults.js';
+	import { defaultUserPreferences, type UserPreferences } from '#lib/core/user-preferences.js';
 	import { initViewerZoom, setViewerZoom, viewerZoom } from '#lib/client/viewer-zoom.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Song } from '#lib/client/types.js';
@@ -17,13 +16,13 @@
 		type ViewerInstrument
 	} from '#lib/core/viewer-preferences.js';
 	import {
-		defaultBisDisplayConfig,
 		renderSongPreview,
 		type ChorusMode,
 		type Notation,
 		type PreviewPart
 	} from '#lib/client/song-preview.js';
 	import {
+		accidentalForOffset,
 		chromaticTones,
 		offsetForTone,
 		toneLabel,
@@ -38,17 +37,19 @@
 	let {
 		song,
 		onPinChange,
-		query = ''
+		query = '',
+		preferences = defaultUserPreferences
 	} = $props<{
 		song: Song;
 		onPinChange: (patch: SongViewerPinUpdate) => Promise<boolean>;
 		query?: string;
+		preferences?: UserPreferences;
 	}>();
 	let content = $derived(song.content);
 	const viewerId = $props.id();
-	let notation = $state<Notation>(generalViewerSettings.notation);
+	let notation = $state<Notation>(defaultUserPreferences.defaultNotation);
 	let notationInitialized = $state(false);
-	let instrument = $state<ViewerInstrument>(generalViewerSettings.instrument);
+	let instrument = $state<ViewerInstrument>(defaultUserPreferences.defaultInstrument);
 	let instrumentInitialized = $state(false);
 	let chorusDisplay = $state<ChorusMode>('label');
 	let semitones = $state(0);
@@ -87,9 +88,8 @@
 	const instrumentBadges = { guitar: 'G', ukulele: 'U', piano: 'P' } as const;
 
 	onMount(() => {
-		initChorusMode();
 		initViewerZoom();
-		chorusDisplay = song.pinnedChorusMode ?? get(chorusMode);
+		chorusDisplay = song.pinnedChorusMode ?? preferences.defaultChorusMode;
 		void import('chordsheetjs')
 			.then((chordSheet) => {
 				library = chordSheet;
@@ -105,6 +105,12 @@
 	let activeReferenceModes = $derived(
 		referenceModes.content === content ? referenceModes.modes : {}
 	);
+	let musicDisplay = $derived({
+		accidental: accidentalForOffset(preferences.accidentalMode, semitones)
+	});
+	let originalMusicDisplay = $derived({
+		accidental: accidentalForOffset(preferences.accidentalMode, 0)
+	});
 	let preview = $derived(
 		library
 			? renderSongPreview(
@@ -113,8 +119,9 @@
 					notation,
 					semitones,
 					chorusDisplay,
-					defaultBisDisplayConfig,
-					activeReferenceModes
+					{ markerTemplate: preferences.bisMarkerTemplate },
+					activeReferenceModes,
+					musicDisplay
 				)
 			: null
 	);
@@ -122,7 +129,11 @@
 	let hasChorusReferences = $derived(preview?.hasChorusReferences ?? false);
 	let originalKey = $derived(preview?.originalKey ?? null);
 	let currentKey = $derived(preview?.currentKey ?? null);
-	let tones = $derived(originalKey ? chromaticTones(originalKey, notation) : []);
+	let tones = $derived(
+		originalKey
+			? chromaticTones(originalKey, notation, musicDisplay, preferences.accidentalMode)
+			: []
+	);
 	function isTonePinned(offset: number): boolean {
 		return (
 			originalKey !== null && song.pinnedTone === transposeSongKey(originalKey, offset).pitchClass
@@ -130,13 +141,13 @@
 	}
 	$effect(() => {
 		if (!notationInitialized) {
-			notation = song.pinnedNotation ?? generalViewerSettings.notation;
+			notation = song.pinnedNotation ?? preferences.defaultNotation;
 			notationInitialized = true;
 		}
 	});
 	$effect(() => {
 		if (!instrumentInitialized) {
-			instrument = song.pinnedInstrument ?? generalViewerSettings.instrument;
+			instrument = song.pinnedInstrument ?? preferences.defaultInstrument;
 			instrumentInitialized = true;
 		}
 	});
@@ -441,19 +452,23 @@
 						type="button"
 						class="viewer-control-button viewer-tone-button"
 						class:pinned={song.pinnedTone !== null}
-						aria-label={`${t($locale, 'transpose')}: ${toneLabel(currentKey, notation)}`}
+						aria-label={`${t($locale, 'transpose')}: ${toneLabel(currentKey, notation, musicDisplay)}`}
 						title={t($locale, 'transpose')}
 						aria-expanded={openMenu === 'transpose'}
 						onclick={() => (openMenu = openMenu === 'transpose' ? null : 'transpose')}
 					>
 						<Icon name="tuning-fork" size={22} /><span class="viewer-key-badge">
-							{toneLabel(currentKey, notation)}
+							{toneLabel(currentKey, notation, musicDisplay)}
 						</span>
 					</button>
 					{#if openMenu === 'transpose'}
 						<div class="viewer-tone-popover" role="group" aria-label={t($locale, 'transpose')}>
 							<button class="viewer-original-reset" type="button" onclick={() => (semitones = 0)}>
-								{t($locale, 'originalTone')} · {toneLabel(originalKey, notation)}
+								{t($locale, 'originalTone')} · {toneLabel(
+									originalKey,
+									notation,
+									originalMusicDisplay
+								)}
 							</button>
 							<div class="viewer-tone-track">
 								<input
@@ -507,7 +522,7 @@
 						onclick={() => (openMenu = openMenu === 'notation' ? null : 'notation')}
 					>
 						<Icon name="music" size={22} /><span class="viewer-key-badge">
-							{toneLabel(originalKey, notation)}
+							{toneLabel(originalKey, notation, originalMusicDisplay)}
 						</span>
 					</button>
 					{#if openMenu === 'notation'}

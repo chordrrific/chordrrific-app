@@ -60,7 +60,20 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		id: session.user.id,
 		email: session.user.email,
 		isAdmin: session.user.isAdmin,
-		exportCollections: session.user.exportCollections
+		exportCollections: session.user.exportCollections,
+		defaultNotation: session.user.defaultNotation as NonNullable<
+			App.Locals['user']
+		>['defaultNotation'],
+		accidentalMode: session.user.accidentalMode as NonNullable<
+			App.Locals['user']
+		>['accidentalMode'],
+		defaultInstrument: session.user.defaultInstrument as NonNullable<
+			App.Locals['user']
+		>['defaultInstrument'],
+		defaultChorusMode: session.user.defaultChorusMode as NonNullable<
+			App.Locals['user']
+		>['defaultChorusMode'],
+		bisMarkerTemplate: session.user.bisMarkerTemplate
 	};
 }
 
