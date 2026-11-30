@@ -19,6 +19,7 @@
 	} from '#lib/client/library.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { formatChordPro, insertDirective } from '#lib/client/chordpro-language.js';
+	import { editorZoom, initEditorZoom, setEditorZoom } from '#lib/client/editor-zoom.js';
 	import { notify, notifyTransient } from '#lib/client/notifications.js';
 	import { buildChordProExport, deliverChordProExport } from '#lib/client/song-export.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
@@ -50,6 +51,7 @@
 	import SongCard from '#lib/components/SongCard.svelte';
 	import ShareMenu from '#lib/components/ShareMenu.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import TextZoomPopover from '#lib/components/TextZoomPopover.svelte';
 
 	let { data } = $props<{ data: PageData }>();
 
@@ -64,6 +66,7 @@
 	let selectedIds = $state<string[]>([]);
 	let sortMenuOpen = $state(false);
 	let positionMenuOpen = $state(false);
+	let editorZoomOpen = $state(false);
 	let shareMenu = $state<string | null>(null);
 	let preferredSort = $state<SongSortKey>('title');
 	let preferredDirection = $state<SongSortDirection>('asc');
@@ -211,6 +214,7 @@
 		}
 	}
 	onMount(() => {
+		initEditorZoom();
 		const savedSort = localStorage.getItem('chordrrific-song-sort');
 		if (isSongSortKey(savedSort)) preferredSort = savedSort;
 		const savedDirection = localStorage.getItem('chordrrific-song-sort-direction');
@@ -275,6 +279,7 @@
 	function openSong(song: Song, mode: 'view' | 'edit' = 'view') {
 		sortMenuOpen = false;
 		positionMenuOpen = false;
+		editorZoomOpen = false;
 		shareMenu = null;
 		modalId = song.id;
 		creating = false;
@@ -288,6 +293,7 @@
 	function newSong() {
 		sortMenuOpen = false;
 		positionMenuOpen = false;
+		editorZoomOpen = false;
 		shareMenu = null;
 		modalId = null;
 		creating = true;
@@ -301,6 +307,7 @@
 	function forceCloseSong() {
 		modalOpen = false;
 		positionMenuOpen = false;
+		editorZoomOpen = false;
 		shareMenu = null;
 		creating = false;
 		content = '';
@@ -327,6 +334,7 @@
 	}
 	function switchMode() {
 		positionMenuOpen = false;
+		editorZoomOpen = false;
 		shareMenu = null;
 		if (modalMode === 'edit') {
 			requestLeaveEditor(creating ? 'close' : 'view');
@@ -371,6 +379,10 @@
 		if (event.key === 'Escape') {
 			if (drag) {
 				cancelDrag();
+				return;
+			}
+			if (editorZoomOpen) {
+				editorZoomOpen = false;
 				return;
 			}
 			if (positionMenuOpen) {
@@ -442,6 +454,7 @@
 		if (sortMenuOpen && !event.target.closest('.library-sort-control')) sortMenuOpen = false;
 		if (positionMenuOpen && !event.target.closest('.song-position-control'))
 			positionMenuOpen = false;
+		if (editorZoomOpen && !event.target.closest('.editor-zoom-control')) editorZoomOpen = false;
 		if (shareMenu && !event.target.closest('.song-share-control')) shareMenu = null;
 	}
 	function toggleShareMenu(key: string) {
@@ -1057,21 +1070,23 @@
 	>
 		<div class="song-dialog-header">
 			<div class="song-dialog-title">
-				<button
-					class="icon-button"
-					disabled={creating || modalIndex <= 0}
-					onclick={() => navigateSong(-1)}
-					aria-label={t($locale, 'previousSong')}
-				>
-					<Icon name="left" />
-				</button>
-				<div class="song-position-control">
-					{#if modalMode === 'view' && !creating}
+				{#if creating}
+					<strong>{t($locale, 'newSong')}</strong>
+				{:else}
+					<button
+						class="icon-button"
+						disabled={modalIndex <= 0}
+						onclick={() => navigateSong(-1)}
+						aria-label={t($locale, 'previousSong')}
+					>
+						<Icon name="left" />
+					</button>
+					<div class="song-position-control">
 						<button
 							type="button"
 							class="song-position-trigger"
 							disabled={modalIndex < 0}
-							aria-label={`${t($locale, 'chooseSong')}: ${modalIndex + 1} / ${displayedSongs.length}`}
+							aria-label={`${t($locale, 'chooseSong')}: ${modalIndex >= 0 ? modalIndex + 1 : '—'} / ${displayedSongs.length}`}
 							aria-haspopup="menu"
 							aria-expanded={positionMenuOpen}
 							title={modalSong?.title}
@@ -1095,18 +1110,16 @@
 										<span class="song-position-name" title={song.title}>{song.title}</span>
 									</button>{/each}
 							</div>{/if}
-					{:else}<strong title={creating ? t($locale, 'newSong') : modalSong?.title}>
-							{modalIndex >= 0 && !creating ? modalIndex + 1 : '—'} / {displayedSongs.length}
-						</strong>{/if}
-				</div>
-				<button
-					class="icon-button"
-					disabled={creating || modalIndex < 0 || modalIndex >= displayedSongs.length - 1}
-					onclick={() => navigateSong(1)}
-					aria-label={t($locale, 'nextSong')}
-				>
-					<Icon name="right" />
-				</button>
+					</div>
+					<button
+						class="icon-button"
+						disabled={modalIndex < 0 || modalIndex >= displayedSongs.length - 1}
+						onclick={() => navigateSong(1)}
+						aria-label={t($locale, 'nextSong')}
+					>
+						<Icon name="right" />
+					</button>
+				{/if}
 			</div>
 			<div class="actions">
 				{#if !creating}<button
@@ -1151,13 +1164,34 @@
 					onsubmit={saveSong}
 					class="song-edit-form"
 					use:keyboardShortcuts={{
-						onCancel: () => requestLeaveEditor(creating ? 'close' : 'view')
+						onCancel: () => {
+							if (editorZoomOpen) editorZoomOpen = false;
+							else requestLeaveEditor(creating ? 'close' : 'view');
+						}
 					}}
 				>
-					<div class="editor-label">{t($locale, 'content')}</div>
+					<div class="editor-toolbar">
+						<div class="editor-label">{t($locale, 'content')}</div>
+						<div class="viewer-menu-control editor-zoom-control">
+							<button
+								type="button"
+								class="viewer-control-button"
+								aria-label={`${t($locale, 'zoom')}: ${$editorZoom}%`}
+								title={`${t($locale, 'zoom')}: ${$editorZoom}%`}
+								aria-expanded={editorZoomOpen}
+								onclick={() => (editorZoomOpen = !editorZoomOpen)}
+							>
+								<Icon name="search" size={20} />
+							</button>
+							{#if editorZoomOpen}
+								<TextZoomPopover value={$editorZoom} onChange={setEditorZoom} />
+							{/if}
+						</div>
+					</div>
 					<ChordProEditor
 						value={content}
 						label={t($locale, 'content')}
+						zoom={$editorZoom}
 						initialCursor={creating ? newSongDraft.cursor : undefined}
 						autoFocus={creating}
 						onChange={(value) => (content = value)}

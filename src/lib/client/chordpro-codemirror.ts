@@ -324,6 +324,7 @@ export function createChordProEditor(
 			selection: { anchor: Math.max(0, Math.min(options.initialCursor ?? 0, initialValue.length)) },
 			extensions: [
 				minimalSetup,
+				EditorView.lineWrapping,
 				EditorView.contentAttributes.of({ 'aria-label': label }),
 				Prec.highest(
 					keymap.of([

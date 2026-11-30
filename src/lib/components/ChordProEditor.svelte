@@ -12,6 +12,7 @@
 		label,
 		initialCursor,
 		autoFocus = false,
+		zoom = 100,
 		chordCompletionConfig = defaultChordCompletionConfig
 	} = $props<{
 		value: string;
@@ -19,6 +20,7 @@
 		label: string;
 		initialCursor?: number;
 		autoFocus?: boolean;
+		zoom?: number;
 		chordCompletionConfig?: ChordCompletionConfig;
 	}>();
 	let host: HTMLDivElement;
@@ -58,12 +60,13 @@
 	}
 </script>
 
-<div class="chordpro-editor" bind:this={host}></div>
-{#if loadError}
-	<textarea
-		{value}
-		use:focusFallback
-		oninput={(event) => onChange(event.currentTarget.value)}
-		spellcheck="false"
-		aria-label={label}></textarea>
-{/if}
+<div class="chordpro-editor" bind:this={host} style={`--editor-zoom: ${zoom / 100}`}>
+	{#if loadError}
+		<textarea
+			{value}
+			use:focusFallback
+			oninput={(event) => onChange(event.currentTarget.value)}
+			spellcheck="false"
+			aria-label={label}></textarea>
+	{/if}
+</div>

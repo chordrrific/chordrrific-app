@@ -6,12 +6,7 @@
 	import type { ChordDiagramShape } from '#lib/client/chord-diagram-types.js';
 	import { chorusMode, initChorusMode } from '#lib/client/chorus-preference.js';
 	import { generalToneOffset, generalViewerSettings } from '#lib/client/viewer-defaults.js';
-	import {
-		initViewerZoom,
-		setViewerZoom,
-		viewerZoom,
-		zoomLevels
-	} from '#lib/client/viewer-zoom.js';
+	import { initViewerZoom, setViewerZoom, viewerZoom } from '#lib/client/viewer-zoom.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Song } from '#lib/client/types.js';
 	import {
@@ -38,6 +33,7 @@
 	import ChordDiagramDialog from './ChordDiagramDialog.svelte';
 	import HighlightedText from './HighlightedText.svelte';
 	import Icon from './Icon.svelte';
+	import TextZoomPopover from './TextZoomPopover.svelte';
 
 	let {
 		song,
@@ -665,34 +661,7 @@
 					<Icon name="search" size={20} />
 				</button>
 				{#if openMenu === 'zoom'}
-					<div class="viewer-zoom-popover" role="group" aria-label={t($locale, 'zoom')}>
-						<button class="viewer-original-reset" type="button" onclick={() => setViewerZoom(100)}>
-							{t($locale, 'originalZoom')} · 100%
-						</button>
-						<input
-							type="range"
-							min="0"
-							max={zoomLevels.length - 1}
-							step="1"
-							value={zoomLevels.indexOf($viewerZoom)}
-							aria-label={t($locale, 'zoom')}
-							aria-valuetext={`${$viewerZoom}%`}
-							oninput={(event) => setViewerZoom(zoomLevels[Number(event.currentTarget.value)])}
-						/>
-						<div class="viewer-zoom-scale">
-							{#each zoomLevels as level (level)}
-								<button
-									type="button"
-									class:original={level === 100}
-									class:active={$viewerZoom === level}
-									aria-pressed={$viewerZoom === level}
-									onclick={() => setViewerZoom(level)}
-								>
-									{level}%
-								</button>
-							{/each}
-						</div>
-					</div>
+					<TextZoomPopover value={$viewerZoom} onChange={setViewerZoom} />
 				{/if}
 			</div>
 		</div>

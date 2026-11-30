@@ -126,13 +126,19 @@ textarea {
 .editor-label {
 	font-weight: 600;
 }
+.chordpro-editor {
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+}
 .chordpro-editor .cm-editor {
+	min-width: 0;
 	min-height: 18rem;
 	border: 1px solid #b8c9be;
 	border-radius: 0.5rem;
 	background: #fff;
 	color: #182b28;
-	font-size: 0.95rem;
+	font-size: calc(0.95rem * var(--editor-zoom, 1));
 }
 .chordpro-editor .cm-editor.cm-focused {
 	outline: 2px solid #15634f;
@@ -140,11 +146,38 @@ textarea {
 }
 .chordpro-editor .cm-scroller {
 	max-height: 36rem;
+	overflow-x: hidden;
 	font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 .chordpro-editor .cm-content {
+	min-width: 0;
 	min-height: 18rem;
 	padding: 0.6rem 0;
+}
+.chordpro-editor .cm-line {
+	position: relative;
+	padding-left: 1.25em;
+	text-indent: -1.25em;
+}
+.chordpro-editor .cm-line::after {
+	content: '↳';
+	position: absolute;
+	top: 1lh;
+	left: 0;
+	height: calc(100% - 1lh);
+	overflow: hidden;
+	color: var(--muted);
+	text-indent: 0;
+	pointer-events: none;
+}
+.chordpro-editor textarea {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 18rem;
+	font-size: calc(0.95rem * var(--editor-zoom, 1));
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	overflow-x: hidden;
 }
 .chordpro-editor .cm-chordpro-chord {
 	color: #136a47;
@@ -1545,7 +1578,7 @@ body:has(.library-shell) > div > main {
 }
 .song-dialog-header {
 	position: relative;
-	z-index: 4;
+	z-index: 10;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
@@ -1648,6 +1681,10 @@ body:has(.library-shell) > div > main {
 	overflow: auto;
 	min-height: 0;
 	padding: 1rem;
+}
+.song-dialog-body:not(.viewer-mode) {
+	display: flex;
+	overflow: hidden;
 }
 .song-dialog-body.viewer-mode {
 	overflow: hidden;
@@ -1754,34 +1791,20 @@ body:has(.library-shell) > div > main {
 }
 .viewer-zoom-popover input[type='range'] {
 	width: 100%;
-	margin: 0 0 0.2rem;
+	margin: 0 0 0.5rem;
 	accent-color: var(--accent);
 }
-.viewer-zoom-scale {
-	display: grid;
-	grid-template-columns: repeat(7, minmax(0, 1fr));
-	gap: 0.1rem;
+.viewer-zoom-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
 }
-.viewer-zoom-scale button {
-	min-width: 0;
-	padding: 0.3rem 0;
-	border: 1px solid transparent;
-	border-radius: 0.3rem;
-	background: transparent;
-	color: var(--ink);
-	font-size: 0.7rem;
+.viewer-zoom-value {
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
 }
-.viewer-zoom-scale button.original {
-	border-color: var(--border);
-	font-weight: 800;
-}
-.viewer-zoom-scale button.active {
-	background: var(--soft);
-	color: var(--accent);
-}
-.viewer-original-reset {
-	width: 100%;
-	margin-bottom: 0.3rem;
+.viewer-zoom-reset {
 	border: 0;
 	background: transparent;
 	color: var(--ink);
@@ -1907,16 +1930,39 @@ body:has(.library-shell) > div > main {
 }
 .song-edit-form {
 	display: grid;
-	align-content: start;
+	grid-template-rows: auto minmax(0, 1fr) auto;
 	gap: 0.75rem;
+	flex: 1;
+	height: 100%;
+	width: 100%;
+	min-width: 0;
+	min-height: 0;
 	max-width: 1100px;
 	margin: 0 auto;
 }
+.song-edit-form .chordpro-editor {
+	min-height: 0;
+}
+.editor-toolbar {
+	position: relative;
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+}
 .song-edit-form .chordpro-editor .cm-editor {
-	min-height: 55vh;
+	height: 100%;
+	min-height: 0;
 }
 .song-edit-form .chordpro-editor .cm-scroller {
-	max-height: 68vh;
+	max-height: none;
+	overflow-y: auto;
+}
+.song-edit-form .chordpro-editor textarea {
+	height: 100%;
+	min-height: 0;
+	resize: none;
 }
 .membership-dialog {
 	z-index: 61;
