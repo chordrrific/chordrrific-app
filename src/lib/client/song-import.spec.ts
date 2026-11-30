@@ -1,6 +1,6 @@
 import * as library from 'chordsheetjs';
 import { describe, expect, it, vi } from 'vitest';
-import { importChordProFiles, prepareChordProFile } from './song-import.js';
+import { importChordProFiles, prepareChordProFile, prepareSongFile } from './song-import.js';
 
 describe('ChordPro import', () => {
 	it('uses the ChordPro title and preserves the original text', async () => {
@@ -153,5 +153,25 @@ describe('ChordPro import', () => {
 			}
 		]);
 		expect(await file.text()).toBe(source);
+	});
+
+	it('tries the next provider after a conversion or ChordPro validation failure', async () => {
+		const pdf = new File(['PDF data'], 'sample.PDF', { type: 'application/pdf' });
+		const providers = ['one', 'two', 'three'].map((id) => ({
+			id,
+			name: id,
+			outputFormat: 'chordpro' as const,
+			formats: [{ id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] }]
+		}));
+		const convert = vi.fn(async (id: string) => {
+			if (id === 'one') throw new Error('Unavailable');
+			if (id === 'two') return '{title';
+			return '[C]Converted';
+		});
+		expect(await prepareSongFile(pdf, library, providers, convert)).toEqual([
+			{ title: 'sample', content: '{title: sample}\n[C]Converted', collections: [] }
+		]);
+		expect(convert.mock.calls.map(([id]) => id)).toEqual(['one', 'two', 'three']);
+		expect(await pdf.text()).toBe('PDF data');
 	});
 });

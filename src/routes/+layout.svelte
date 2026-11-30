@@ -18,11 +18,24 @@
 	let dark = $state(false);
 	let openMenu = $state<'language' | 'notifications' | 'user' | null>(null);
 	let importing = $state(false);
+	let importFileAccept = $state(chordProFileAccept);
+	let importReady = $state(false);
+	let importCheckId = 0;
 	let importInput: HTMLInputElement;
 	onMount(() => {
 		initLocale();
 		dark = localStorage.getItem('chordrrific-theme') === 'dark';
 		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+		window.addEventListener('chordrrific-providers-changed', refreshImportFileAccept);
+		return () =>
+			window.removeEventListener('chordrrific-providers-changed', refreshImportFileAccept);
+	});
+	$effect(() => {
+		if (data.user?.id) void refreshImportFileAccept();
+		else {
+			importFileAccept = chordProFileAccept;
+			importReady = false;
+		}
 	});
 	$effect(() => {
 		if (typeof window !== 'undefined') void initializeNotifications(data.user?.id ?? null);
@@ -34,6 +47,7 @@
 	}
 	function toggleMenu(menu: 'language' | 'notifications' | 'user') {
 		openMenu = openMenu === menu ? null : menu;
+		if (openMenu === 'user' && data.user) void refreshImportFileAccept();
 	}
 	function outsideMenu(event: PointerEvent) {
 		if (openMenu && event.target instanceof Element && !event.target.closest('.header-menu'))
@@ -48,6 +62,25 @@
 	function chooseLanguage(value: 'es' | 'en') {
 		setLocale(value);
 		openMenu = null;
+	}
+	async function refreshImportFileAccept() {
+		const checkId = ++importCheckId;
+		importReady = false;
+		try {
+			const providers =
+				await request<{ formats: { extensions: string[] }[] }[]>('/api/import/providers');
+			const extensions = providers.flatMap((provider) =>
+				provider.formats.flatMap((format) => format.extensions)
+			);
+			if (checkId === importCheckId)
+				importFileAccept = [...new Set([...chordProFileAccept.split(','), ...extensions])].join(
+					','
+				);
+		} catch {
+			if (checkId === importCheckId) importFileAccept = chordProFileAccept;
+		} finally {
+			if (checkId === importCheckId) importReady = true;
+		}
 	}
 	function openImportPicker() {
 		openMenu = null;
@@ -151,8 +184,15 @@
 								onclick={() => (openMenu = null)}
 							>
 								{t($locale, 'admin')}
-							</a>{/if}<button type="button" disabled={importing} onclick={openImportPicker}>
-							{t($locale, importing ? 'importingSongs' : 'importSongs')}
+							</a>{/if}<button
+							type="button"
+							disabled={importing || !importReady}
+							onclick={openImportPicker}
+						>
+							{t(
+								$locale,
+								importing ? 'importingSongs' : importReady ? 'importSongs' : 'checkingProviders'
+							)}
 						</button><button type="button" onclick={signOut}>{t($locale, 'signOut')}</button>
 					</div>{/if}
 			</div>
@@ -162,7 +202,7 @@
 <input
 	bind:this={importInput}
 	type="file"
-	accept={chordProFileAccept}
+	accept={importFileAccept}
 	multiple
 	hidden
 	aria-label={t($locale, 'importSongs')}

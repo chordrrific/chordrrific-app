@@ -1,0 +1,109 @@
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { db } from '../../src/lib/server/db';
+import {
+	convertProviderFile,
+	createProvider,
+	deleteProvider,
+	listEnabledFileImporters,
+	listProviders,
+	refreshProviderStatus,
+	reorderProviders,
+	updateProvider
+} from '../../src/lib/server/providers';
+
+const oldKey = process.env.PROVIDER_ENCRYPTION_KEY;
+afterEach(() => {
+	vi.unstubAllGlobals();
+	if (oldKey === undefined) delete process.env.PROVIDER_ENCRYPTION_KEY;
+	else process.env.PROVIDER_ENCRYPTION_KEY = oldKey;
+});
+afterAll(async () => {
+	await db.$disconnect();
+});
+
+describe('global file importers in SQLite', () => {
+	it('registers, encrypts, orders, disables and converts without exposing tokens', async () => {
+		process.env.PROVIDER_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString('base64');
+		let firstAvailable = true;
+		const requests: { path: string; authorization: string | null }[] = [];
+		vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+			const url = new URL(input);
+			const headers = new Headers(init?.headers);
+			requests.push({ path: url.pathname, authorization: headers.get('Authorization') });
+			if (url.pathname.endsWith('/api')) {
+				return Response.json({
+					name: 'PDF service',
+					auth: { versions: [0] },
+					types: { importer: { versions: [0], file: { versions: [0] } } }
+				});
+			}
+			if (url.pathname.endsWith('/api/auth/v0')) return new Response(null, { status: 204 });
+			if (url.pathname.endsWith('/api/health/v0')) {
+				if (url.hostname === 'converter-two.test') return new Response(null, { status: 404 });
+				return new Response(null, { status: firstAvailable ? 204 : 503 });
+			}
+			if (url.pathname.endsWith('/api/importer/file/v0/formats')) {
+				return Response.json({
+					formats: [{ id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] }]
+				});
+			}
+			if (url.pathname.endsWith('/api/importer/file/v0/convert')) {
+				const form = init?.body as FormData;
+				expect((form.get('file') as File).name).toBe('example.pdf');
+				return Response.json({ content: '{title: Converted}\n[C]Lyrics' });
+			}
+			return new Response(null, { status: 404 });
+		});
+
+		const first = await createProvider({
+			baseUrl: 'http://converter-one.test/base',
+			token: 'one-token'
+		});
+		const second = await createProvider({
+			baseUrl: 'http://converter-two.test/base',
+			token: 'two-token'
+		});
+		expect(requests[0]).toEqual({ path: '/base/api', authorization: null });
+		expect(requests[1]).toEqual({ path: '/base/api/auth/v0', authorization: 'Bearer one-token' });
+		expect(JSON.stringify(await listProviders())).not.toContain('one-token');
+		expect(
+			(await db.provider.findUniqueOrThrow({ where: { id: first.id } })).tokenCiphertext
+		).not.toContain('one-token');
+		expect((await listEnabledFileImporters()).map((provider) => provider.id)).toEqual([
+			first.id,
+			second.id
+		]);
+		expect((await reorderProviders([second.id, first.id])).map((provider) => provider.id)).toEqual([
+			second.id,
+			first.id
+		]);
+		firstAvailable = false;
+		expect(await refreshProviderStatus(first.id)).toEqual({ available: false });
+		expect((await listEnabledFileImporters()).map((provider) => provider.id)).toEqual([second.id]);
+		await expect(convertProviderFile(first.id, new File(['pdf'], 'example.pdf'))).rejects.toThrow(
+			'Provider unavailable'
+		);
+		firstAvailable = true;
+		expect(await refreshProviderStatus(first.id)).toEqual({ available: true });
+		expect((await listEnabledFileImporters()).map((provider) => provider.id)).toEqual([
+			second.id,
+			first.id
+		]);
+		expect(
+			await convertProviderFile(
+				first.id,
+				new File(['pdf'], 'example.pdf', { type: 'application/pdf' })
+			)
+		).toBe('{title: Converted}\n[C]Lyrics');
+		await updateProvider(second.id, { enabled: false });
+		expect((await listEnabledFileImporters()).map((provider) => provider.id)).toEqual([first.id]);
+		await expect(convertProviderFile(second.id, new File(['pdf'], 'example.pdf'))).rejects.toThrow(
+			'Provider unavailable'
+		);
+		await deleteProvider(first.id);
+		expect((await listProviders()).map(({ id, position }) => [id, position])).toEqual([
+			[second.id, 0]
+		]);
+		await deleteProvider(second.id);
+	});
+});

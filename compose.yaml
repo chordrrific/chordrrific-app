@@ -11,6 +11,8 @@ services:
       PGID: ${PGID:-1000}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      PROVIDER_ENCRYPTION_KEY: ${PROVIDER_ENCRYPTION_KEY:-}
+      BODY_SIZE_LIMIT: 21M
     volumes:
       - chordrrific_data:/app/data
 

@@ -1,5 +1,6 @@
 import { error, isHttpError, type RequestEvent } from '@sveltejs/kit';
 import { ValidationError } from '#lib/core/validation.js';
+import { ProviderConfigurationError } from './provider-crypto.js';
 
 export async function readBody(event: RequestEvent): Promise<Record<string, unknown>> {
 	let value: unknown;
@@ -24,6 +25,7 @@ export async function api(
 	} catch (cause) {
 		if (isHttpError(cause)) throw cause;
 		if (cause instanceof ValidationError) error(400, cause.message);
+		if (cause instanceof ProviderConfigurationError) error(503, cause.message);
 		if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'P2002') {
 			error(409, 'A record with this value already exists');
 		}

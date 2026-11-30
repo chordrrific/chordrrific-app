@@ -21,6 +21,20 @@ model User {
   notifications     Notification[]
 }
 
+model Provider {
+  id              String   @id @default(cuid())
+  name            String
+  baseUrl         String   @unique
+  tokenCiphertext String
+  enabled         Boolean  @default(true)
+  position        Int
+  formatsJson     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([position])
+}
+
 model Notification {
   id        String    @id @default(cuid())
   ownerId   String
