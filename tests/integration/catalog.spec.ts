@@ -20,6 +20,7 @@ import {
 	updateSong
 } from '../../src/lib/server/catalog';
 import { importPreparedSongs } from '../../src/lib/server/song-import';
+import { classifySongs } from '../../src/lib/server/classification';
 import { updateOwnPreferences } from '../../src/lib/server/user-preferences';
 
 afterAll(async () => {
@@ -27,6 +28,90 @@ afterAll(async () => {
 });
 
 describe('SQLite integration', () => {
+	it('classifies songs across tags and collections in one transaction', async () => {
+		const owner = await createUser({
+			email: 'classify-owner@example.com',
+			password: 'long-test-password-classify'
+		});
+		const other = await createUser({
+			email: 'classify-other@example.com',
+			password: 'long-test-password-classify'
+		});
+		const first = await createSong(owner.id, {
+			content: '{title: First}\n{tag: Shared}\n{tag: Partial}\n[C]First'
+		});
+		const second = await createSong(owner.id, {
+			content: '{title: Second}\n{tag: Shared}\n[G]Second'
+		});
+		const foreign = await createSong(other.id, { content: '{title: Foreign}' });
+		const collection = await createCollection(owner.id, { name: 'Prueba' });
+		await setCollectionSongs(owner.id, collection.id, [first.id]);
+
+		await expect(
+			classifySongs(owner.id, {
+				songIds: [first.id, foreign.id],
+				tags: { add: ['Leak'], remove: [] },
+				collections: { add: ['Leak'], remove: [] }
+			})
+		).rejects.toThrow('belong to your account');
+		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Leak' } })).toBe(0);
+		expect(await db.collection.count({ where: { ownerId: owner.id, name: 'Leak' } })).toBe(0);
+
+		await classifySongs(owner.id, {
+			songIds: [first.id, second.id],
+			tags: { add: ['partial'], remove: ['Shared'] },
+			collections: { add: ['Prueba'], remove: [] }
+		});
+		expect((await getSong(owner.id, first.id)).tags.map((link) => link.tag.name)).toEqual([
+			'Partial'
+		]);
+		expect((await getSong(owner.id, second.id)).tags.map((link) => link.tag.name)).toEqual([
+			'Partial'
+		]);
+		expect(
+			(
+				await db.collectionSong.findMany({
+					where: { collectionId: collection.id },
+					orderBy: { position: 'asc' }
+				})
+			).map((link) => link.songId)
+		).toEqual([first.id, second.id]);
+		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Shared' } })).toBe(0);
+
+		await classifySongs(owner.id, {
+			songIds: [first.id, second.id],
+			tags: { add: [], remove: ['Partial'] },
+			collections: { add: [], remove: ['Prueba'] }
+		});
+		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Partial' } })).toBe(0);
+		expect(await db.collection.count({ where: { id: collection.id } })).toBe(0);
+		expect((await getSong(owner.id, first.id)).content).toContain('{title: First}');
+		await deleteUser(owner.id);
+		await deleteUser(other.id);
+	});
+
+	it('rolls back both tabs if one song cannot accept the new tag', async () => {
+		const owner = await createUser({
+			email: 'classify-rollback@example.com',
+			password: 'long-test-password-classify'
+		});
+		const short = await createSong(owner.id, { content: '{title: Short}' });
+		const prefix = '{title: Long}\n';
+		const longContent = prefix + 'a'.repeat(200_000 - prefix.length);
+		const long = await createSong(owner.id, { content: longContent });
+		await expect(
+			classifySongs(owner.id, {
+				songIds: [short.id, long.id],
+				tags: { add: ['Rollback'], remove: [] },
+				collections: { add: ['Rollback'], remove: [] }
+			})
+		).rejects.toThrow('at most 200,000');
+		expect((await getSong(owner.id, short.id)).content).toBe('{title: Short}');
+		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Rollback' } })).toBe(0);
+		expect(await db.collection.count({ where: { ownerId: owner.id, name: 'Rollback' } })).toBe(0);
+		await deleteUser(owner.id);
+	});
+
 	it('removes metadata when the last song is detached', async () => {
 		const owner = await createUser({
 			email: 'metadata-owner@example.com',

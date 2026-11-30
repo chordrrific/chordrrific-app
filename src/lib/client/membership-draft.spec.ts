@@ -4,6 +4,7 @@ import {
 	applyTagMembership,
 	availableMembershipNames,
 	createMembershipDraft,
+	membershipChanges,
 	membershipActionForName,
 	removeMembershipName
 } from './membership-draft.js';
@@ -84,5 +85,14 @@ describe('editing memberships across songs', () => {
 		const draft = addMembershipNames(createMembershipDraft([[]]), 'navidad', ['Navidad']);
 		expect(draft.entries[0].name).toBe('Navidad');
 		expect(availableMembershipNames(['Navidad'], draft)).toEqual([]);
+	});
+
+	it('submits only explicit additions and removals across both tabs', () => {
+		const initial = createMembershipDraft([['Shared', 'Partial'], ['Shared']]);
+		const edited = addMembershipNames(removeMembershipName(initial, 'Shared'), 'Partial, New');
+		expect(membershipChanges(edited)).toEqual({
+			add: ['Partial', 'New'],
+			remove: ['Shared']
+		});
 	});
 });

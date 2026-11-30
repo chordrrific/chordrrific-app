@@ -6,7 +6,7 @@ import { cleanSongViewerPins } from '#lib/core/viewer-preferences.js';
 import type { Prisma } from './generated/prisma/client';
 import { db } from './db';
 
-async function syncSongTags(
+export async function syncSongTags(
 	tx: Prisma.TransactionClient,
 	ownerId: string,
 	songId: string,

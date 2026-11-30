@@ -22,6 +22,7 @@ const strings = {
 		songs: 'Canciones',
 		collections: 'Colecciones',
 		tags: 'Etiquetas',
+		classify: 'Clasificar',
 		admin: 'Usuarios',
 		settings: 'Cuenta',
 		signIn: 'Entrar',
@@ -158,8 +159,6 @@ const strings = {
 		previousSong: 'Canción anterior',
 		nextSong: 'Canción siguiente',
 		close: 'Cerrar',
-		editTags: 'Editar etiquetas',
-		editCollections: 'Editar colecciones',
 		addToSelection: 'Seleccionar canción',
 		removeFromSelection: 'Quitar selección',
 		confirmBulkDelete:
@@ -186,6 +185,7 @@ const strings = {
 		songs: 'Songs',
 		collections: 'Collections',
 		tags: 'Tags',
+		classify: 'Classify',
 		admin: 'Users',
 		settings: 'Account',
 		signIn: 'Sign in',
@@ -322,8 +322,6 @@ const strings = {
 		previousSong: 'Previous song',
 		nextSong: 'Next song',
 		close: 'Close',
-		editTags: 'Edit tags',
-		editCollections: 'Edit collections',
 		addToSelection: 'Select song',
 		removeFromSelection: 'Deselect song',
 		confirmBulkDelete:

@@ -2,12 +2,7 @@
 	import { onMount } from 'svelte';
 	import type { PageData } from './$types';
 	import { request } from '#lib/client/api.js';
-	import {
-		changedMembershipIds,
-		collectionSongIds,
-		shiftSelectedSongs,
-		withSongOrder
-	} from '#lib/client/catalog.js';
+	import { collectionSongIds, shiftSelectedSongs, withSongOrder } from '#lib/client/catalog.js';
 	import { catalogRevision } from '#lib/client/catalog-state.js';
 	import {
 		createSongSearch,
@@ -38,15 +33,14 @@
 	} from '#lib/client/song-sort.js';
 	import {
 		addMembershipNames,
-		applyTagMembership,
 		availableMembershipNames,
 		createMembershipDraft,
-		membershipActionForName,
+		membershipChanges,
 		membershipNameKey,
 		removeMembershipName,
 		type MembershipDraft
 	} from '#lib/client/membership-draft.js';
-	import { songMetadata, replaceSongTags } from '#lib/core/song-metadata.js';
+	import { songMetadata } from '#lib/core/song-metadata.js';
 	import { hasTitleDirective, titleFromChordPro } from '#lib/core/song-title.js';
 	import type { SongViewerPins, SongViewerPinUpdate } from '#lib/core/viewer-preferences.js';
 	import type { Collection, Song } from '#lib/client/types.js';
@@ -83,9 +77,11 @@
 	let savedContent = $state('');
 	let pendingSongId = $state<string | null>(null);
 	let pendingExit = $state<'close' | 'view' | null>(null);
-	let membershipKind = $state<'tag' | 'collection' | null>(null);
+	let classificationOpen = $state(false);
+	let classificationTab = $state<'tag' | 'collection'>('tag');
 	let membershipTargets = $state<string[]>([]);
-	let membershipDraft = $state<MembershipDraft>({ entries: [], removed: [], availableNew: [] });
+	let tagDraft = $state<MembershipDraft>({ entries: [], removed: [], availableNew: [] });
+	let collectionDraft = $state<MembershipDraft>({ entries: [], removed: [], availableNew: [] });
 	let membershipInput = $state('');
 	let membershipDrag = $state<{ name: string; source: 'existing' | 'selected' } | null>(null);
 	let membershipDropTarget = $state<'existing' | 'selected' | null>(null);
@@ -176,12 +172,13 @@
 		collectionSortOverride = null;
 	});
 	let existingNames = $derived(
-		membershipKind === 'tag'
+		classificationTab === 'tag'
 			? songs.flatMap((song) => songMetadata(song.content).tag)
 			: collections
 					.filter((collection) => collection.songs.length > 0)
 					.map((collection) => collection.name)
 	);
+	let membershipDraft = $derived(classificationTab === 'tag' ? tagDraft : collectionDraft);
 	let availableNames = $derived(availableMembershipNames(existingNames, membershipDraft));
 	async function loadCatalog() {
 		try {
@@ -376,13 +373,15 @@
 				if (!busy) pendingExit = null;
 			} else if (pendingSongId) {
 				if (!busy) pendingSongId = null;
-			} else if (membershipKind) membershipKind = null;
-			else if (modalOpen) requestLeaveEditor(modalMode === 'edit' && !creating ? 'view' : 'close');
+			} else if (classificationOpen) {
+				if (!busy) classificationOpen = false;
+			} else if (modalOpen)
+				requestLeaveEditor(modalMode === 'edit' && !creating ? 'view' : 'close');
 			else if (sortMenuOpen) sortMenuOpen = false;
 			else sidebarOpen = false;
 			return;
 		}
-		if (!modalOpen || creating || pendingSongId || pendingExit || membershipKind || shareMenu)
+		if (!modalOpen || creating || pendingSongId || pendingExit || classificationOpen || shareMenu)
 			return;
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 		if (
@@ -675,27 +674,40 @@
 			busy = false;
 		}
 	}
-	function openMembership(kind: 'tag' | 'collection', ids: string[]) {
-		membershipKind = kind;
+	function openClassification(ids: string[]) {
+		classificationOpen = true;
+		classificationTab = 'tag';
 		membershipTargets = ids;
 		membershipInput = '';
 		membershipDrag = null;
 		membershipDropTarget = null;
-		membershipDraft = createMembershipDraft(
+		tagDraft = createMembershipDraft(
 			ids.flatMap((id) => {
 				const song = songs.find((item) => item.id === id);
-				if (!song) return [];
-				return [
-					kind === 'tag'
-						? songMetadata(song.content).tag
-						: song.collections.map((link) => link.collection.name)
-				];
+				return song ? [songMetadata(song.content).tag] : [];
+			})
+		);
+		collectionDraft = createMembershipDraft(
+			ids.flatMap((id) => {
+				const song = songs.find((item) => item.id === id);
+				return song ? [song.collections.map((link) => link.collection.name)] : [];
 			})
 		);
 	}
+	function setMembershipDraft(next: MembershipDraft) {
+		if (classificationTab === 'tag') tagDraft = next;
+		else collectionDraft = next;
+	}
 	function addMembershipName(value = membershipInput) {
-		membershipDraft = addMembershipNames(membershipDraft, value, existingNames);
+		setMembershipDraft(addMembershipNames(membershipDraft, value, existingNames));
 		membershipInput = '';
+	}
+	function switchClassificationTab(tab: 'tag' | 'collection') {
+		if (tab === classificationTab) return;
+		if (membershipInput.trim()) addMembershipName();
+		classificationTab = tab;
+		membershipDrag = null;
+		membershipDropTarget = null;
 	}
 	function membershipKeydown(event: KeyboardEvent) {
 		if (event.ctrlKey || event.metaKey || event.isComposing) return;
@@ -720,78 +732,21 @@
 		if (!membershipDrag || membershipDrag.source === target) return;
 		event.preventDefault();
 		if (target === 'selected') addMembershipName(membershipDrag.name);
-		else membershipDraft = removeMembershipName(membershipDraft, membershipDrag.name);
+		else setMembershipDraft(removeMembershipName(membershipDraft, membershipDrag.name));
 		membershipDrag = null;
 		membershipDropTarget = null;
 	}
-	async function saveMembership() {
-		if (!membershipKind || busy) return;
+	async function saveClassification() {
+		if (!classificationOpen || busy) return;
 		if (membershipInput.trim()) addMembershipName();
 		busy = true;
 		try {
-			if (membershipKind === 'tag') {
-				for (const id of membershipTargets) {
-					const song = songs.find((item) => item.id === id);
-					if (!song) continue;
-					const current = songMetadata(song.content).tag;
-					const names = applyTagMembership(current, membershipDraft);
-					if (
-						names.length === current.length &&
-						names.every(
-							(name, index) => membershipNameKey(name) === membershipNameKey(current[index])
-						)
-					)
-						continue;
-					const updated = replaceSongTags(song.content, names);
-					if (updated !== song.content)
-						await request(`/api/songs/${id}`, 'PATCH', { content: updated });
-				}
-			} else {
-				const nextCollections = [...collections];
-				for (const entry of membershipDraft.entries) {
-					if (!entry.applyToAll) continue;
-					const name = entry.name;
-					if (
-						!nextCollections.some(
-							(item) => membershipNameKey(item.name) === membershipNameKey(name)
-						)
-					) {
-						const created = await request<Pick<Collection, 'id' | 'name'>>(
-							'/api/collections',
-							'POST',
-							{ name }
-						);
-						nextCollections.push({ ...created, songs: [] });
-					}
-				}
-				for (const collection of nextCollections) {
-					const action = membershipActionForName(membershipDraft, collection.name);
-					if (action === null) continue;
-					const originalIds = collectionSongIds(collection);
-					let ids = originalIds;
-					for (const id of membershipTargets) {
-						const changed = changedMembershipIds(
-							{
-								...collection,
-								songs: ids.map((songId, position) => ({
-									songId,
-									position,
-									song: { id: songId, title: '' }
-								}))
-							},
-							id,
-							action
-						);
-						if (changed) ids = changed;
-					}
-					if (
-						ids.length !== originalIds.length ||
-						ids.some((id, index) => id !== originalIds[index])
-					)
-						await request(`/api/collections/${collection.id}/songs`, 'PUT', { songIds: ids });
-				}
-			}
-			membershipKind = null;
+			await request('/api/songs/classify', 'PUT', {
+				songIds: membershipTargets,
+				tags: membershipChanges(tagDraft),
+				collections: membershipChanges(collectionDraft)
+			});
+			classificationOpen = false;
 			selectedIds = [];
 			await loadCatalog();
 			notifyTransient('success', t($locale, 'saved'));
@@ -801,7 +756,6 @@
 				t($locale, 'error'),
 				cause instanceof Error ? cause.message : String(cause)
 			);
-			await loadCatalog();
 		} finally {
 			busy = false;
 		}
@@ -998,19 +952,12 @@
 				</div>
 				<button
 					class="bulk-action"
-					onclick={() => openMembership('tag', selectedIds)}
-					aria-label={t($locale, 'tags')}
-					title={t($locale, 'tags')}
+					onclick={() => openClassification(selectedIds)}
+					aria-label={t($locale, 'classify')}
+					title={t($locale, 'classify')}
 				>
-					<Icon name="tag" size={17} /><span class="bulk-action-label">{t($locale, 'tags')}</span>
-				</button><button
-					class="bulk-action"
-					onclick={() => openMembership('collection', selectedIds)}
-					aria-label={t($locale, 'collections')}
-					title={t($locale, 'collections')}
-				>
-					<Icon name="folder" size={17} /><span class="bulk-action-label">
-						{t($locale, 'collections')}
+					<Icon name="tag" size={17} /><span class="bulk-action-label">
+						{t($locale, 'classify')}
 					</span>
 				</button><ShareMenu
 					variant="bulk"
@@ -1060,8 +1007,7 @@
 							onShareToggle={() => toggleShareMenu(song.id)}
 							onShare={() => void shareSongs([song])}
 							onDelete={() => deleteSongs([song.id])}
-							onTags={() => openMembership('tag', [song.id])}
-							onCollections={() => openMembership('collection', [song.id])}
+							onClassify={() => openClassification([song.id])}
 							onFilter={filterFromCard}
 						/>{/each}
 				</div>
@@ -1158,7 +1104,14 @@
 						title={t($locale, modalMode === 'view' ? 'edit' : 'view')}
 					>
 						<Icon name={modalMode === 'view' ? 'edit' : 'eye'} />
-					</button>{#if modalMode === 'view' && modalSong}<ShareMenu
+					</button>{#if modalMode === 'view' && modalSong}<button
+							class="icon-button"
+							onclick={() => openClassification([modalSong.id])}
+							aria-label={t($locale, 'classify')}
+							title={t($locale, 'classify')}
+						>
+							<Icon name="tag" />
+						</button><ShareMenu
 							variant="viewer"
 							open={shareMenu === 'viewer'}
 							title={modalSong.title}
@@ -1222,7 +1175,7 @@
 	</div>
 {/if}
 
-{#if membershipKind}
+{#if classificationOpen}
 	<div class="dialog-scrim top"></div>
 	<div
 		class="membership-dialog"
@@ -1230,23 +1183,58 @@
 		tabindex="-1"
 		use:focusOnMount
 		use:keyboardShortcuts={{
-			onSave: () => void saveMembership(),
-			onCancel: () => (membershipKind = null)
+			onSave: () => void saveClassification(),
+			onCancel: () => {
+				if (!busy) classificationOpen = false;
+			}
 		}}
 		aria-modal="true"
-		aria-label={t($locale, membershipKind === 'tag' ? 'editTags' : 'editCollections')}
+		aria-label={t($locale, 'classify')}
 	>
 		<div class="membership-header">
-			<h2>{t($locale, membershipKind === 'tag' ? 'editTags' : 'editCollections')}</h2>
+			<div class="membership-tabs" role="tablist" aria-label={t($locale, 'classify')}>
+				<button
+					id="classification-tags-tab"
+					type="button"
+					role="tab"
+					aria-selected={classificationTab === 'tag'}
+					aria-controls="classification-panel"
+					title={t($locale, 'tags')}
+					onclick={() => switchClassificationTab('tag')}
+				>
+					<Icon name="tag" size={17} />
+					<span>{t($locale, 'tags')}</span>
+				</button>
+				<button
+					id="classification-collections-tab"
+					type="button"
+					role="tab"
+					aria-selected={classificationTab === 'collection'}
+					aria-controls="classification-panel"
+					title={t($locale, 'collections')}
+					onclick={() => switchClassificationTab('collection')}
+				>
+					<Icon name="folder" size={17} />
+					<span>{t($locale, 'collections')}</span>
+				</button>
+			</div>
 			<button
 				class="icon-button"
-				onclick={() => (membershipKind = null)}
+				disabled={busy}
+				onclick={() => (classificationOpen = false)}
 				aria-label={t($locale, 'close')}
 			>
 				<Icon name="close" />
 			</button>
 		</div>
-		<div class="membership-columns">
+		<div
+			id="classification-panel"
+			class="membership-columns"
+			role="tabpanel"
+			aria-labelledby={classificationTab === 'tag'
+				? 'classification-tags-tab'
+				: 'classification-collections-tab'}
+		>
 			<div class="membership-column">
 				<h3>{t($locale, 'existingMemberships')}</h3>
 				<ul
@@ -1260,8 +1248,8 @@
 							<button
 								type="button"
 								class="membership-item"
-								class:tag-chip={membershipKind === 'tag'}
-								class:collection-chip={membershipKind === 'collection'}
+								class:tag-chip={classificationTab === 'tag'}
+								class:collection-chip={classificationTab === 'collection'}
 								title={name}
 								aria-label={`${t($locale, 'selectedMemberships')}: ${name}`}
 								draggable="true"
@@ -1290,14 +1278,14 @@
 							<button
 								type="button"
 								class="membership-item"
-								class:tag-chip={membershipKind === 'tag'}
-								class:collection-chip={membershipKind === 'collection'}
+								class:tag-chip={classificationTab === 'tag'}
+								class:collection-chip={classificationTab === 'collection'}
 								class:partial={entry.partial}
 								title={entry.name}
 								aria-label={`${t($locale, 'remove')} ${entry.name}`}
 								draggable="true"
 								onclick={() =>
-									(membershipDraft = removeMembershipName(membershipDraft, entry.name))}
+									setMembershipDraft(removeMembershipName(membershipDraft, entry.name))}
 								ondragstart={(event) => startMembershipDrag(event, entry.name, 'selected')}
 								ondragend={() => {
 									membershipDrag = null;
@@ -1319,11 +1307,9 @@
 			</div>
 		</div>
 		<div class="actions dialog-actions membership-actions">
-			<button onclick={() => (membershipKind = null)}>{t($locale, 'cancel')}</button><button
-				class="primary"
-				disabled={busy}
-				onclick={saveMembership}
-			>
+			<button disabled={busy} onclick={() => (classificationOpen = false)}>
+				{t($locale, 'cancel')}
+			</button><button class="primary" disabled={busy} onclick={saveClassification}>
 				{t($locale, 'save')}
 			</button>
 		</div>

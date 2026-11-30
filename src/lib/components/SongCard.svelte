@@ -26,8 +26,7 @@
 		shareOpen,
 		onShareToggle,
 		onShare,
-		onTags,
-		onCollections,
+		onClassify,
 		onFilter
 	} = $props<{
 		song: Song;
@@ -49,8 +48,7 @@
 		shareOpen: boolean;
 		onShareToggle: () => void;
 		onShare: () => void;
-		onTags: () => void;
-		onCollections: () => void;
+		onClassify: () => void;
 		onFilter: (key: FacetKey, value: string) => void;
 	}>();
 	let metadata = $derived(songMetadata(song.content));
@@ -195,20 +193,11 @@
 			<button
 				type="button"
 				class="icon-button"
-				onclick={onTags}
-				aria-label={`${t($locale, 'editTags')}: ${song.title}`}
-				title={t($locale, 'editTags')}
+				onclick={onClassify}
+				aria-label={`${t($locale, 'classify')}: ${song.title}`}
+				title={t($locale, 'classify')}
 			>
 				<Icon name="tag" size={18} />
-			</button>
-			<button
-				type="button"
-				class="icon-button"
-				onclick={onCollections}
-				aria-label={`${t($locale, 'editCollections')}: ${song.title}`}
-				title={t($locale, 'editCollections')}
-			>
-				<Icon name="folder" size={18} />
 			</button>
 			<ShareMenu open={shareOpen} title={song.title} onToggle={onShareToggle} onSelect={onShare} />
 			<button

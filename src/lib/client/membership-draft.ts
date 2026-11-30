@@ -11,6 +11,18 @@ export interface MembershipDraft {
 	availableNew: string[];
 }
 
+export interface MembershipChanges {
+	add: string[];
+	remove: string[];
+}
+
+export function membershipChanges(draft: MembershipDraft): MembershipChanges {
+	return {
+		add: draft.entries.filter((entry) => entry.applyToAll).map((entry) => entry.name),
+		remove: [...draft.removed]
+	};
+}
+
 export function membershipNameKey(name: string): string {
 	return name.toLocaleLowerCase();
 }
