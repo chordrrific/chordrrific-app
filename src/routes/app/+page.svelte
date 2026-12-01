@@ -480,11 +480,10 @@
 	async function shareSongs(targets: readonly Song[]) {
 		shareMenu = null;
 		try {
-			const bundle = buildChordProExport(
-				targets,
-				collections,
-				data.user?.exportCollections ?? true
-			);
+			const bundle = buildChordProExport(targets, collections, {
+				includeCollections: data.user?.exportCollections ?? true,
+				includeTags: data.user?.exportTags ?? true
+			});
 			await deliverChordProExport(bundle);
 		} catch (cause) {
 			if (cause instanceof DOMException && cause.name === 'AbortError') return;

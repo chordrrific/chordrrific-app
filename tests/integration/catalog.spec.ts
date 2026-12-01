@@ -221,7 +221,7 @@ describe('SQLite integration', () => {
 		await deleteUser(other.id);
 	});
 
-	it('stores the collection export preference per user', async () => {
+	it('stores the collection and tag export preferences per user', async () => {
 		const user = await createUser({
 			email: 'share-preference@example.com',
 			password: 'long-test-password-preference'
@@ -229,14 +229,19 @@ describe('SQLite integration', () => {
 		expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).exportCollections).toBe(
 			true
 		);
-		expect(await updateOwnPreferences(user.id, { exportCollections: false })).toMatchObject({
-			exportCollections: false
+		expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).exportTags).toBe(true);
+		expect(
+			await updateOwnPreferences(user.id, { exportCollections: false, exportTags: false })
+		).toMatchObject({ exportCollections: false, exportTags: false });
+		expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
+			exportCollections: false,
+			exportTags: false
 		});
-		expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).exportCollections).toBe(
-			false
-		);
 		await expect(updateOwnPreferences(user.id, { exportCollections: 'no' })).rejects.toThrow(
 			'exportCollections must be a boolean'
+		);
+		await expect(updateOwnPreferences(user.id, { exportTags: 'no' })).rejects.toThrow(
+			'exportTags must be a boolean'
 		);
 		await deleteUser(user.id);
 	});

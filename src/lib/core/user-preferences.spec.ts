@@ -9,7 +9,8 @@ describe('user preferences', () => {
 			defaultInstrument: 'guitar',
 			defaultChorusMode: 'label',
 			bisMarkerTemplate: '%{chordrrific.bis.repeat|(x%{})|(bis)}',
-			exportCollections: true
+			exportCollections: true,
+			exportTags: true
 		});
 		expect(
 			cleanUserPreferencesPatch({
@@ -24,5 +25,9 @@ describe('user preferences', () => {
 		});
 		expect(() => cleanUserPreferencesPatch({ bisMarkerTemplate: '%{other}' })).toThrow();
 		expect(() => cleanUserPreferencesPatch({ accidentalMode: 'sometimes' })).toThrow();
+		expect(cleanUserPreferencesPatch({ exportTags: false })).toEqual({ exportTags: false });
+		expect(() => cleanUserPreferencesPatch({ exportTags: 'no' })).toThrow(
+			'exportTags must be a boolean'
+		);
 	});
 });

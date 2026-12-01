@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { beforeNavigate, goto, refreshAll } from '$app/navigation';
 	import { request } from '#lib/client/api.js';
+	import { bisTemplateHelp } from '#lib/client/bis-template-help.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
@@ -15,6 +16,7 @@
 	} from '#lib/core/user-preferences.js';
 	import { chorusModes, viewerInstruments, viewerNotations } from '#lib/core/viewer-preferences.js';
 	import PreferenceSelect from './PreferenceSelect.svelte';
+	import PreferenceGroup from './PreferenceGroup.svelte';
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 
 	let { user } = $props<{ user: App.Locals['user'] }>();
@@ -51,7 +53,8 @@
 					defaultInstrument: value.defaultInstrument,
 					defaultChorusMode: value.defaultChorusMode,
 					bisMarkerTemplate: value.bisMarkerTemplate,
-					exportCollections: value.exportCollections
+					exportCollections: value.exportCollections,
+					exportTags: value.exportTags
 				}
 			: { ...defaultUserPreferences };
 	}
@@ -72,9 +75,13 @@
 			draft.defaultInstrument !== saved.defaultInstrument ||
 			draft.defaultChorusMode !== saved.defaultChorusMode ||
 			draft.bisMarkerTemplate !== saved.bisMarkerTemplate ||
-			draft.exportCollections !== saved.exportCollections
+			draft.exportCollections !== saved.exportCollections ||
+			draft.exportTags !== saved.exportTags
 	);
 	let activeBlock = $state<Block>('visualization');
+	let activeBlockLabel = $derived(
+		blocks.find((block) => block.id === activeBlock)?.label ?? 'visualizationPreferences'
+	);
 	let mobileMenuOpen = $state(false);
 	let openSelect = $state<'notation' | 'instrument' | 'chorus' | null>(null);
 	let busy = $state(false);
@@ -191,7 +198,7 @@
 <svelte:window onpointerdown={outsideMenu} onkeydown={escapeMenu} />
 <section class="card preferences-card">
 	<div class="preferences-heading">
-		<h2>{t($locale, 'preferences')}</h2>
+		<h1>{t($locale, 'preferences')}</h1>
 		<div class="preferences-mobile-navigation">
 			<button
 				type="button"
@@ -257,6 +264,7 @@
 				{/each}
 			</nav>
 			<div class="preferences-content">
+				<h2 class="preferences-mobile-section-title">{t($locale, activeBlockLabel)}</h2>
 				{#if activeBlock === 'visualization'}
 					<PreferenceSelect
 						id="preference-notation"
@@ -270,8 +278,7 @@
 						onOpenChange={(open) => (openSelect = open ? 'notation' : null)}
 						onChange={(value) => (draft.defaultNotation = value)}
 					/>
-					<fieldset>
-						<legend>{t($locale, 'accidentalPreference')}</legend>
+					<PreferenceGroup title={t($locale, 'accidentalPreference')}>
 						{#each accidentalModes as mode (mode)}
 							<label class="choice">
 								<input
@@ -282,7 +289,7 @@
 								/>{t($locale, accidentalLabels[mode])}
 							</label>
 						{/each}
-					</fieldset>
+					</PreferenceGroup>
 					<PreferenceSelect
 						id="preference-instrument"
 						label={t($locale, 'defaultInstrument')}
@@ -307,28 +314,66 @@
 						onOpenChange={(open) => (openSelect = open ? 'chorus' : null)}
 						onChange={(value) => (draft.defaultChorusMode = value)}
 					/>
-					<label>
-						{t($locale, 'bisMarkerText')}
+					<PreferenceGroup title={t($locale, 'bisMarkerText')}>
 						<input
 							type="text"
 							maxlength="500"
 							spellcheck="false"
 							bind:value={draft.bisMarkerTemplate}
+							aria-label={t($locale, 'bisMarkerText')}
 							aria-invalid={Boolean(bisError)}
 						/>
-					</label>
-					<p class="muted preferences-help">{t($locale, 'bisMarkerHelp')}</p>
-					{#if bisError}<p class="error" role="alert">{bisError}</p>{/if}
-					<div class="bis-examples">
-						<span>{t($locale, 'bisWithoutRepeat')}: <strong>{bisExample(null)}</strong></span>
-						<span>repeat=2: <strong>{bisExample(2)}</strong></span>
-						<span>repeat=3: <strong>{bisExample(3)}</strong></span>
-					</div>
+						{#if bisError}<p class="error" role="alert">{bisError}</p>{/if}
+						<details class="bis-help-details">
+							<summary>{t($locale, 'bisTemplateHelp')}</summary>
+							<div class="bis-help">
+								<div>
+									<h3>{t($locale, 'bisMetadataAvailable')}</h3>
+									<ul>
+										{#each bisTemplateHelp[$locale].metadata as literal (literal)}
+											<li><code>{literal}</code></li>
+										{/each}
+									</ul>
+								</div>
+								<div>
+									<h3>{t($locale, 'bisUsage')}</h3>
+									<ul>
+										{#each bisTemplateHelp[$locale].usage as item (item.syntax)}
+											<li>
+												<code>{item.syntax}</code>
+												{#if item.description}
+													{item.description}{/if}
+											</li>
+										{/each}
+									</ul>
+								</div>
+								<div>
+									<h3>{t($locale, 'bisExamples')}</h3>
+									<ul>
+										{#each bisTemplateHelp[$locale].examples as literal (literal)}
+											<li><code>{literal}</code></li>
+										{/each}
+									</ul>
+								</div>
+							</div>
+						</details>
+						<div class="bis-examples">
+							<span>{t($locale, 'bisWithoutRepeat')}: <strong>{bisExample(null)}</strong></span>
+							<span>repeat=2: <strong>{bisExample(2)}</strong></span>
+							<span>repeat=3: <strong>{bisExample(3)}</strong></span>
+						</div>
+					</PreferenceGroup>
 				{:else}
 					<label class="choice">
 						<input type="checkbox" role="switch" bind:checked={draft.exportCollections} />{t(
 							$locale,
 							'exportCollectionsPreference'
+						)}
+					</label>
+					<label class="choice">
+						<input type="checkbox" role="switch" bind:checked={draft.exportTags} />{t(
+							$locale,
+							'exportTagsPreference'
 						)}
 					</label>
 				{/if}
@@ -376,8 +421,11 @@
 		gap: 1rem;
 		margin-bottom: 1rem;
 	}
-	.preferences-heading h2 {
+	.preferences-heading h1 {
 		margin: 0;
+	}
+	.preferences-mobile-section-title {
+		display: none;
 	}
 	.preferences-layout {
 		display: grid;
@@ -408,17 +456,6 @@
 		max-width: 45rem;
 		min-height: 19rem;
 	}
-	.preferences-content fieldset {
-		display: grid;
-		gap: 0.45rem;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-	.preferences-content legend {
-		margin-bottom: 0.45rem;
-		font-weight: 600;
-	}
 	.preferences-content .choice {
 		display: flex;
 		align-items: center;
@@ -429,13 +466,46 @@
 		width: auto;
 		margin: 0;
 	}
-	.preferences-help {
-		margin: -0.45rem 0 0;
+	.bis-help-details {
+		min-width: 0;
+	}
+	.bis-help-details summary {
+		width: fit-content;
+		cursor: pointer;
+		color: var(--accent, #15634f);
+		font-weight: 600;
+	}
+	.bis-help-details summary:hover {
+		text-decoration: underline;
+	}
+	.bis-help {
+		display: grid;
+		gap: 0.75rem;
+		padding-top: 0.65rem;
 		font-size: 0.9rem;
+	}
+	.bis-help h3 {
+		margin: 0 0 0.25rem;
+		font-size: inherit;
+		font-weight: 600;
+	}
+	.bis-help ul {
+		margin: 0;
+		padding-left: 1.4rem;
+	}
+	.bis-help li {
+		margin: 0.2rem 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.bis-help code {
+		font-size: inherit;
+		overflow-wrap: anywhere;
 	}
 	.bis-examples {
 		display: grid;
-		gap: 0.5rem;
+		gap: 0.25rem;
+		margin-top: 0.5rem;
 		font-size: 0.9rem;
 	}
 	.preferences-actions {
@@ -464,6 +534,10 @@
 		}
 		.preferences-nav {
 			display: none;
+		}
+		.preferences-mobile-section-title {
+			display: block;
+			margin: 0;
 		}
 		.preferences-mobile-navigation {
 			display: block;

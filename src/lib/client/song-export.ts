@@ -1,4 +1,5 @@
 import { exportChordPro, type SharedSong } from '#lib/core/song-sharing.js';
+import { replaceSongTags } from '#lib/core/song-metadata.js';
 import type { Collection, Song } from './types.js';
 
 export interface ChordProExport {
@@ -6,15 +7,20 @@ export interface ChordProExport {
 	content: string;
 }
 
+export interface SongExportOptions {
+	includeCollections: boolean;
+	includeTags: boolean;
+}
+
 export function buildChordProExport(
 	songs: readonly Song[],
 	collections: readonly Collection[],
-	includeCollections: boolean
+	options: SongExportOptions
 ): ChordProExport {
 	const byCollection = new Map(collections.map((collection) => [collection.id, collection]));
 	const shared: SharedSong[] = songs.map((song) => ({
-		content: song.content,
-		collections: includeCollections
+		content: options.includeTags ? song.content : replaceSongTags(song.content, []),
+		collections: options.includeCollections
 			? song.collections.map((link) => {
 					const collection = byCollection.get(link.collectionId);
 					const membership = collection?.songs.find((entry) => entry.songId === song.id);
@@ -33,7 +39,10 @@ export function buildChordProExport(
 					.trim()
 					.slice(0, 100) || 'song'
 			: `Chordrrific-${songs.length}-songs`;
-	return { fileName: `${baseName}.chordpro`, content: exportChordPro(shared, includeCollections) };
+	return {
+		fileName: `${baseName}.chordpro`,
+		content: exportChordPro(shared, options.includeCollections)
+	};
 }
 
 type SavePicker = (options: {

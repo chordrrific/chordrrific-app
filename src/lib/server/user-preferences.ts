@@ -12,7 +12,8 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 			defaultInstrument: true,
 			defaultChorusMode: true,
 			bisMarkerTemplate: true,
-			exportCollections: true
+			exportCollections: true,
+			exportTags: true
 		}
 	});
 	return user;

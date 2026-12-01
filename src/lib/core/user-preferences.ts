@@ -14,6 +14,7 @@ export interface UserPreferences {
 	defaultChorusMode: (typeof chorusModes)[number];
 	bisMarkerTemplate: string;
 	exportCollections: boolean;
+	exportTags: boolean;
 }
 
 export const defaultUserPreferences: UserPreferences = {
@@ -22,7 +23,8 @@ export const defaultUserPreferences: UserPreferences = {
 	defaultInstrument: 'guitar',
 	defaultChorusMode: 'label',
 	bisMarkerTemplate: defaultBisMarkerTemplate,
-	exportCollections: true
+	exportCollections: true,
+	exportTags: true
 };
 
 export function cleanUserPreferencesPatch(
@@ -61,6 +63,11 @@ export function cleanUserPreferencesPatch(
 				if (typeof input[key] !== 'boolean')
 					throw new ValidationError('exportCollections must be a boolean');
 				patch.exportCollections = input[key];
+				break;
+			case 'exportTags':
+				if (typeof input[key] !== 'boolean')
+					throw new ValidationError('exportTags must be a boolean');
+				patch.exportTags = input[key];
 				break;
 			default:
 				throw new ValidationError(`Unknown user preference: ${key}`);
