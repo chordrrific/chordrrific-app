@@ -34,7 +34,8 @@
 			| 'music'
 			| 'guitar'
 			| 'tuning-fork'
-			| 'chorus';
+			| 'chorus'
+			| 'chord';
 		size?: number;
 	}>();
 </script>
@@ -142,5 +143,14 @@
 	{:else if name === 'tuning-fork'}<path d="M8 3v6a4 4 0 0 0 8 0V3M12 13v8" />
 	{:else if name === 'chorus'}<path d="M4 3h12v18H4zM7 7h6M7 10h6M7 13h4" /><path
 			d="m13 17 6-6 2 2-6 6-3 1z"
-		/>{/if}
+		/>
+	{:else if name === 'chord'}<path
+			d="M5 4v15M8 4v15M11 4v15M14 4v15M17 4v15M20 4v15M4 4h17M4 9h17M4 14h17M4 19h17"
+		/><circle cx="8" cy="11.5" r="1.35" fill="currentColor" stroke="none" /><circle
+			cx="11"
+			cy="11.5"
+			r="1.35"
+			fill="currentColor"
+			stroke="none"
+		/><circle cx="14" cy="6.5" r="1.35" fill="currentColor" stroke="none" />{/if}
 </svg>

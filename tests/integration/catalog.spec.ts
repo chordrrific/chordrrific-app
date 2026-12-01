@@ -297,17 +297,20 @@ describe('SQLite integration', () => {
 		expect(song.pinnedNotation).toBeNull();
 		expect(song.pinnedInstrument).toBeNull();
 		expect(song.pinnedChorusMode).toBeNull();
+		expect(song.pinnedChordsMode).toBeNull();
 		await updateSong(owner.id, song.id, {
 			pinnedTone: 9,
 			pinnedNotation: 'special-solfege',
 			pinnedInstrument: 'ukulele',
-			pinnedChorusMode: 'expanded'
+			pinnedChorusMode: 'expanded',
+			pinnedChordsMode: 'above'
 		});
 		expect(await getSong(owner.id, song.id)).toMatchObject({
 			pinnedTone: 9,
 			pinnedNotation: 'special-solfege',
 			pinnedInstrument: 'ukulele',
-			pinnedChorusMode: 'expanded'
+			pinnedChorusMode: 'expanded',
+			pinnedChordsMode: 'above'
 		});
 		await expect(updateSong(other.id, song.id, { pinnedTone: 0 })).rejects.toMatchObject({
 			status: 404
@@ -319,19 +322,24 @@ describe('SQLite integration', () => {
 		await expect(updateSong(owner.id, song.id, { pinnedInstrument: 'banjo' })).rejects.toThrow(
 			'Pinned instrument'
 		);
+		await expect(updateSong(owner.id, song.id, { pinnedChordsMode: 'invalid' })).rejects.toThrow(
+			'Pinned chords mode'
+		);
 		await updateSong(owner.id, song.id, { pinnedInstrument: 'piano' });
 		expect((await getSong(owner.id, song.id)).pinnedInstrument).toBe('piano');
 		await updateSong(owner.id, song.id, {
 			pinnedTone: null,
 			pinnedNotation: null,
 			pinnedInstrument: null,
-			pinnedChorusMode: null
+			pinnedChorusMode: null,
+			pinnedChordsMode: null
 		});
 		expect(await getSong(owner.id, song.id)).toMatchObject({
 			pinnedTone: null,
 			pinnedNotation: null,
 			pinnedInstrument: null,
-			pinnedChorusMode: null
+			pinnedChorusMode: null,
+			pinnedChordsMode: null
 		});
 		await deleteUser(owner.id);
 		await deleteUser(other.id);

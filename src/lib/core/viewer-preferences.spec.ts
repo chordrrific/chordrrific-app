@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cleanSongViewerPins, viewerInstruments, viewerNotations } from './viewer-preferences.js';
+import {
+	chordsModes,
+	cleanSongViewerPins,
+	viewerInstruments,
+	viewerNotations
+} from './viewer-preferences.js';
 
 describe('viewer notation preferences', () => {
 	it('keeps hidden notation last and accepts it as a song preference', () => {
@@ -19,6 +24,19 @@ describe('viewer notation preferences', () => {
 		expect(cleanSongViewerPins({ pinnedInstrument: null })).toEqual({ pinnedInstrument: null });
 		expect(() => cleanSongViewerPins({ pinnedInstrument: 'banjo' })).toThrow(
 			'Pinned instrument is invalid'
+		);
+	});
+
+	it('accepts only supported pinned chords modes and allows removing a pin', () => {
+		expect(chordsModes).toEqual(['hidden', 'above', 'below']);
+		for (const mode of chordsModes) {
+			expect(cleanSongViewerPins({ pinnedChordsMode: mode })).toEqual({
+				pinnedChordsMode: mode
+			});
+		}
+		expect(cleanSongViewerPins({ pinnedChordsMode: null })).toEqual({ pinnedChordsMode: null });
+		expect(() => cleanSongViewerPins({ pinnedChordsMode: 'inline' })).toThrow(
+			'Pinned chords mode is invalid'
 		);
 	});
 

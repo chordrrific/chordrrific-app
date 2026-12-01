@@ -5,6 +5,7 @@ import {
 	defaultViewerMusicConfig,
 	displayViewerChord,
 	originalSongKey,
+	parseRootPitchClass,
 	transposeSongKey,
 	type SongKey,
 	type ViewerMusicConfig
@@ -82,6 +83,11 @@ export type PreviewBlock =
 	| { kind: 'chorus-label'; sourceIndex: number; targetSourceIndex: number }
 	| { kind: 'missing-chorus'; label: string | null };
 
+export interface SongPreviewChord {
+	label: string;
+	symbol: string;
+}
+
 export interface SongPreview {
 	title: string | null;
 	blocks: PreviewBlock[];
@@ -90,6 +96,7 @@ export interface SongPreview {
 	hasChorusReferences: boolean;
 	originalKey: SongKey | null;
 	currentKey: SongKey | null;
+	chords: SongPreviewChord[];
 	error: string | null;
 }
 
@@ -135,6 +142,42 @@ function displayParts(
 			})
 		};
 	});
+}
+
+function collectChordList(
+	library: ChordSheetLibrary,
+	song: import('chordsheetjs').Song,
+	notation: Notation,
+	key: SongKey | null,
+	musicDisplay: ViewerMusicConfig
+): SongPreviewChord[] {
+	const seen = new Set<string>();
+	const entries: { pitchClass: number; chord: string }[] = [];
+	for (const line of song.lines) {
+		for (const item of line.items) {
+			if (!(item instanceof library.ChordLyricsPair) || !item.chords) continue;
+			try {
+				const parsed = library.Chord.parse(item.chords);
+				if (!parsed?.root) continue;
+				const symbolRoot = parsed.toChordSymbol('C').root?.toString() ?? '';
+				const pitchClass =
+					parseRootPitchClass(symbolRoot) ?? parseRootPitchClass(parsed.root.toString());
+				if (pitchClass === null) continue;
+				const identity = `${pitchClass}:${parsed.suffix || ''}`;
+				if (seen.has(identity)) continue;
+				seen.add(identity);
+				entries.push({ pitchClass, chord: item.chords });
+			} catch {
+				// Skip annotations that cannot be interpreted as chords.
+			}
+		}
+	}
+	entries.sort((a, b) => a.pitchClass - b.pitchClass);
+	const displayNotation = notation === 'hidden' ? 'symbol' : notation;
+	return entries.map((entry) => ({
+		label: displayViewerChord(library, entry.chord, displayNotation, key, musicDisplay),
+		symbol: displayViewerChord(library, entry.chord, 'symbol', key, musicDisplay)
+	}));
 }
 
 function collectBlocks(
@@ -372,6 +415,7 @@ export function renderSongPreview(
 		currentKey = originalKey ? transposeSongKey(originalKey, semitones) : null;
 		if (notation !== 'hidden')
 			song = song.transpose(semitones, { accidental: musicDisplay.accidental });
+		const chords = collectChordList(library, song, notation, currentKey, musicDisplay);
 		const source = collectBlocks(library, song, bisDisplay).map((block): SourceBlock =>
 			block.kind === 'section'
 				? {
@@ -390,6 +434,7 @@ export function renderSongPreview(
 			hasChorusReferences,
 			originalKey,
 			currentKey,
+			chords,
 			error: null
 		};
 	} catch (cause) {
@@ -401,6 +446,7 @@ export function renderSongPreview(
 			hasChorusReferences,
 			originalKey,
 			currentKey,
+			chords: [],
 			error: cause instanceof Error ? cause.message : String(cause)
 		};
 	}

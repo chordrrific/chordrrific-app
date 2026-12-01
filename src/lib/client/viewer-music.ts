@@ -68,6 +68,18 @@ export function parseSongKey(value: string): SongKey | null {
 	return { pitchClass: modulo(base + accidental), minor: match[3] === 'm' };
 }
 
+export function parseRootPitchClass(value: string): number | null {
+	const parsed = parseSongKey(value);
+	if (parsed) return parsed.pitchClass;
+	const trimmed = value.trim();
+	const sharp = solfegeNames.indexOf(trimmed as (typeof solfegeNames)[number]);
+	if (sharp >= 0) return sharp;
+	const flat = flatSolfegeNames.indexOf(trimmed as (typeof flatSolfegeNames)[number]);
+	if (flat >= 0) return flat;
+	if (trimmed.endsWith('m')) return parseRootPitchClass(trimmed.slice(0, -1));
+	return null;
+}
+
 export function originalSongKey(library: ChordSheetLibrary, song: Song): SongKey | null {
 	if (song.key) {
 		const explicit = parseSongKey(song.key);

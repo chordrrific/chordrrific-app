@@ -10,8 +10,10 @@
 	import type { Song } from '#lib/client/types.js';
 	import {
 		chorusModes,
+		chordsModes,
 		viewerInstruments,
 		viewerNotations,
+		type ChordsMode,
 		type SongViewerPinUpdate,
 		type ViewerInstrument
 	} from '#lib/core/viewer-preferences.js';
@@ -29,6 +31,7 @@
 		transposeSongKey
 	} from '#lib/client/viewer-music.js';
 	import SongLine from './SongLine.svelte';
+	import ChordDiagram from './ChordDiagram.svelte';
 	import ChordDiagramDialog from './ChordDiagramDialog.svelte';
 	import HighlightedText from './HighlightedText.svelte';
 	import Icon from './Icon.svelte';
@@ -52,16 +55,21 @@
 	let instrument = $state<ViewerInstrument>(defaultUserPreferences.defaultInstrument);
 	let instrumentInitialized = $state(false);
 	let chorusDisplay = $state<ChorusMode>('label');
+	let chordsMode = $state<ChordsMode>('hidden');
 	let semitones = $state(0);
 	let toneInitialized = $state(false);
 	let pinBusy = $state(false);
+	let inlineChordShapes = $state<ChordDiagramShape[][]>([]);
+	let inlineShapesRequest = 0;
 	let referenceModes = $state<{ content: string | null; modes: Record<number, ChorusMode> }>({
 		content: null,
 		modes: {}
 	});
 	let library = $state.raw<typeof import('chordsheetjs') | null>(null);
 	let loadError = $state<string | null>(null);
-	let openMenu = $state<'transpose' | 'notation' | 'instrument' | 'chorus' | 'zoom' | null>(null);
+	let openMenu = $state<
+		'transpose' | 'notation' | 'instrument' | 'chorus' | 'chords' | 'zoom' | null
+	>(null);
 	let chordDialog = $state<{
 		label: string;
 		symbol: string;
@@ -86,10 +94,16 @@
 		piano: 'piano'
 	} as const;
 	const instrumentBadges = { guitar: 'G', ukulele: 'U', piano: 'P' } as const;
+	const chordsModeLabels = {
+		hidden: 'chordsHidden',
+		above: 'chordsAbove',
+		below: 'chordsBelow'
+	} as const;
 
 	onMount(() => {
 		initViewerZoom();
 		chorusDisplay = song.pinnedChorusMode ?? preferences.defaultChorusMode;
+		chordsMode = song.pinnedChordsMode ?? 'hidden';
 		void import('chordsheetjs')
 			.then((chordSheet) => {
 				library = chordSheet;
@@ -215,6 +229,15 @@
 		}
 	}
 
+	async function toggleChordsPin(mode: ChordsMode) {
+		const unpinning = song.pinnedChordsMode === mode;
+		const previous = chordsMode;
+		if (!unpinning) chordsMode = mode;
+		if (!(await savePin({ pinnedChordsMode: unpinning ? null : mode })) && chordsMode === mode) {
+			chordsMode = previous;
+		}
+	}
+
 	function chooseNotation(mode: Notation) {
 		notation = mode;
 		openMenu = null;
@@ -229,6 +252,11 @@
 		referenceModes = { content, modes: {} };
 		returnReference = null;
 		chorusDisplay = mode;
+		openMenu = null;
+	}
+
+	function chooseChordsMode(mode: ChordsMode) {
+		chordsMode = mode;
 		openMenu = null;
 	}
 	function closeMenuOutside(event: PointerEvent) {
@@ -379,6 +407,28 @@
 		chordDialogRequest++;
 		chordDialog = null;
 	}
+	$effect(() => {
+		if (!library || chordsMode === 'hidden' || !hasChords) {
+			inlineChordShapes = [];
+			return;
+		}
+		const chords = preview?.chords ?? [];
+		if (chords.length === 0) {
+			inlineChordShapes = [];
+			return;
+		}
+		const request = ++inlineShapesRequest;
+		const chordsheet = library;
+		void Promise.all(
+			chords.map((chord) =>
+				chordDiagramShapes(chordsheet, content, chord.symbol, instrument).catch(
+					(): ChordDiagramShape[] => []
+				)
+			)
+		).then((loaded) => {
+			if (request === inlineShapesRequest) inlineChordShapes = loaded;
+		});
+	});
 </script>
 
 <svelte:window
@@ -414,6 +464,24 @@
 		<span class="capo-badge-circle" aria-hidden="true"></span>
 		<figcaption class="capo-badge-number" aria-hidden="true">{fret}</figcaption>
 	</figure>
+{/snippet}
+
+{#snippet chordList(position: 'above' | 'below')}
+	{#if chordsMode === position && preview && preview.chords.length > 0}
+		<ul class="song-chord-list" role="list">
+			{#each preview.chords as chord, index (index)}
+				{@const shape = inlineChordShapes[index]?.[0]}
+				<li class="song-chord-item">
+					{#if shape}
+						<ChordDiagram {shape} ariaLabel={chord.label} />
+					{:else}
+						<span class="song-chord-placeholder" aria-hidden="true"></span>
+					{/if}
+					<span class="song-chord-caption">{chord.label}</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 {/snippet}
 
 {#snippet renderPart(part: PreviewPart)}
@@ -609,6 +677,53 @@
 						</div>
 					{/if}
 				</div>
+				<div class="viewer-menu-control viewer-chords-control">
+					<button
+						type="button"
+						class="viewer-control-button"
+						class:pinned={song.pinnedChordsMode !== null}
+						aria-label={t($locale, 'chords')}
+						title={t($locale, 'chords')}
+						aria-expanded={openMenu === 'chords'}
+						onclick={() => (openMenu = openMenu === 'chords' ? null : 'chords')}
+					>
+						<Icon name="chord" size={20} />
+					</button>
+					{#if openMenu === 'chords'}
+						<div
+							class="viewer-control-menu"
+							role="menu"
+							tabindex="-1"
+							aria-label={t($locale, 'chords')}
+						>
+							{#each chordsModes as mode (mode)}
+								<div class="viewer-option-row" role="none">
+									<button
+										type="button"
+										role="menuitemradio"
+										aria-checked={chordsMode === mode}
+										class:active={chordsMode === mode}
+										onclick={() => chooseChordsMode(mode)}
+									>
+										{t($locale, chordsModeLabels[mode])}
+									</button>
+									<button
+										type="button"
+										class="viewer-option-pin"
+										class:active={song.pinnedChordsMode === mode}
+										role="menuitemcheckbox"
+										aria-checked={song.pinnedChordsMode === mode}
+										disabled={pinBusy}
+										aria-label={`${t($locale, song.pinnedChordsMode === mode ? 'unpinSetting' : 'pinSetting')}: ${t($locale, chordsModeLabels[mode])}`}
+										onclick={() => toggleChordsPin(mode)}
+									>
+										<Icon name="pin" size={14} />
+									</button>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</div>
 			{/if}
 			{#if hasChorusReferences}
 				<div class="viewer-menu-control viewer-chorus-control">
@@ -691,6 +806,7 @@
 				{#if preview.title}<h1 class="title">
 						<HighlightedText text={preview.title} {query} />
 					</h1>{/if}
+				{@render chordList('above')}
 				{#each preview.blocks as block, blockIndex (blockIndex)}
 					{#if block.kind === 'section'}
 						{#if block.recalled && block.targetSourceIndex !== undefined}
@@ -741,6 +857,7 @@
 						{@render capoDiagram(block.fret)}
 					{/if}
 				{/each}
+				{@render chordList('below')}
 			</div>
 		{:else}<p>{t($locale, 'loading')}</p>{/if}
 	</div>

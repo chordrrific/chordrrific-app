@@ -495,4 +495,47 @@ describe('song preview', () => {
 		expect(sections(preview)).toHaveLength(1);
 		expect(lyrics(sections(preview)[0])).toBe('Uno\nDos');
 	});
+
+	it('lists unique chords ordered by pitch class with active labels and symbols', () => {
+		const preview = renderSongPreview(library, '[G]uno [C]dos [Am]tres [G]cuatro', 'solfege', 0);
+		expect(preview.error).toBeNull();
+		expect(preview.chords).toEqual([
+			{ label: 'Do', symbol: 'C' },
+			{ label: 'Sol', symbol: 'G' },
+			{ label: 'Lam', symbol: 'Am' }
+		]);
+	});
+
+	it('deduplicates chords that share a root while ignoring the bass', () => {
+		const preview = renderSongPreview(
+			library,
+			'[C]uno [C/G]dos [Am]tres [Am/C]cuatro',
+			'symbol',
+			0
+		);
+		expect(preview.error).toBeNull();
+		expect(preview.chords).toEqual([
+			{ label: 'C', symbol: 'C' },
+			{ label: 'Am', symbol: 'Am' }
+		]);
+	});
+
+	it('transposes chord list labels while keeping symbols as diagram keys', () => {
+		const preview = renderSongPreview(library, '[C]hola [Dm]adiós', 'solfege', 2);
+		expect(preview.error).toBeNull();
+		expect(preview.chords).toEqual([
+			{ label: 'Re', symbol: 'D' },
+			{ label: 'Mim', symbol: 'Em' }
+		]);
+	});
+
+	it('lists solfege source chords using their English symbols', () => {
+		const preview = renderSongPreview(library, '[Do]uno [Sim]dos [Lam]tres', 'symbol', 0);
+		expect(preview.error).toBeNull();
+		expect(preview.chords).toEqual([
+			{ label: 'C', symbol: 'C' },
+			{ label: 'Am', symbol: 'Am' },
+			{ label: 'Bm', symbol: 'Bm' }
+		]);
+	});
 });

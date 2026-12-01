@@ -11,6 +11,8 @@ export const viewerNotations = [
 export type Notation = (typeof viewerNotations)[number];
 export const chorusModes = ['label', 'expanded', 'hidden'] as const;
 export type ChorusMode = (typeof chorusModes)[number];
+export const chordsModes = ['hidden', 'above', 'below'] as const;
+export type ChordsMode = (typeof chordsModes)[number];
 export const viewerInstruments = ['guitar', 'ukulele', 'piano'] as const;
 export type ViewerInstrument = (typeof viewerInstruments)[number];
 
@@ -19,6 +21,7 @@ export interface SongViewerPins {
 	pinnedNotation: Notation | null;
 	pinnedInstrument: ViewerInstrument | null;
 	pinnedChorusMode: ChorusMode | null;
+	pinnedChordsMode: ChordsMode | null;
 }
 
 export type SongViewerPinUpdate = Partial<SongViewerPins>;
@@ -55,6 +58,13 @@ export function cleanSongViewerPins(input: Record<string, unknown>): SongViewerP
 			throw new ValidationError('Pinned chorus mode is invalid');
 		}
 		pins.pinnedChorusMode = value as ChorusMode | null;
+	}
+	if ('pinnedChordsMode' in input) {
+		const value = input.pinnedChordsMode;
+		if (value !== null && !chordsModes.some((mode) => mode === value)) {
+			throw new ValidationError('Pinned chords mode is invalid');
+		}
+		pins.pinnedChordsMode = value as ChordsMode | null;
 	}
 	return pins;
 }

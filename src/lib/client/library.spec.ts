@@ -29,6 +29,7 @@ const songs: Song[] = [
 		pinnedNotation: null,
 		pinnedInstrument: null,
 		pinnedChorusMode: null,
+		pinnedChordsMode: null,
 		id: 'a',
 		title: 'A',
 		content: '{title: A}\n{artist: Amaral}\n{tag: Pop}',
@@ -40,6 +41,7 @@ const songs: Song[] = [
 		pinnedNotation: null,
 		pinnedInstrument: null,
 		pinnedChorusMode: null,
+		pinnedChordsMode: null,
 		id: 'b',
 		title: 'B',
 		content: '{title: B}\n{artist: Mecano}\n{tag: Pop}',
@@ -54,6 +56,7 @@ const songs: Song[] = [
 		pinnedNotation: null,
 		pinnedInstrument: null,
 		pinnedChorusMode: null,
+		pinnedChordsMode: null,
 		tags: [],
 		collections: []
 	}
