@@ -4,6 +4,9 @@
 	import { request } from '#lib/client/api.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
+	import PreferencesSettings from '#lib/components/PreferencesSettings.svelte';
+	import type { PageData } from './$types';
+	let { data } = $props<{ data: PageData }>();
 	let currentPassword = $state('');
 	let newPassword = $state('');
 	let message = $state('');
@@ -33,6 +36,12 @@
 			}
 		}}
 	>
+		{#if data.user}
+			<div class="account-email">
+				<strong>{t($locale, 'email')}</strong>
+				<span>{data.user.email}</span>
+			</div>
+		{/if}
 		<label>
 			{t($locale, 'currentPassword')}<input
 				type="password"
@@ -54,3 +63,14 @@
 	</form>
 	{#if message}<p class="error" role="alert">{message}</p>{/if}
 </section>
+<PreferencesSettings user={data.user} />
+
+<style>
+	.account-email {
+		display: grid;
+		gap: 0.3rem;
+	}
+	.account-email span {
+		overflow-wrap: anywhere;
+	}
+</style>

@@ -22,6 +22,7 @@ import {
 import { importPreparedSongs } from '../../src/lib/server/song-import';
 import { classifySongs } from '../../src/lib/server/classification';
 import { updateOwnPreferences } from '../../src/lib/server/user-preferences';
+import { defaultUserPreferences } from '../../src/lib/core/user-preferences';
 
 afterAll(async () => {
 	await db.$disconnect();
@@ -220,7 +221,7 @@ describe('SQLite integration', () => {
 		await deleteUser(other.id);
 	});
 
-	it('stores the collection export preference per user', async () => {
+	it('stores the collection and tag export preferences per user', async () => {
 		const user = await createUser({
 			email: 'share-preference@example.com',
 			password: 'long-test-password-preference'
@@ -228,16 +229,58 @@ describe('SQLite integration', () => {
 		expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).exportCollections).toBe(
 			true
 		);
-		expect(await updateOwnPreferences(user.id, { exportCollections: false })).toEqual({
-			exportCollections: false
+		expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).exportTags).toBe(true);
+		expect(
+			await updateOwnPreferences(user.id, { exportCollections: false, exportTags: false })
+		).toMatchObject({ exportCollections: false, exportTags: false });
+		expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
+			exportCollections: false,
+			exportTags: false
 		});
-		expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).exportCollections).toBe(
-			false
-		);
 		await expect(updateOwnPreferences(user.id, { exportCollections: 'no' })).rejects.toThrow(
 			'exportCollections must be a boolean'
 		);
+		await expect(updateOwnPreferences(user.id, { exportTags: 'no' })).rejects.toThrow(
+			'exportTags must be a boolean'
+		);
 		await deleteUser(user.id);
+	});
+
+	it('persists display preferences without changing another user', async () => {
+		const owner = await createUser({
+			email: 'display-preference-owner@example.com',
+			password: 'long-test-password-preference'
+		});
+		const other = await createUser({
+			email: 'display-preference-other@example.com',
+			password: 'long-test-password-preference'
+		});
+		expect(await db.user.findUniqueOrThrow({ where: { id: owner.id } })).toMatchObject(
+			defaultUserPreferences
+		);
+		expect(
+			await updateOwnPreferences(owner.id, {
+				defaultNotation: 'roman',
+				accidentalMode: 'directional',
+				defaultInstrument: 'piano',
+				defaultChorusMode: 'expanded',
+				bisMarkerTemplate: '%{chordrrific.bis.repeat|x%{}|bis}'
+			})
+		).toMatchObject({
+			defaultNotation: 'roman',
+			accidentalMode: 'directional',
+			defaultInstrument: 'piano',
+			defaultChorusMode: 'expanded',
+			bisMarkerTemplate: '%{chordrrific.bis.repeat|x%{}|bis}'
+		});
+		expect(await db.user.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject(
+			defaultUserPreferences
+		);
+		await expect(
+			updateOwnPreferences(owner.id, { bisMarkerTemplate: '%{unknown}' })
+		).rejects.toThrow('Unsupported metadata');
+		await deleteUser(owner.id);
+		await deleteUser(other.id);
 	});
 
 	it('persists optional viewer pins per song and protects their ownership', async () => {

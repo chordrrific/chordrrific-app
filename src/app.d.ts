@@ -4,7 +4,13 @@ declare global {
 	namespace App {
 		// interface Error {}
 		interface Locals {
-			user: { id: string; email: string; isAdmin: boolean; exportCollections: boolean } | null;
+			user:
+				| ({
+						id: string;
+						email: string;
+						isAdmin: boolean;
+				  } & import('./lib/core/user-preferences.js').UserPreferences)
+				| null;
 		}
 		// interface PageData {}
 		// interface PageState {}

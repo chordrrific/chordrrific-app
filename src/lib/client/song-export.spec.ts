@@ -39,7 +39,9 @@ describe('song export', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
 	it('uses collection order rather than the current song list order', () => {
-		expect(buildChordProExport(songs, [collection], true)).toEqual({
+		expect(
+			buildChordProExport(songs, [collection], { includeCollections: true, includeTags: true })
+		).toEqual({
 			fileName: 'Chordrrific-2-songs.chordpro',
 			content:
 				'{x_chordrrific_collection name="Prueba" order="8"}\n' +
@@ -50,7 +52,9 @@ describe('song export', () => {
 	});
 
 	it('can omit collection metadata without changing the saved songs', () => {
-		expect(buildChordProExport([songs[0]], [], false)).toEqual({
+		expect(
+			buildChordProExport([songs[0]], [], { includeCollections: false, includeTags: true })
+		).toEqual({
 			fileName: 'Uno Primero.chordpro',
 			content: songs[0].content
 		});
@@ -58,7 +62,22 @@ describe('song export', () => {
 	});
 
 	it('does not silently export an unknown collection position', () => {
-		expect(() => buildChordProExport([songs[0]], [], true)).toThrow('Collection order');
+		expect(() =>
+			buildChordProExport([songs[0]], [], { includeCollections: true, includeTags: true })
+		).toThrow('Collection order');
+	});
+
+	it('omits tag directives only from the exported copy when requested', () => {
+		const song: Song = {
+			...songs[0],
+			content: '{title: Uno/Primero}\n{tag: Navidad}\n{tag Pop}\n{artist: Ejemplo}\n[C]Uno'
+		};
+		const options = { includeCollections: false, includeTags: true };
+		expect(buildChordProExport([song], [], options).content).toContain('{tag: Navidad}');
+		expect(buildChordProExport([song], [], { ...options, includeTags: false }).content).toBe(
+			'{title: Uno/Primero}\n{artist: Ejemplo}\n[C]Uno'
+		);
+		expect(song.content).toContain('{tag: Navidad}');
 	});
 
 	it('opens the native file share on a touch device', async () => {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { locale, initLocale, setLocale, t } from '#lib/client/i18n.js';
 	import { request } from '#lib/client/api.js';
 	import Icon from '#lib/components/Icon.svelte';
@@ -114,8 +114,14 @@
 
 <svelte:window onpointerdown={outsideMenu} onkeydown={closeMenuOnEscape} />
 <header class="site-header">
-	<a class="brand" href={resolve(data.user ? '/app' : '/login')} aria-label="Chordrrific">
-		<span class="brand-mark">♫</span><span>Chordrrific</span>
+	<a class="brand" href={resolve(data.user ? '/app' : '/login')}>
+		<img
+			class="brand-logo"
+			src={asset('chordrrific-logo.png')}
+			alt="Chordrrific"
+			width="600"
+			height="200"
+		/>
 	</a>
 	<nav class="header-actions" aria-label="Main navigation">
 		<button
@@ -171,30 +177,54 @@
 				>
 					<Icon name="user" />
 				</button>
-				{#if openMenu === 'user'}<div class="header-dropdown">
+				{#if openMenu === 'user'}
+					<div class="header-dropdown user-dropdown">
 						<a
-							class="menu-email"
+							class="menu-email menu-entry"
 							href={resolve('/app/settings')}
 							aria-label={`${t($locale, 'settings')}: ${data.user.email}`}
+							title={data.user.email}
 							onclick={() => (openMenu = null)}
 						>
-							{data.user.email}
-						</a>{#if data.user.isAdmin}<a
+							<Icon name="settings" size={18} /><span>{data.user.email}</span>
+						</a>
+						{#if data.user.isAdmin}
+							<a
+								class="menu-entry-no-icon"
 								href={resolve('/app/admin')}
 								onclick={() => (openMenu = null)}
 							>
 								{t($locale, 'admin')}
-							</a>{/if}<button
+							</a>
+						{/if}
+						<button
+							class="menu-entry"
 							type="button"
 							disabled={importing || !importReady}
 							onclick={openImportPicker}
 						>
-							{t(
-								$locale,
-								importing ? 'importingSongs' : importReady ? 'importSongs' : 'checkingProviders'
-							)}
-						</button><button type="button" onclick={signOut}>{t($locale, 'signOut')}</button>
-					</div>{/if}
+							<Icon name="import-file" size={18} />
+							<span>
+								{t(
+									$locale,
+									importing ? 'importingSongs' : importReady ? 'importSongs' : 'checkingProviders'
+								)}
+							</span>
+						</button>
+						<a
+							class="menu-entry"
+							href="https://chordrrific.fider.io/"
+							target="_blank"
+							rel="noopener noreferrer"
+							onclick={() => (openMenu = null)}
+						>
+							<Icon name="message" size={18} /><span>{t($locale, 'suggestions')}</span>
+						</a>
+						<button class="menu-entry" type="button" onclick={signOut}>
+							<Icon name="sign-out" size={18} /><span>{t($locale, 'signOut')}</span>
+						</button>
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</nav>

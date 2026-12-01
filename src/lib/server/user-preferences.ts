@@ -1,14 +1,20 @@
-import { ValidationError } from '#lib/core/validation.js';
+import { cleanUserPreferencesPatch } from '#lib/core/user-preferences.js';
 import { db } from './db.js';
 
 export async function updateOwnPreferences(userId: string, input: Record<string, unknown>) {
-	if (typeof input.exportCollections !== 'boolean') {
-		throw new ValidationError('exportCollections must be a boolean');
-	}
+	const patch = cleanUserPreferencesPatch(input);
 	const user = await db.user.update({
 		where: { id: userId },
-		data: { exportCollections: input.exportCollections },
-		select: { exportCollections: true }
+		data: patch,
+		select: {
+			defaultNotation: true,
+			accidentalMode: true,
+			defaultInstrument: true,
+			defaultChorusMode: true,
+			bisMarkerTemplate: true,
+			exportCollections: true,
+			exportTags: true
+		}
 	});
 	return user;
 }

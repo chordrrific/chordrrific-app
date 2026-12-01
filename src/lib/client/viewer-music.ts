@@ -1,5 +1,6 @@
 import type { Song } from 'chordsheetjs';
 import type { Notation } from '#lib/core/viewer-preferences.js';
+import type { AccidentalMode } from '#lib/core/user-preferences.js';
 
 type ChordSheetLibrary = typeof import('chordsheetjs');
 
@@ -11,6 +12,10 @@ export interface ViewerMusicConfig {
 }
 
 export const defaultViewerMusicConfig: ViewerMusicConfig = { accidental: '#' };
+
+export function accidentalForOffset(mode: AccidentalMode, semitones: number): AccidentalPreference {
+	return mode === 'flat' || (mode === 'directional' && semitones < 0) ? 'b' : '#';
+}
 
 export interface SongKey {
 	pitchClass: number;
@@ -127,11 +132,13 @@ export function toneLabel(
 export function chromaticTones(
 	original: SongKey,
 	notation: Notation,
-	config: ViewerMusicConfig = defaultViewerMusicConfig
+	config: ViewerMusicConfig = defaultViewerMusicConfig,
+	mode?: AccidentalMode
 ): { offset: number; label: string }[] {
 	return Array.from({ length: 12 }, (_, index) => {
 		const offset = index - 5;
-		return { offset, label: toneLabel(transposeSongKey(original, offset), notation, config) };
+		const toneConfig = mode ? { accidental: accidentalForOffset(mode, offset) } : config;
+		return { offset, label: toneLabel(transposeSongKey(original, offset), notation, toneConfig) };
 	});
 }
 
