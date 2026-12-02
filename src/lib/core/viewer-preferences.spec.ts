@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	chordsModes,
+	chordsRowsValues,
+	chordsSizeRange,
 	cleanSongViewerPins,
 	viewerInstruments,
 	viewerNotations
@@ -37,6 +39,29 @@ describe('viewer notation preferences', () => {
 		expect(cleanSongViewerPins({ pinnedChordsMode: null })).toEqual({ pinnedChordsMode: null });
 		expect(() => cleanSongViewerPins({ pinnedChordsMode: 'inline' })).toThrow(
 			'Pinned chords mode is invalid'
+		);
+	});
+
+	it('accepts only supported pinned chords sizes and rows and allows removing them', () => {
+		expect(chordsSizeRange).toEqual({ min: 50, max: 200, step: 10 });
+		expect(chordsRowsValues).toEqual([0, 1, 2, 3, 4, 5]);
+		expect(cleanSongViewerPins({ pinnedChordsSize: 150 })).toEqual({ pinnedChordsSize: 150 });
+		expect(cleanSongViewerPins({ pinnedChordsSize: null })).toEqual({ pinnedChordsSize: null });
+		expect(() => cleanSongViewerPins({ pinnedChordsSize: 55 })).toThrow('Pinned chords size');
+		expect(() => cleanSongViewerPins({ pinnedChordsSize: 300 })).toThrow('Pinned chords size');
+		expect(cleanSongViewerPins({ pinnedChordsRows: 0 })).toEqual({ pinnedChordsRows: 0 });
+		expect(cleanSongViewerPins({ pinnedChordsRows: 5 })).toEqual({ pinnedChordsRows: 5 });
+		expect(cleanSongViewerPins({ pinnedChordsRows: null })).toEqual({ pinnedChordsRows: null });
+		expect(() => cleanSongViewerPins({ pinnedChordsRows: 6 })).toThrow('Pinned chords rows');
+		expect(() => cleanSongViewerPins({ pinnedChordsRows: -1 })).toThrow('Pinned chords rows');
+		expect(cleanSongViewerPins({ pinnedChordsScrollGlow: false })).toEqual({
+			pinnedChordsScrollGlow: false
+		});
+		expect(cleanSongViewerPins({ pinnedChordsScrollGlow: null })).toEqual({
+			pinnedChordsScrollGlow: null
+		});
+		expect(() => cleanSongViewerPins({ pinnedChordsScrollGlow: 'no' })).toThrow(
+			'Pinned chords scroll glow'
 		);
 	});
 

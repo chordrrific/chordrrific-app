@@ -74,6 +74,14 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		defaultChorusMode: session.user.defaultChorusMode as NonNullable<
 			App.Locals['user']
 		>['defaultChorusMode'],
+		defaultChordsMode: session.user.defaultChordsMode as NonNullable<
+			App.Locals['user']
+		>['defaultChordsMode'],
+		defaultChordsSize: session.user.defaultChordsSize,
+		defaultChordsRows: session.user.defaultChordsRows as NonNullable<
+			App.Locals['user']
+		>['defaultChordsRows'],
+		defaultChordsScrollGlow: session.user.defaultChordsScrollGlow,
 		bisMarkerTemplate: session.user.bisMarkerTemplate
 	};
 }

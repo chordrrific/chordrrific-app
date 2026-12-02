@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "defaultChordsScrollGlow" BOOLEAN NOT NULL DEFAULT true;

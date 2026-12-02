@@ -376,7 +376,7 @@
 		if (creating || pendingSongId || pendingExit || !(target instanceof Element)) return;
 		if (
 			target.closest(
-				'button, a, input, textarea, select, .chordpro-editor, [contenteditable="true"]'
+				'button, a, input, textarea, select, .chordpro-editor, [contenteditable="true"], .chord-diagram-dialog'
 			)
 		)
 			return;

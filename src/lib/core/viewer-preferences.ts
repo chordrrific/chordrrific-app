@@ -13,6 +13,9 @@ export const chorusModes = ['label', 'expanded', 'hidden'] as const;
 export type ChorusMode = (typeof chorusModes)[number];
 export const chordsModes = ['hidden', 'above', 'below'] as const;
 export type ChordsMode = (typeof chordsModes)[number];
+export const chordsSizeRange = { min: 50, max: 200, step: 10 } as const;
+export const chordsRowsValues = [0, 1, 2, 3, 4, 5] as const;
+export type ChordsRows = (typeof chordsRowsValues)[number];
 export const viewerInstruments = ['guitar', 'ukulele', 'piano'] as const;
 export type ViewerInstrument = (typeof viewerInstruments)[number];
 
@@ -22,6 +25,9 @@ export interface SongViewerPins {
 	pinnedInstrument: ViewerInstrument | null;
 	pinnedChorusMode: ChorusMode | null;
 	pinnedChordsMode: ChordsMode | null;
+	pinnedChordsSize: number | null;
+	pinnedChordsRows: ChordsRows | null;
+	pinnedChordsScrollGlow: boolean | null;
 }
 
 export type SongViewerPinUpdate = Partial<SongViewerPins>;
@@ -65,6 +71,34 @@ export function cleanSongViewerPins(input: Record<string, unknown>): SongViewerP
 			throw new ValidationError('Pinned chords mode is invalid');
 		}
 		pins.pinnedChordsMode = value as ChordsMode | null;
+	}
+	if ('pinnedChordsSize' in input) {
+		const value = input.pinnedChordsSize;
+		if (
+			value !== null &&
+			(typeof value !== 'number' ||
+				!Number.isInteger(value) ||
+				value < chordsSizeRange.min ||
+				value > chordsSizeRange.max ||
+				(value - chordsSizeRange.min) % chordsSizeRange.step !== 0)
+		) {
+			throw new ValidationError('Pinned chords size is invalid');
+		}
+		pins.pinnedChordsSize = value;
+	}
+	if ('pinnedChordsRows' in input) {
+		const value = input.pinnedChordsRows;
+		if (value !== null && !chordsRowsValues.some((rows) => rows === value)) {
+			throw new ValidationError('Pinned chords rows is invalid');
+		}
+		pins.pinnedChordsRows = value as ChordsRows | null;
+	}
+	if ('pinnedChordsScrollGlow' in input) {
+		const value = input.pinnedChordsScrollGlow;
+		if (value !== null && typeof value !== 'boolean') {
+			throw new ValidationError('Pinned chords scroll glow is invalid');
+		}
+		pins.pinnedChordsScrollGlow = value as boolean | null;
 	}
 	return pins;
 }

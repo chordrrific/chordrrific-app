@@ -264,6 +264,9 @@ describe('SQLite integration', () => {
 				accidentalMode: 'directional',
 				defaultInstrument: 'piano',
 				defaultChorusMode: 'expanded',
+				defaultChordsMode: 'above',
+				defaultChordsSize: 150,
+				defaultChordsRows: 2,
 				bisMarkerTemplate: '%{chordrrific.bis.repeat|x%{}|bis}'
 			})
 		).toMatchObject({
@@ -271,8 +274,17 @@ describe('SQLite integration', () => {
 			accidentalMode: 'directional',
 			defaultInstrument: 'piano',
 			defaultChorusMode: 'expanded',
+			defaultChordsMode: 'above',
+			defaultChordsSize: 150,
+			defaultChordsRows: 2,
 			bisMarkerTemplate: '%{chordrrific.bis.repeat|x%{}|bis}'
 		});
+		await expect(updateOwnPreferences(owner.id, { defaultChordsSize: 55 })).rejects.toThrow(
+			'Invalid default chords size'
+		);
+		await expect(updateOwnPreferences(owner.id, { defaultChordsRows: 6 })).rejects.toThrow(
+			'Invalid default chords rows'
+		);
 		expect(await db.user.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject(
 			defaultUserPreferences
 		);
@@ -298,19 +310,28 @@ describe('SQLite integration', () => {
 		expect(song.pinnedInstrument).toBeNull();
 		expect(song.pinnedChorusMode).toBeNull();
 		expect(song.pinnedChordsMode).toBeNull();
+		expect(song.pinnedChordsSize).toBeNull();
+		expect(song.pinnedChordsRows).toBeNull();
+		expect(song.pinnedChordsScrollGlow).toBeNull();
 		await updateSong(owner.id, song.id, {
 			pinnedTone: 9,
 			pinnedNotation: 'special-solfege',
 			pinnedInstrument: 'ukulele',
 			pinnedChorusMode: 'expanded',
-			pinnedChordsMode: 'above'
+			pinnedChordsMode: 'above',
+			pinnedChordsSize: 150,
+			pinnedChordsRows: 3,
+			pinnedChordsScrollGlow: false
 		});
 		expect(await getSong(owner.id, song.id)).toMatchObject({
 			pinnedTone: 9,
 			pinnedNotation: 'special-solfege',
 			pinnedInstrument: 'ukulele',
 			pinnedChorusMode: 'expanded',
-			pinnedChordsMode: 'above'
+			pinnedChordsMode: 'above',
+			pinnedChordsSize: 150,
+			pinnedChordsRows: 3,
+			pinnedChordsScrollGlow: false
 		});
 		await expect(updateSong(other.id, song.id, { pinnedTone: 0 })).rejects.toMatchObject({
 			status: 404
@@ -325,6 +346,15 @@ describe('SQLite integration', () => {
 		await expect(updateSong(owner.id, song.id, { pinnedChordsMode: 'invalid' })).rejects.toThrow(
 			'Pinned chords mode'
 		);
+		await expect(updateSong(owner.id, song.id, { pinnedChordsSize: 55 })).rejects.toThrow(
+			'Pinned chords size'
+		);
+		await expect(updateSong(owner.id, song.id, { pinnedChordsRows: 6 })).rejects.toThrow(
+			'Pinned chords rows'
+		);
+		await expect(updateSong(owner.id, song.id, { pinnedChordsScrollGlow: 'no' })).rejects.toThrow(
+			'Pinned chords scroll glow'
+		);
 		await updateSong(owner.id, song.id, { pinnedInstrument: 'piano' });
 		expect((await getSong(owner.id, song.id)).pinnedInstrument).toBe('piano');
 		await updateSong(owner.id, song.id, {
@@ -332,14 +362,20 @@ describe('SQLite integration', () => {
 			pinnedNotation: null,
 			pinnedInstrument: null,
 			pinnedChorusMode: null,
-			pinnedChordsMode: null
+			pinnedChordsMode: null,
+			pinnedChordsSize: null,
+			pinnedChordsRows: null,
+			pinnedChordsScrollGlow: null
 		});
 		expect(await getSong(owner.id, song.id)).toMatchObject({
 			pinnedTone: null,
 			pinnedNotation: null,
 			pinnedInstrument: null,
 			pinnedChorusMode: null,
-			pinnedChordsMode: null
+			pinnedChordsMode: null,
+			pinnedChordsSize: null,
+			pinnedChordsRows: null,
+			pinnedChordsScrollGlow: null
 		});
 		await deleteUser(owner.id);
 		await deleteUser(other.id);

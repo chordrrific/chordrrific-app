@@ -11,12 +11,15 @@
 	import {
 		chorusModes,
 		chordsModes,
+		chordsSizeRange,
 		viewerInstruments,
 		viewerNotations,
 		type ChordsMode,
+		type ChordsRows,
 		type SongViewerPinUpdate,
 		type ViewerInstrument
 	} from '#lib/core/viewer-preferences.js';
+	import { rowsToSlider, sliderToRows } from '#lib/client/chord-list.js';
 	import {
 		renderSongPreview,
 		type ChorusMode,
@@ -31,8 +34,8 @@
 		transposeSongKey
 	} from '#lib/client/viewer-music.js';
 	import SongLine from './SongLine.svelte';
-	import ChordDiagram from './ChordDiagram.svelte';
 	import ChordDiagramDialog from './ChordDiagramDialog.svelte';
+	import ChordList from './ChordList.svelte';
 	import HighlightedText from './HighlightedText.svelte';
 	import Icon from './Icon.svelte';
 	import TextZoomPopover from './TextZoomPopover.svelte';
@@ -56,6 +59,15 @@
 	let instrumentInitialized = $state(false);
 	let chorusDisplay = $state<ChorusMode>('label');
 	let chordsMode = $state<ChordsMode>('hidden');
+	let chordsSize = $state(defaultUserPreferences.defaultChordsSize);
+	let chordsRows = $state<ChordsRows>(defaultUserPreferences.defaultChordsRows);
+	let chordsScrollGlow = $state(defaultUserPreferences.defaultChordsScrollGlow);
+	let chordsPinned = $derived(
+		song.pinnedChordsMode !== null ||
+			song.pinnedChordsSize !== null ||
+			song.pinnedChordsRows !== null ||
+			song.pinnedChordsScrollGlow !== null
+	);
 	let semitones = $state(0);
 	let toneInitialized = $state(false);
 	let pinBusy = $state(false);
@@ -103,7 +115,10 @@
 	onMount(() => {
 		initViewerZoom();
 		chorusDisplay = song.pinnedChorusMode ?? preferences.defaultChorusMode;
-		chordsMode = song.pinnedChordsMode ?? 'hidden';
+		chordsMode = song.pinnedChordsMode ?? preferences.defaultChordsMode;
+		chordsSize = song.pinnedChordsSize ?? preferences.defaultChordsSize;
+		chordsRows = song.pinnedChordsRows ?? preferences.defaultChordsRows;
+		chordsScrollGlow = song.pinnedChordsScrollGlow ?? preferences.defaultChordsScrollGlow;
 		void import('chordsheetjs')
 			.then((chordSheet) => {
 				library = chordSheet;
@@ -236,6 +251,50 @@
 		if (!(await savePin({ pinnedChordsMode: unpinning ? null : mode })) && chordsMode === mode) {
 			chordsMode = previous;
 		}
+	}
+
+	async function toggleChordsSizePin() {
+		if (song.pinnedChordsSize === chordsSize) {
+			await savePin({ pinnedChordsSize: null });
+		} else {
+			await savePin({ pinnedChordsSize: chordsSize });
+		}
+	}
+
+	async function toggleChordsRowsPin() {
+		if (song.pinnedChordsRows === chordsRows) {
+			await savePin({ pinnedChordsRows: null });
+		} else {
+			await savePin({ pinnedChordsRows: chordsRows });
+		}
+	}
+
+	async function toggleChordsScrollGlowPin() {
+		if (song.pinnedChordsScrollGlow === chordsScrollGlow) {
+			await savePin({ pinnedChordsScrollGlow: null });
+		} else {
+			await savePin({ pinnedChordsScrollGlow: chordsScrollGlow });
+		}
+	}
+
+	function clampMenu(node: HTMLElement) {
+		const margin = 8;
+		const clamp = () => {
+			node.style.left = '';
+			const rect = node.getBoundingClientRect();
+			const overflow = rect.right - (window.innerWidth - margin);
+			if (overflow <= 0) return;
+			const shift = Math.min(overflow, rect.left - margin);
+			if (shift > 0) node.style.left = `${-shift}px`;
+		};
+		clamp();
+		window.addEventListener('resize', clamp);
+		return {
+			destroy() {
+				window.removeEventListener('resize', clamp);
+				node.style.left = '';
+			}
+		};
 	}
 
 	function chooseNotation(mode: Notation) {
@@ -468,19 +527,14 @@
 
 {#snippet chordList(position: 'above' | 'below')}
 	{#if chordsMode === position && preview && preview.chords.length > 0}
-		<ul class="song-chord-list" role="list">
-			{#each preview.chords as chord, index (index)}
-				{@const shape = inlineChordShapes[index]?.[0]}
-				<li class="song-chord-item">
-					{#if shape}
-						<ChordDiagram {shape} ariaLabel={chord.label} />
-					{:else}
-						<span class="song-chord-placeholder" aria-hidden="true"></span>
-					{/if}
-					<span class="song-chord-caption">{chord.label}</span>
-				</li>
-			{/each}
-		</ul>
+		<ChordList
+			chords={preview.chords}
+			shapes={inlineChordShapes}
+			size={chordsSize}
+			rows={chordsRows}
+			scrollGlow={chordsScrollGlow}
+			onChordClick={(chord) => void openChordDiagram(chord.label, chord.symbol)}
+		/>
 	{/if}
 {/snippet}
 
@@ -681,7 +735,7 @@
 					<button
 						type="button"
 						class="viewer-control-button"
-						class:pinned={song.pinnedChordsMode !== null}
+						class:pinned={chordsPinned}
 						aria-label={t($locale, 'chords')}
 						title={t($locale, 'chords')}
 						aria-expanded={openMenu === 'chords'}
@@ -695,6 +749,7 @@
 							role="menu"
 							tabindex="-1"
 							aria-label={t($locale, 'chords')}
+							use:clampMenu
 						>
 							{#each chordsModes as mode (mode)}
 								<div class="viewer-option-row" role="none">
@@ -721,6 +776,86 @@
 									</button>
 								</div>
 							{/each}
+							<div class="viewer-option-row viewer-slider-row viewer-slider-separator" role="none">
+								<label for={`${viewerId}-chords-size`}>{t($locale, 'chordsSize')}</label>
+								<input
+									id={`${viewerId}-chords-size`}
+									type="range"
+									min={chordsSizeRange.min}
+									max={chordsSizeRange.max}
+									step={chordsSizeRange.step}
+									value={chordsSize}
+									aria-label={t($locale, 'chordsSize')}
+									oninput={(event) => (chordsSize = Number(event.currentTarget.value))}
+								/>
+								<output for={`${viewerId}-chords-size`}>{chordsSize}%</output>
+								<button
+									type="button"
+									class="viewer-option-pin"
+									class:active={song.pinnedChordsSize === chordsSize}
+									role="menuitemcheckbox"
+									aria-checked={song.pinnedChordsSize === chordsSize}
+									disabled={pinBusy}
+									aria-label={`${t($locale, song.pinnedChordsSize === chordsSize ? 'unpinSetting' : 'pinSetting')}: ${t($locale, 'chordsSize')}`}
+									onclick={() => toggleChordsSizePin()}
+								>
+									<Icon name="pin" size={14} />
+								</button>
+							</div>
+							<div class="viewer-option-row viewer-slider-row" role="none">
+								<label for={`${viewerId}-chords-rows`}>{t($locale, 'chordsRows')}</label>
+								<input
+									id={`${viewerId}-chords-rows`}
+									type="range"
+									min="1"
+									max="6"
+									value={rowsToSlider(chordsRows)}
+									aria-label={t($locale, 'chordsRows')}
+									aria-valuetext={chordsRows === 0
+										? t($locale, 'unlimitedRows')
+										: String(chordsRows)}
+									oninput={(event) =>
+										(chordsRows = sliderToRows(Number(event.currentTarget.value)))}
+								/>
+								<output>
+									{chordsRows === 0 ? t($locale, 'unlimitedRows') : String(chordsRows)}
+								</output>
+								<button
+									type="button"
+									class="viewer-option-pin"
+									class:active={song.pinnedChordsRows === chordsRows}
+									role="menuitemcheckbox"
+									aria-checked={song.pinnedChordsRows === chordsRows}
+									disabled={pinBusy}
+									aria-label={`${t($locale, song.pinnedChordsRows === chordsRows ? 'unpinSetting' : 'pinSetting')}: ${t($locale, 'chordsRows')}`}
+									onclick={() => toggleChordsRowsPin()}
+								>
+									<Icon name="pin" size={14} />
+								</button>
+							</div>
+							<div class="viewer-option-row" role="none">
+								<button
+									type="button"
+									role="menuitemcheckbox"
+									aria-checked={chordsScrollGlow}
+									class:active={chordsScrollGlow}
+									onclick={() => (chordsScrollGlow = !chordsScrollGlow)}
+								>
+									{t($locale, 'chordsScrollIndicator')}
+								</button>
+								<button
+									type="button"
+									class="viewer-option-pin"
+									class:active={song.pinnedChordsScrollGlow === chordsScrollGlow}
+									role="menuitemcheckbox"
+									aria-checked={song.pinnedChordsScrollGlow === chordsScrollGlow}
+									disabled={pinBusy}
+									aria-label={`${t($locale, song.pinnedChordsScrollGlow === chordsScrollGlow ? 'unpinSetting' : 'pinSetting')}: ${t($locale, 'chordsScrollIndicator')}`}
+									onclick={() => toggleChordsScrollGlowPin()}
+								>
+									<Icon name="pin" size={14} />
+								</button>
+							</div>
 						</div>
 					{/if}
 				</div>

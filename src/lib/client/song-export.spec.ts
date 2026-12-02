@@ -21,7 +21,10 @@ const songs: Song[] = [
 		pinnedNotation: null,
 		pinnedInstrument: null,
 		pinnedChorusMode: null,
-		pinnedChordsMode: null
+		pinnedChordsMode: null,
+		pinnedChordsSize: null,
+		pinnedChordsRows: null,
+		pinnedChordsScrollGlow: null
 	},
 	{
 		id: 'second',
@@ -33,7 +36,10 @@ const songs: Song[] = [
 		pinnedNotation: null,
 		pinnedInstrument: null,
 		pinnedChorusMode: null,
-		pinnedChordsMode: null
+		pinnedChordsMode: null,
+		pinnedChordsSize: null,
+		pinnedChordsRows: null,
+		pinnedChordsScrollGlow: null
 	}
 ];
 

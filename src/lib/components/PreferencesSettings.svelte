@@ -14,9 +14,24 @@
 		defaultUserPreferences,
 		type UserPreferences
 	} from '#lib/core/user-preferences.js';
-	import { chorusModes, viewerInstruments, viewerNotations } from '#lib/core/viewer-preferences.js';
+	import {
+		chorusModes,
+		chordsModes,
+		chordsSizeRange,
+		viewerInstruments,
+		viewerNotations
+	} from '#lib/core/viewer-preferences.js';
+	import { chordDiagramShapes } from '#lib/client/chord-diagrams.js';
+	import type { ChordDiagramShape } from '#lib/client/chord-diagram-types.js';
+	import {
+		chordListPreviewCount,
+		chordListPreviewMaxWidth,
+		rowsToSlider,
+		sliderToRows
+	} from '#lib/client/chord-list.js';
 	import PreferenceSelect from './PreferenceSelect.svelte';
 	import PreferenceGroup from './PreferenceGroup.svelte';
+	import ChordList from './ChordList.svelte';
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 
 	let { user } = $props<{ user: App.Locals['user'] }>();
@@ -39,6 +54,11 @@
 		expanded: 'chorusExpanded',
 		hidden: 'chorusHidden'
 	} as const;
+	const chordsModeLabels = {
+		hidden: 'chordsHidden',
+		above: 'chordsAbove',
+		below: 'chordsBelow'
+	} as const;
 	const accidentalLabels = {
 		sharp: 'preferSharps',
 		flat: 'preferFlats',
@@ -52,6 +72,10 @@
 					accidentalMode: value.accidentalMode,
 					defaultInstrument: value.defaultInstrument,
 					defaultChorusMode: value.defaultChorusMode,
+					defaultChordsMode: value.defaultChordsMode,
+					defaultChordsSize: value.defaultChordsSize,
+					defaultChordsRows: value.defaultChordsRows,
+					defaultChordsScrollGlow: value.defaultChordsScrollGlow,
 					bisMarkerTemplate: value.bisMarkerTemplate,
 					exportCollections: value.exportCollections,
 					exportTags: value.exportTags
@@ -74,6 +98,10 @@
 			draft.accidentalMode !== saved.accidentalMode ||
 			draft.defaultInstrument !== saved.defaultInstrument ||
 			draft.defaultChorusMode !== saved.defaultChorusMode ||
+			draft.defaultChordsMode !== saved.defaultChordsMode ||
+			draft.defaultChordsSize !== saved.defaultChordsSize ||
+			draft.defaultChordsRows !== saved.defaultChordsRows ||
+			draft.defaultChordsScrollGlow !== saved.defaultChordsScrollGlow ||
 			draft.bisMarkerTemplate !== saved.bisMarkerTemplate ||
 			draft.exportCollections !== saved.exportCollections ||
 			draft.exportTags !== saved.exportTags
@@ -83,7 +111,7 @@
 		blocks.find((block) => block.id === activeBlock)?.label ?? 'visualizationPreferences'
 	);
 	let mobileMenuOpen = $state(false);
-	let openSelect = $state<'notation' | 'instrument' | 'chorus' | null>(null);
+	let openSelect = $state<'notation' | 'instrument' | 'chorus' | 'chords' | null>(null);
 	let busy = $state(false);
 	let message = $state('');
 	let pendingNavigation = $state<{ url: string; delta: number | null } | null>(null);
@@ -118,6 +146,36 @@
 			bisMetadataNames
 		);
 	}
+	let previewShape = $state<ChordDiagramShape | null>(null);
+	$effect(() => {
+		const instrument = draft.defaultInstrument;
+		let cancelled = false;
+		void (async () => {
+			try {
+				const library = await import('chordsheetjs');
+				const shapes = await chordDiagramShapes(library, '{title: Preview}\n[C]x', 'C', instrument);
+				if (!cancelled) previewShape = shapes[0] ?? null;
+			} catch {
+				if (!cancelled) previewShape = null;
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	});
+	let previewChords = $derived(
+		Array.from(
+			{ length: chordListPreviewCount(draft.defaultChordsRows, draft.defaultChordsSize) },
+			() => ({
+				label: 'C',
+				symbol: 'C'
+			})
+		)
+	);
+	let previewShapes = $derived.by(() => {
+		const shape = previewShape;
+		return shape ? previewChords.map(() => [shape]) : [];
+	});
 	function reset() {
 		draft = { ...saved };
 		message = '';
@@ -302,6 +360,75 @@
 						onOpenChange={(open) => (openSelect = open ? 'instrument' : null)}
 						onChange={(value) => (draft.defaultInstrument = value)}
 					/>
+					<PreferenceGroup title={t($locale, 'chords')}>
+						<PreferenceSelect
+							id="preference-chords"
+							label={t($locale, 'defaultChordsMode')}
+							value={draft.defaultChordsMode}
+							options={chordsModes.map((mode) => ({
+								value: mode,
+								label: t($locale, chordsModeLabels[mode])
+							}))}
+							open={openSelect === 'chords'}
+							onOpenChange={(open) => (openSelect = open ? 'chords' : null)}
+							onChange={(value) => (draft.defaultChordsMode = value)}
+						/>
+						<label class="preference-slider">
+							<span>{t($locale, 'chordsSize')}</span>
+							<input
+								type="range"
+								min={chordsSizeRange.min}
+								max={chordsSizeRange.max}
+								step={chordsSizeRange.step}
+								bind:value={draft.defaultChordsSize}
+								aria-label={t($locale, 'chordsSize')}
+							/>
+							<output>{draft.defaultChordsSize}%</output>
+						</label>
+						<label class="preference-slider">
+							<span>{t($locale, 'chordsRows')}</span>
+							<input
+								type="range"
+								min="1"
+								max="6"
+								value={rowsToSlider(draft.defaultChordsRows)}
+								aria-label={t($locale, 'chordsRows')}
+								aria-valuetext={draft.defaultChordsRows === 0
+									? t($locale, 'unlimitedRows')
+									: String(draft.defaultChordsRows)}
+								oninput={(event) =>
+									(draft.defaultChordsRows = sliderToRows(Number(event.currentTarget.value)))}
+							/>
+							<output>
+								{draft.defaultChordsRows === 0
+									? t($locale, 'unlimitedRows')
+									: String(draft.defaultChordsRows)}
+							</output>
+						</label>
+						<label class="choice">
+							<input
+								type="checkbox"
+								role="switch"
+								bind:checked={draft.defaultChordsScrollGlow}
+							/>{t($locale, 'chordsScrollIndicator')}
+						</label>
+						<details class="chord-preview-details" open>
+							<summary>{t($locale, 'preview')}</summary>
+							<div
+								class="chord-list-preview"
+								aria-hidden="true"
+								style:--chord-list-preview-max={chordListPreviewMaxWidth()}
+							>
+								<ChordList
+									chords={previewChords}
+									shapes={previewShapes}
+									size={draft.defaultChordsSize}
+									rows={draft.defaultChordsRows}
+									scrollGlow={draft.defaultChordsScrollGlow}
+								/>
+							</div>
+						</details>
+					</PreferenceGroup>
 					<PreferenceSelect
 						id="preference-chorus"
 						label={t($locale, 'defaultChorusMode')}
@@ -469,13 +596,15 @@
 	.bis-help-details {
 		min-width: 0;
 	}
-	.bis-help-details summary {
+	.bis-help-details summary,
+	.chord-preview-details summary {
 		width: fit-content;
 		cursor: pointer;
 		color: var(--accent, #15634f);
 		font-weight: 600;
 	}
-	.bis-help-details summary:hover {
+	.bis-help-details summary:hover,
+	.chord-preview-details summary:hover {
 		text-decoration: underline;
 	}
 	.bis-help {
@@ -507,6 +636,22 @@
 		gap: 0.25rem;
 		margin-top: 0.5rem;
 		font-size: 0.9rem;
+	}
+	.preference-slider {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.6rem;
+		font-size: 0.95rem;
+	}
+	.preference-slider output {
+		min-width: 5.5rem;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	.chord-list-preview {
+		max-width: var(--chord-list-preview-max);
+		container-type: inline-size;
 	}
 	.preferences-actions {
 		justify-content: flex-end;

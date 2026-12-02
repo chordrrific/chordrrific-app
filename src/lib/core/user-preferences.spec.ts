@@ -8,6 +8,10 @@ describe('user preferences', () => {
 			accidentalMode: 'sharp',
 			defaultInstrument: 'guitar',
 			defaultChorusMode: 'label',
+			defaultChordsMode: 'hidden',
+			defaultChordsSize: 100,
+			defaultChordsRows: 0,
+			defaultChordsScrollGlow: true,
 			bisMarkerTemplate: '%{chordrrific.bis.repeat|(x%{})|(bis)}',
 			exportCollections: true,
 			exportTags: true
@@ -23,6 +27,32 @@ describe('user preferences', () => {
 			accidentalMode: 'directional',
 			bisMarkerTemplate: '%{chordrrific.bis.label|%{}}'
 		});
+		expect(
+			cleanUserPreferencesPatch({
+				defaultChordsMode: 'below',
+				defaultChordsSize: 150,
+				defaultChordsRows: 3
+			})
+		).toEqual({
+			defaultChordsMode: 'below',
+			defaultChordsSize: 150,
+			defaultChordsRows: 3
+		});
+		expect(() => cleanUserPreferencesPatch({ defaultChordsMode: 'side' })).toThrow(
+			'Invalid default chords mode'
+		);
+		expect(() => cleanUserPreferencesPatch({ defaultChordsSize: 55 })).toThrow(
+			'Invalid default chords size'
+		);
+		expect(() => cleanUserPreferencesPatch({ defaultChordsRows: 6 })).toThrow(
+			'Invalid default chords rows'
+		);
+		expect(cleanUserPreferencesPatch({ defaultChordsScrollGlow: false })).toEqual({
+			defaultChordsScrollGlow: false
+		});
+		expect(() => cleanUserPreferencesPatch({ defaultChordsScrollGlow: 'no' })).toThrow(
+			'defaultChordsScrollGlow must be a boolean'
+		);
 		expect(() => cleanUserPreferencesPatch({ bisMarkerTemplate: '%{other}' })).toThrow();
 		expect(() => cleanUserPreferencesPatch({ accidentalMode: 'sometimes' })).toThrow();
 		expect(cleanUserPreferencesPatch({ exportTags: false })).toEqual({ exportTags: false });

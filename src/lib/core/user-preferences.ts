@@ -1,4 +1,12 @@
-import { chorusModes, viewerInstruments, viewerNotations } from './viewer-preferences.js';
+import {
+	chorusModes,
+	chordsModes,
+	chordsRowsValues,
+	chordsSizeRange,
+	viewerInstruments,
+	viewerNotations
+} from './viewer-preferences.js';
+import type { ChordsMode, ChordsRows } from './viewer-preferences.js';
 import { parseMetadataTemplate } from './metadata-template.js';
 import { ValidationError } from './validation.js';
 
@@ -12,6 +20,10 @@ export interface UserPreferences {
 	accidentalMode: AccidentalMode;
 	defaultInstrument: (typeof viewerInstruments)[number];
 	defaultChorusMode: (typeof chorusModes)[number];
+	defaultChordsMode: ChordsMode;
+	defaultChordsSize: number;
+	defaultChordsRows: ChordsRows;
+	defaultChordsScrollGlow: boolean;
 	bisMarkerTemplate: string;
 	exportCollections: boolean;
 	exportTags: boolean;
@@ -22,6 +34,10 @@ export const defaultUserPreferences: UserPreferences = {
 	accidentalMode: 'sharp',
 	defaultInstrument: 'guitar',
 	defaultChorusMode: 'label',
+	defaultChordsMode: 'hidden',
+	defaultChordsSize: 100,
+	defaultChordsRows: 0,
+	defaultChordsScrollGlow: true,
 	bisMarkerTemplate: defaultBisMarkerTemplate,
 	exportCollections: true,
 	exportTags: true
@@ -52,6 +68,35 @@ export function cleanUserPreferencesPatch(
 				if (!chorusModes.some((value) => value === input[key]))
 					throw new ValidationError('Invalid default chorus mode');
 				patch.defaultChorusMode = input[key] as UserPreferences['defaultChorusMode'];
+				break;
+			case 'defaultChordsMode':
+				if (!chordsModes.some((value) => value === input[key]))
+					throw new ValidationError('Invalid default chords mode');
+				patch.defaultChordsMode = input[key] as ChordsMode;
+				break;
+			case 'defaultChordsSize': {
+				const value = input[key];
+				if (
+					typeof value !== 'number' ||
+					!Number.isInteger(value) ||
+					value < chordsSizeRange.min ||
+					value > chordsSizeRange.max ||
+					(value - chordsSizeRange.min) % chordsSizeRange.step !== 0
+				) {
+					throw new ValidationError('Invalid default chords size');
+				}
+				patch.defaultChordsSize = value;
+				break;
+			}
+			case 'defaultChordsRows':
+				if (!chordsRowsValues.some((rows) => rows === input[key]))
+					throw new ValidationError('Invalid default chords rows');
+				patch.defaultChordsRows = input[key] as ChordsRows;
+				break;
+			case 'defaultChordsScrollGlow':
+				if (typeof input[key] !== 'boolean')
+					throw new ValidationError('defaultChordsScrollGlow must be a boolean');
+				patch.defaultChordsScrollGlow = input[key];
 				break;
 			case 'bisMarkerTemplate':
 				if (typeof input[key] !== 'string' || !input[key] || input[key].length > 500)

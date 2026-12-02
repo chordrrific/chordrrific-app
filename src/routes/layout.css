@@ -348,6 +348,7 @@ button.danger {
 	border: 1px solid #dce6df;
 	border-radius: 0.5rem;
 	background: #fff;
+	container-type: inline-size;
 }
 .viewer .chord {
 	color: #14634e;
@@ -550,6 +551,8 @@ button.danger {
 	background: var(--surface);
 	color: var(--ink);
 	box-shadow: 0 24px 70px #0005;
+	touch-action: pan-y;
+	user-select: none;
 }
 .chord-diagram-dialog::backdrop {
 	background: #0917129c;
@@ -579,8 +582,6 @@ button.danger {
 }
 .chord-diagram-swipe {
 	margin-top: 0.35rem;
-	touch-action: pan-y;
-	user-select: none;
 }
 .chord-diagram-swipe svg {
 	display: block;
@@ -668,43 +669,6 @@ button.danger {
 .viewer .song-comment {
 	margin: 0 0 1rem;
 	font-style: italic;
-}
-.viewer .song-chord-list {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(6.5em, 1fr));
-	gap: 0.75em 0.5em;
-	margin: 0 0 1rem;
-	padding: 0;
-	list-style: none;
-}
-@media (min-width: 601px) {
-	.viewer .song-chord-list {
-		grid-template-columns: repeat(auto-fill, minmax(7.5em, 1fr));
-	}
-}
-.viewer .song-chord-item {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 0.25em;
-	min-width: 0;
-}
-.viewer .song-chord-item svg {
-	display: block;
-	width: 100%;
-	height: auto;
-	max-width: 9em;
-	stroke: var(--ink);
-}
-.viewer .song-chord-placeholder {
-	display: block;
-	width: 100%;
-	max-width: 9em;
-	aspect-ratio: 1;
-}
-.viewer .song-chord-caption {
-	font-size: 0.8em;
-	text-align: center;
 }
 .viewer .capo-diagram {
 	position: relative;
@@ -1942,12 +1906,44 @@ body:has(.library-shell) > div > main {
 .viewer-notation-control .viewer-control-menu {
 	min-width: 12rem;
 }
+.viewer-chords-control .viewer-control-menu {
+	min-width: 16rem;
+}
 .viewer-option-row {
 	display: flex;
 	align-items: center;
 }
 .viewer-option-row > button:first-child {
 	flex: 1;
+}
+.viewer-slider-row {
+	display: grid;
+	grid-template-columns: 1fr auto auto;
+	align-items: center;
+	row-gap: 0.3rem;
+	column-gap: 0;
+	padding: 0.3rem 0 0.3rem 0.7rem;
+}
+.viewer-slider-separator {
+	margin-top: 0.4rem;
+	padding-top: 0.5rem;
+	border-top: 1px solid var(--border);
+}
+.viewer-slider-row > label {
+	grid-column: 1 / -1;
+	font-size: 0.85em;
+	color: var(--muted);
+}
+.viewer-slider-row input[type='range'] {
+	min-width: 0;
+	accent-color: var(--accent);
+}
+.viewer-slider-row output {
+	min-width: 4.5rem;
+	margin-left: 0.4rem;
+	font-size: 0.85em;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
 }
 .viewer-control-menu .viewer-option-pin {
 	display: grid;

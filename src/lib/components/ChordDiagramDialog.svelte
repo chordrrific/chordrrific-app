@@ -36,6 +36,8 @@
 	}
 	function startSwipe(event: PointerEvent) {
 		if (event.pointerType === 'mouse' && event.button !== 0) return;
+		const target = event.target;
+		if (target instanceof Element && target.closest('button, a, input, textarea, select')) return;
 		pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
 		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
 	}
@@ -52,6 +54,9 @@
 	class="chord-diagram-dialog"
 	use:openDialog
 	aria-label={`${t($locale, 'chordDiagram')}: ${label}`}
+	onpointerdown={startSwipe}
+	onpointerup={endSwipe}
+	onpointercancel={() => (pointerStart = null)}
 	onclick={(event) => {
 		if (event.target !== event.currentTarget) return;
 		const bounds = event.currentTarget.getBoundingClientRect();
@@ -94,9 +99,6 @@
 			class="chord-diagram-swipe"
 			role="group"
 			aria-label={`${t($locale, 'chordShape')} ${position + 1}/${shapes.length}`}
-			onpointerdown={startSwipe}
-			onpointerup={endSwipe}
-			onpointercancel={() => (pointerStart = null)}
 		>
 			<ChordDiagram
 				{shape}
