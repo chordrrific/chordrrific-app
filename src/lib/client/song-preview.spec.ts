@@ -222,6 +222,30 @@ describe('song preview', () => {
 		expect(reference.targetSourceIndex).toBe(original.sourceIndex);
 		expect(lyrics(sections(preview)[0])).toBe('Uno');
 	});
+	it('keeps a section label for verses and choruses', () => {
+		const content =
+			'{start_of_verse: Verso 1}\n[C]Hola\n{end_of_verse}\n' +
+			'{start_of_chorus label="Principal"}\n[D]Chorus\n{end_of_chorus}';
+		const preview = renderSongPreview(library, content, 'symbol', 0);
+		expect(preview.error).toBeNull();
+		expect(sections(preview).map((section) => section.label)).toEqual(['Verso 1', 'Principal']);
+	});
+	it('keeps the section label on an expanded chorus copy', () => {
+		const content = '{start_of_chorus: Principal}\n[C]Uno\n{end_of_chorus}\n\n{chorus}';
+		const preview = renderSongPreview(library, content, 'symbol', 0, 'expanded');
+		expect(preview.error).toBeNull();
+		expect(sections(preview).map((section) => section.label)).toEqual(['Principal', 'Principal']);
+		expect(sections(preview).map((section) => section.recalled)).toEqual([false, true]);
+	});
+	it('carries the section label on a collapsed chorus reference', () => {
+		const content = '{start_of_chorus: Principal}\n[C]Uno\n{end_of_chorus}\n\n{chorus}';
+		const preview = renderSongPreview(library, content, 'symbol', 0, 'label');
+		expect(preview.error).toBeNull();
+		expect(preview.blocks[1]).toMatchObject({
+			kind: 'chorus-label',
+			sectionLabel: 'Principal'
+		});
+	});
 	it('does not offer repeat controls for a chorus that is never recalled', () => {
 		const preview = renderSongPreview(
 			library,

@@ -495,7 +495,12 @@
 	onkeydown={openMenu ? closeMenuOnEscape : undefined}
 />
 
-{#snippet chorusReference(sourceIndex: number, targetSourceIndex: number, expanded: boolean)}
+{#snippet chorusReference(
+	sourceIndex: number,
+	targetSourceIndex: number,
+	expanded: boolean,
+	sectionLabel: string | null = null
+)}
 	<div id={`${viewerId}-chorus-reference-${sourceIndex}`} class="chorus-reference" class:expanded>
 		<button
 			type="button"
@@ -514,6 +519,9 @@
 		>
 			<HighlightedText text={t($locale, 'chorusLabel')} {query} />
 		</a>
+		{#if sectionLabel}
+			<span class="section-label-suffix">: <HighlightedText text={sectionLabel} {query} /></span>
+		{/if}
 	</div>
 {/snippet}
 
@@ -945,7 +953,17 @@
 				{#each preview.blocks as block, blockIndex (blockIndex)}
 					{#if block.kind === 'section'}
 						{#if block.recalled && block.targetSourceIndex !== undefined}
-							{@render chorusReference(block.sourceIndex, block.targetSourceIndex, true)}
+							{@render chorusReference(
+								block.sourceIndex,
+								block.targetSourceIndex,
+								true,
+								block.label
+							)}
+						{/if}
+						{#if block.label && !block.recalled}
+							<div class="section-label">
+								<HighlightedText text={block.label} {query} />
+							</div>
 						{/if}
 						<div
 							id={block.section === 'chorus' && !block.recalled
@@ -981,7 +999,12 @@
 							{/each}
 						</div>
 					{:else if block.kind === 'chorus-label'}
-						{@render chorusReference(block.sourceIndex, block.targetSourceIndex, false)}
+						{@render chorusReference(
+							block.sourceIndex,
+							block.targetSourceIndex,
+							false,
+							block.sectionLabel
+						)}
 					{:else if block.kind === 'missing-chorus'}
 						<div class="error" role="status">
 							{t($locale, 'chorusMissing')}{block.label ? `: ${block.label}` : ''}

@@ -80,7 +80,12 @@ export type PreviewBlock =
 	| SectionBlock
 	| CommentBlock
 	| PreviewCapo
-	| { kind: 'chorus-label'; sourceIndex: number; targetSourceIndex: number }
+	| {
+			kind: 'chorus-label';
+			sourceIndex: number;
+			targetSourceIndex: number;
+			sectionLabel: string | null;
+	  }
 	| { kind: 'missing-chorus'; label: string | null };
 
 export interface SongPreviewChord {
@@ -375,7 +380,8 @@ function displayBlocks(
 				{
 					kind: 'chorus-label',
 					sourceIndex: block.sourceIndex,
-					targetSourceIndex: target.sourceIndex
+					targetSourceIndex: target.sourceIndex,
+					sectionLabel: target.label
 				}
 			];
 		}
