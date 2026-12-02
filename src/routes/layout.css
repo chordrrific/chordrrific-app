@@ -366,12 +366,14 @@ button.danger {
 }
 .viewer .chord-sheet {
 	width: max-content;
+	max-width: 100%;
 	margin-inline: auto;
 	font-size: calc(1rem * var(--viewer-zoom, 1));
 	text-align: left;
 }
 .viewer .chord-sheet .title {
 	font-size: 1.8em;
+	overflow-wrap: anywhere;
 }
 .viewer .paragraph {
 	margin: 0 0 1rem;
@@ -401,9 +403,13 @@ button.danger {
 }
 .viewer .row {
 	display: flex;
+	flex-wrap: wrap;
 	padding-top: 1.2em;
-	white-space: nowrap;
+	padding-left: 1.25em;
 	line-height: 1.4;
+}
+.viewer .row.has-chords {
+	row-gap: 1.4em;
 }
 .viewer .row:not(.has-chords) {
 	padding-top: 0;
@@ -413,7 +419,19 @@ button.danger {
 }
 .viewer .column {
 	position: relative;
-	flex: none;
+	flex: 0 1 auto;
+	min-width: 0;
+}
+.viewer .column:first-child {
+	margin-left: -1.25em;
+}
+.viewer .column.line-start::before {
+	content: '↳';
+	position: absolute;
+	top: 0;
+	left: -1.25em;
+	color: var(--muted);
+	pointer-events: none;
 }
 .viewer .column .chord {
 	position: absolute;
@@ -437,16 +455,40 @@ button.danger {
 	text-decoration: underline;
 }
 .viewer .column .lyrics {
+	position: relative;
 	min-height: 1.4em;
-	white-space: pre;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 	line-height: 1.4;
+}
+.viewer .column:first-child .lyrics {
+	padding-left: 1.25em;
+	text-indent: -1.25em;
+}
+.viewer .column:first-child .lyrics::after,
+.viewer .column.line-start .lyrics::after {
+	content: '↳';
+	position: absolute;
+	top: 1lh;
+	height: calc(100% - 1lh);
+	overflow: hidden;
+	color: var(--muted);
+	text-indent: 0;
+	pointer-events: none;
+}
+.viewer .column:first-child .lyrics::after {
+	left: 0;
+}
+.viewer .column.line-start .lyrics::after {
+	left: -1.25em;
 }
 .viewer .bis-group {
 	display: grid;
-	grid-template-columns: max-content var(--bis-corner-width) max-content;
+	grid-template-columns: minmax(0, max-content) var(--bis-corner-width) minmax(0, max-content);
 	column-gap: var(--bis-column-gap);
 	align-items: stretch;
 	width: max-content;
+	max-width: 100%;
 	margin: 0.2rem 0;
 }
 .viewer .bis-bracket {
@@ -459,7 +501,8 @@ button.danger {
 	display: flex;
 	flex-direction: column;
 	align-self: center;
-	white-space: nowrap;
+	white-space: normal;
+	overflow-wrap: anywhere;
 	transform: translateY(-0.15em);
 }
 .viewer .bis-marker {
@@ -475,11 +518,13 @@ button.danger {
 	align-items: center;
 	gap: 0.2rem;
 	width: max-content;
+	max-width: 100%;
 	margin: 0 0 1rem;
 	padding: 0.1rem 0.35rem 0.1rem 0.1rem;
 	border-radius: 0.15rem;
 	background: #e8ece9;
 	font-size: 0.95em;
+	overflow-wrap: anywhere;
 }
 .viewer .chorus-reference.expanded {
 	margin-bottom: 0.3rem;
@@ -508,12 +553,14 @@ button.danger {
 }
 .viewer .section-label {
 	width: max-content;
+	max-width: 100%;
 	margin: 0 0 0.3rem;
 	padding: 0.1rem 0.35rem;
 	border-radius: 0.15rem;
 	background: #e8ece9;
 	color: #145b49;
 	font-size: 0.95em;
+	overflow-wrap: anywhere;
 }
 .viewer .chorus-reference .section-label-suffix {
 	color: #145b49;
@@ -529,6 +576,7 @@ button.danger {
 	border-radius: 0.15rem;
 	background: #e8ece9;
 	font-size: 0.95em;
+	overflow-wrap: anywhere;
 }
 .viewer .chorus-return button {
 	display: inline-flex;
@@ -679,9 +727,24 @@ button.danger {
 	color: var(--muted);
 }
 .viewer .song-comment {
+	position: relative;
 	min-height: 1lh;
 	margin: 0 0 1rem;
+	padding-left: 1.25em;
+	text-indent: -1.25em;
 	font-style: italic;
+	overflow-wrap: anywhere;
+}
+.viewer .song-comment::after {
+	content: '↳';
+	position: absolute;
+	top: 1lh;
+	left: 0;
+	height: calc(100% - 1lh);
+	overflow: hidden;
+	color: var(--muted);
+	text-indent: 0;
+	pointer-events: none;
 }
 .viewer .capo-diagram {
 	position: relative;
