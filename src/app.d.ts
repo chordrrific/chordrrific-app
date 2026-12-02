@@ -9,6 +9,9 @@ declare global {
 						id: string;
 						email: string;
 						isAdmin: boolean;
+						emailVerified: boolean;
+						hasPassword: boolean;
+						hasGoogle: boolean;
 				  } & import('./lib/core/user-preferences.js').UserPreferences)
 				| null;
 		}

@@ -1,0 +1,3 @@
+ALTER TABLE "User" ADD COLUMN "preferredLocale" TEXT NOT NULL DEFAULT 'es';
+ALTER TABLE "SiteSettings" ADD COLUMN "registrationLimit" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "SiteSettings" ADD COLUMN "registrationCount" INTEGER NOT NULL DEFAULT 0;

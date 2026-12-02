@@ -1,0 +1,4 @@
+Subject: Confirma tu correo en Chordrrific
+
+Abre este enlace para confirmar el correo de tu cuenta e iniciar sesión (válido durante 24 horas):
+{{url}}

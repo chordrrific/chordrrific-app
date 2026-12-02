@@ -1,0 +1,4 @@
+Subject: Confirm your Chordrrific email
+
+Open this link to confirm your account email and sign in (valid for 24 hours):
+{{url}}

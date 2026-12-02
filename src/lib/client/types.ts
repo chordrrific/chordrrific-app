@@ -4,7 +4,15 @@ export interface User {
 	id: string;
 	email: string;
 	isAdmin: boolean;
+	isActive?: boolean;
+	emailVerifiedAt?: string | null;
 	createdAt?: string;
+}
+export interface RegistrationStatus {
+	registrationOpen: boolean;
+	registrationEnabled: boolean;
+	registrationLimit: number;
+	registrationCount: number;
 }
 export interface Tag {
 	id: string;

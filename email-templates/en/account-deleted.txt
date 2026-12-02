@@ -1,0 +1,7 @@
+Subject: Your Chordrrific account has been deleted
+
+An administrator has deleted your Chordrrific account. You can no longer access it or its data.
+
+If you think this was a mistake, contact an administrator at {{contactEmail}}.
+
+If you linked a Google account, its link in Chordrrific has been removed. You can also review the permissions granted to Chordrrific in your Google account: https://myaccount.google.com/permissions

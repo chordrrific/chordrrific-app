@@ -1,0 +1,129 @@
+{c: ChordPro es un formato de texto plano para escribir canciones con letra y acordes}
+{c: }
+{c: Los acordes van entre corchetes delante de la sílaba:}
+{c: [C]Hola [G]mundo}
+{c: Las directivas (metadatos, formato, entornos) van entre llaves:}
+{c: {directiva: valor}}
+{c: Las líneas con # son comentarios internos que se ocultan al visualizar}
+{c:  # Esto es un comentario: no se mostrará}
+{c: }
+{c: La documentación oficial del estándar puede verse en: https://www.chordpro.org}
+{c: }
+{c: }
+{c: METADATOS (Información descriptiva de la canción)}
+{c: Se suelen poner al inicio para identificar y clasificar la canción}
+{c: }
+{c: Título de la canción}
+{c: {title: ChordPro Básico}}
+{title: ChordPro Básico}
+{c: }
+{c: Orden del título (usado para ordenar en listas o índices, no será visible)}
+{c: {sorttitle: Cóndor pasa, El}}
+{sorttitle: Cóndor pasa, El}
+{c: }
+{c: Subtítulo o información adicional bajo el título}
+{c: {subtitle: Ejemplo práctico}}
+{subtitle: Ejemplo práctico}
+{c: }
+{c: Artista}
+{c:  {artist: Queen}}
+{artist: Queen}
+{c: }
+{c: Orden del artista (usado para ordenar en listas o índices, no será visible)}
+{c: {sortartist: Cranberries, The}}
+{sortartist: Cranberries, The}
+{c: }
+{c: Compositor}
+{c: {composer: Mozart}}
+{composer: Mozart}
+{c: }
+{c: Autor de la letra}
+{c: {lyricist: Juan López}}
+{lyricist: Juan López}
+{c: }
+{c: Aviso de derechos de autor}
+{c: {copyright: 2026 Dominio Público / Creative Commons}}
+{copyright: 2026 Dominio Público / Creative Commons}
+{c: }
+{c: Álbum}
+{c: {album: Grandes éxitos}}
+{album: Grandes éxitos}
+{c: }
+{c: Año de publicación}
+{c: {year: 2026}}
+{year: 2026}
+{c: }
+{c: Tonalidad principal de la canción (clave)}
+{c: {key: C}}
+{key: C}
+{c: }
+{c: Posición de la cejilla}
+{c: {capo: 2}}
+{capo: 2}
+{c: }
+{c: }
+{c: DIRECTIVAS DE FORMATO (indicaciones visuales)}
+{c: Sirven para mostrar información al músico durante la lectura o interpretación}
+{c: }
+{c: Comentario estándar (como este texto)}
+{c: {comment: Intro: rasgueo suave}}
+{c: Intro: rasgueo suave}
+{c: }
+{c: Comentario en cursiva}
+{c: {comment_italic: (Dejar sonar el último acorde)}}
+{comment_italic: (Dejar sonar el último acorde)}
+{c: }
+{c: Comentario dentro de un recuadro}
+{c: {comment_box: Estructura: Estrofa - Estribillo - Puente - Estribillo}}
+{comment_box: Estructura: Estrofa - Estribillo - Puente - Estribillo}
+{c: }
+{c: }
+{c: ENTORNOS (bloques estructurales de la canción)}
+{c: Agrupan secciones mediante etiquetas de apertura (start_of_...) y cierre (end_of_...)}
+{c: }
+{c: Estrofa}
+{c: {start_of_verse}}
+{c: [C]Escribir una can[G]ción en este for[Am]mato es muy sen[F]cillo,}
+{c: [C]pones el a[G]corde entre cor[C]chetes y listo.}
+{c: {end_of_verse}}
+{start_of_verse}
+[C]Escribir una can[G]ción en este for[Am]mato es muy sen[F]cillo,
+[C]pones el a[G]corde entre cor[C]chetes y listo.
+{end_of_verse}
+{c: }
+{c: Estribillo}
+{c: {start_of_chorus: Estribillo principal}}
+{c: [F]Cualquier directiva de entor[G]no pue[C]de, [Am]}
+{c: [F]llevar [G]una eti[C]queta.}
+{c: {end_of_chorus}}
+{start_of_chorus: Estribillo principal}
+[F]Cualquier directiva de entor[G]no pue[C]de, [Am]
+[F]llevar [G]una eti[C]queta.
+{end_of_chorus}
+{c: }
+{c: Repetición de estribillo (indica que debe repetirse el estribillo; puede llevar una etiqueta para indicar uno concreto)}
+{c: {chorus}}
+{chorus}
+{c: }
+{c: Puente}
+{c: {start_of_bridge: Puente}}
+{c: [Am]Aquí cambiamos la [Em]dinámica un mo[F]mento,}
+{c: [Dm]antes de volver al [G]tema principal.}
+{c: {end_of_bridge}}
+{start_of_bridge: Puente}
+[Am]Aquí cambiamos la [Em]dinámica un mo[F]mento,
+[Dm]antes de volver al [G]tema principal.
+{end_of_bridge}
+{c: }
+{c: }
+{c: DIRECTIVAS PERSONALIZADAS}
+{c: }
+{c: Bis (indica que una o más líneas se repiten))}
+{c: {x_chordrrific_start_of_bis: Bis 1}}
+{c: [C]Estas líneas [G]se repiten [Am]y se in[F]dica}
+{c: [C]con una [G]directiva [C]especial de Chordrrific}
+{c: {x_chordrrific_end_of_bis}}
+{x_chordrrific_start_of_bis}
+[C]Estas líneas [G]se repiten [Am]y se in[F]dica
+[C]con una [G]directiva [C]especial de Chordrrific
+{x_chordrrific_end_of_bis}

@@ -48,7 +48,11 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 	const [id, secret, extra] = token.split('.');
 	if (!id || !secret || extra) return null;
 	const session = await db.session.findUnique({ where: { id }, include: { user: true } });
-	if (!session || Date.now() - session.lastVerifiedAt.getTime() > lifetime) {
+	if (
+		!session ||
+		!session.user.isActive ||
+		Date.now() - session.lastVerifiedAt.getTime() > lifetime
+	) {
 		if (session) await db.session.delete({ where: { id } });
 		return null;
 	}
@@ -60,6 +64,9 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		id: session.user.id,
 		email: session.user.email,
 		isAdmin: session.user.isAdmin,
+		emailVerified: Boolean(session.user.emailVerifiedAt),
+		hasPassword: Boolean(session.user.passwordHash),
+		hasGoogle: Boolean(session.user.googleSubject),
 		exportCollections: session.user.exportCollections,
 		exportTags: session.user.exportTags,
 		defaultNotation: session.user.defaultNotation as NonNullable<

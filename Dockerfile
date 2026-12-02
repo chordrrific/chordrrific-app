@@ -6,7 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN HUSKY=0 npm ci
 COPY . .
-RUN npm run db:generate && npm run build
+RUN mkdir -p samples && npm run db:generate && npm run build
 
 FROM base
 WORKDIR /app
@@ -20,6 +20,8 @@ COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/prisma.config.ts ./prisma.config.ts
 COPY --from=build /app/database-url.ts ./database-url.ts
 COPY --from=build /app/scripts ./scripts
+COPY --from=build /app/email-templates ./email-templates
+COPY --from=build /app/samples ./samples
 COPY --from=build /app/src/lib/server/generated ./src/lib/server/generated
 COPY --from=build /app/src/lib/core/validation.ts ./src/lib/core/validation.ts
 COPY scripts/container-entrypoint.sh /usr/local/bin/chordrrific-entrypoint

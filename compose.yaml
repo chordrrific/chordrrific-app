@@ -12,9 +12,18 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       PROVIDER_ENCRYPTION_KEY: ${PROVIDER_ENCRYPTION_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      AUTH_EMAIL_TEMPLATES_DIR: ${AUTH_EMAIL_TEMPLATES_DIR:-}
+      SAMPLE_SONGS_DIR: ${SAMPLE_SONGS_DIR:-}
       BODY_SIZE_LIMIT: 21M
     volumes:
       - chordrrific_data:/app/data
+      - ./samples:/app/samples:ro
 
 volumes:
   chordrrific_data:
