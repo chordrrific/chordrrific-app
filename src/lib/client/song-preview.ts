@@ -390,6 +390,36 @@ function displayBlocks(
 	});
 }
 
+const nestedDirectiveClose = '\uE000';
+
+function protectDirectiveClosures(content: string): string {
+	return content
+		.split('\n')
+		.map((line) => {
+			if (!/^\s*\{.*\}\s*$/.test(line)) return line;
+			const lastClose = line.lastIndexOf('}');
+			return `${line.slice(0, lastClose).replaceAll('}', nestedDirectiveClose)}${line.slice(lastClose)}`;
+		})
+		.join('\n');
+}
+
+function restoreDirectiveClosures(
+	library: ChordSheetLibrary,
+	song: import('chordsheetjs').Song
+): void {
+	for (const line of song.lines) {
+		for (const item of line.items) {
+			if (!(item instanceof library.Tag)) continue;
+			if (item.value.includes(nestedDirectiveClose))
+				item.value = item.value.replaceAll(nestedDirectiveClose, '}');
+			for (const [name, value] of Object.entries(item.attributes)) {
+				if (value.includes(nestedDirectiveClose))
+					item.attributes[name] = value.replaceAll(nestedDirectiveClose, '}');
+			}
+		}
+	}
+}
+
 export function renderSongPreview(
 	library: ChordSheetLibrary,
 	content: string,
@@ -406,7 +436,8 @@ export function renderSongPreview(
 	let originalKey: SongKey | null = null;
 	let currentKey: SongKey | null = null;
 	try {
-		let song = new library.ChordProParser().parse(content);
+		let song = new library.ChordProParser().parse(protectDirectiveClosures(content));
+		restoreDirectiveClosures(library, song);
 		hasKey = Boolean(song.key);
 		hasChords = song.lines.some((line) =>
 			line.items.some((item) => item instanceof library.ChordLyricsPair && Boolean(item.chords))

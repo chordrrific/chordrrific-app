@@ -667,6 +667,7 @@ button.danger {
 	color: var(--muted);
 }
 .viewer .song-comment {
+	min-height: 1lh;
 	margin: 0 0 1rem;
 	font-style: italic;
 }

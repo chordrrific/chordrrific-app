@@ -352,6 +352,33 @@ describe('song preview', () => {
 		expect(lines(repeated)[1].comment).toBe(true);
 	});
 
+	it('keeps an empty comment as a blank line', () => {
+		const content =
+			'{title: Test}\n{comment: }\n{start_of_verse}\n[C]Hola\n{comment: }\n{end_of_verse}';
+		const preview = renderSongPreview(library, content, 'symbol', 0);
+		expect(preview.error).toBeNull();
+		expect(preview.blocks.map((block) => block.kind)).toEqual(['comment', 'section']);
+		expect(preview.blocks[0]).toEqual({ kind: 'comment', text: '' });
+		const empty = lines(sections(preview)[0]).find((line) => line.comment);
+		expect(empty?.segments).toEqual([{ chord: '', lyrics: '' }]);
+	});
+
+	it('keeps nested braces in directive values like the reference implementation', () => {
+		const content =
+			'{title: Test}\n{c: Título de la canción: {title}}\n{c: Segunda: {{{title}}}\n[C]Hola';
+		const preview = renderSongPreview(library, content, 'symbol', 0);
+		expect(preview.error).toBeNull();
+		expect(preview.blocks.map((block) => block.kind)).toEqual(['comment', 'comment', 'section']);
+		expect(preview.blocks[0]).toEqual({ kind: 'comment', text: 'Título de la canción: {title}' });
+		expect(preview.blocks[1]).toEqual({ kind: 'comment', text: 'Segunda: {{{title}}' });
+	});
+
+	it('keeps nested braces in metadata values', () => {
+		const preview = renderSongPreview(library, '{title: Canción {demo}}\n[C]Hola', 'symbol', 0);
+		expect(preview.error).toBeNull();
+		expect(preview.title).toBe('Canción {demo}');
+	});
+
 	it('shows an inline message when an expanded reference cannot be resolved', () => {
 		const preview = renderSongPreview(library, '{chorus: Missing}', 'symbol', 0, 'expanded');
 		expect(preview.blocks).toEqual([{ kind: 'missing-chorus', label: 'Missing' }]);
