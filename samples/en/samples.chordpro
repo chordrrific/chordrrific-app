@@ -129,3 +129,88 @@
 [C]These lines [G]are re[Am]peated and in[F]dicated
 [C]with a [G]special Chordrrific [C]directive
 {x_chordrrific_end_of_bis}
+
+{new_song}
+
+{x_chordrrific_collection name="Chordrrific" order="3"}
+{title: Import songs from PDF}
+{tag: documentation}
+{artist: Chordrrific}
+{year: 2026}
+
+{start_of_verse}
+Chordrrific by default only works with the ChordPro format (https://www.chordpro.org/chordpro/chordpro-introduction).
+Working with this standard makes it very easy to export data from the application and import it into any other compatible application, and vice versa.
+
+But most of the time, our digital songbooks will be formatted with some kind of office application or similar, which usually focus on general use and are not designed to handle this type of information.
+Fortunately, Chordrrific allows importing PDF files containing song lyrics with chords.
+{end_of_verse}
+
+{comment: This feature does not come standard with Chordrrific, however it can be obtained through external Providers, which allow extending the application's capabilities. For the time being, the only official provider implementation available is the PDF importer.}
+
+{start_of_chorus}
+PDF IMPORTER
+{end_of_chorus}
+
+{start_of_verse}
+The PDF importer does its best to detect the format of a song and its chords, but since the format can vary from one document to another, the result will not always be as expected.
+For the import result to be accurate, the following must be taken into account:
+{end_of_verse}
+
+{start_of_verse: 1}
+Only PDF files containing text can be processed (not scanned text images)
+{end_of_verse}
+
+{start_of_verse: 2}
+Each PDF file must contain a single song
+{end_of_verse}
+
+{start_of_verse: 3}
+The title must be at the beginning of the document
+{end_of_verse}
+
+{start_of_verse: 4}
+Verses and choruses must leave a blank line before and after
+{end_of_verse}
+
+{start_of_verse: 5}
+Choruses should have a different font type from verses, or be in UPPERCASE, bold...
+{end_of_verse}
+
+{start_of_verse: 6}
+Chords must be placed above the text, well positioned
+{end_of_verse}
+
+{start_of_verse: 7}
+The text should be in a single column. Multi-column layout can produce incorrect results
+{end_of_verse}
+
+{start_of_verse: 8}
+Graphic elements will not be taken into account
+{end_of_verse}
+
+{comment: Taking all the above points into account does not guarantee a perfect result, but greatly improves the chances. The cleaner the input documents are, the better the import will work}
+
+{new_song}
+
+{x_chordrrific_collection name="Chordrrific" order="2"}
+# A simple ChordPro song.
+
+{title: Swing Low Sweet Chariot}
+{tag: sample}
+
+{start_of_chorus}
+Swing [D]low, sweet [G]chari[D]ot,
+Comin’ for to carry me [A7]home.
+Swing [D7]low, sweet [G]chari[D]ot,
+Comin’ for to [A7]carry me [D]home.
+{end_of_chorus}
+
+{start_of_verse}
+I [D]looked over Jordan, and [G]what did I [D]see,
+Comin’ for to carry me [A7]home.
+A [D]band of angels [G]comin’ after [D]me,
+Comin’ for to [A7]carry me [D]home.
+{end_of_verse}
+
+{chorus}

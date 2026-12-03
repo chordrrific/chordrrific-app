@@ -17,7 +17,7 @@
 {c: Título de la canción}
 {c: {title: ChordPro Básico}}
 {title: ChordPro Básico}
-{tag: documentation}
+{tag: documentacion}
 {c: }
 {c: Orden del título (usado para ordenar en listas o índices, no será visible)}
 {c: {sorttitle: Cóndor pasa, El}}
@@ -129,3 +129,86 @@
 [C]Estas líneas [G]se repiten [Am]y se in[F]dica
 [C]con una [G]directiva [C]especial de Chordrrific
 {x_chordrrific_end_of_bis}
+
+{new_song}
+
+{x_chordrrific_collection name="Chordrrific" order="2"}
+{title: Importar canciones de PDF}
+{tag: documentacion}
+{artist: Chordrrific}
+{year: 2026}
+
+{start_of_verse}
+Chordrrific por defecto solamente trabaja con el formato ChordPro (https://www.chordpro.org/chordpro/chordpro-introduction).
+Trabajar con este estándar hace que sea muy sencillo exportar datos desde la aplicación e importarlos en cualquier otra aplicación compatible, y viceversa.
+
+Pero la mayoría de las veces, nuestros cancioneros digitales estarán formateados con algún tipo de aplicación ofimática o similares, las cuales suelen enfocarse en un uso general y no están diseñadas para manejar este tipo de información.
+Afortunadamente, Chordrrific permite importar ficheros PDF que tengan letras de canciones con acordes.
+{end_of_verse}
+
+{comment:  Esta característica no viene de serie con Chordrrific, sin embargo es posible conseguirla a través de Providers externos, que permiten extender las capacidades de la aplicación. Por el momento, la única implementación oficial disponible de un provider es el importador de PDF.}
+
+{start_of_chorus}
+IMPORTADOR DE PDF
+{end_of_chorus}
+
+{start_of_verse}
+El importador de PDF hace lo posible por detectar el formato de una canción y sus acordes, pero debido a que el formato puede variar de un documento a otro, el resultado no siempre será el esperado.
+Para que el resultado de la importación sea preciso, debe tenerse en cuenta lo siguiente:
+{end_of_verse}
+
+{start_of_verse: 1}
+Solo pueden procesarse ficheros PDF que contengan texto (no imágenes de texto escaneado)
+{end_of_verse}
+
+{start_of_verse: 2}
+Cada fichero PDF debe contener una única canción
+{end_of_verse}
+
+{start_of_verse: 3}
+El título debe situarse al inicio del documento
+{end_of_verse}
+
+{start_of_verse: 4}
+Las estrofas y estribillos deben dejar una línea en blanco antes y después
+{end_of_verse}
+
+{start_of_verse: 5}
+Los estribillos deberían tener un tipo de fuente diferente del de las estrofas, o estar en MAYÚSCULAS, negrita...
+{end_of_verse}
+
+{start_of_verse: 6}
+Los acordes deben situarse encima del texto, bien posicionados
+{end_of_verse}
+
+{start_of_verse: 7}
+El texto debería estar en una sola columna. El diseño en varias columnas puede producir resultados erróneos
+{end_of_verse}
+
+{start_of_verse: 8}
+Los elementos gráficos no se tendrán en cuenta
+{end_of_verse}
+
+{comment: Tener en cuenta todos los puntos anteriores, no garantiza un resultado perfecto, pero mejora mucho las posibilidades. Cuanto más "limpios" estén los documentos de entrada, mejor funcionará la importación}
+
+{new_song}
+
+{x_chordrrific_collection name="Chordrrific" order="3"}
+# A simple ChordPro song.
+
+{title: Burrito Sabanero}
+{tag: ejemplo}
+{composer: Hugo Blanco}
+{year: 1972}
+{key: C}
+{time: 4/4}
+
+{start_of_verse}
+Con mi burrito saba[C]nero voy ca[D7]mino de Be[G]lén
+Con mi burrito saba[C]nero voy ca[D7]mino de Be[G]lén
+{end_of_verse}
+
+{start_of_chorus}
+Si me [C]ven, si me [G]ven, voy ca[D7]mino de Be[G]lén
+Si me [C]ven, si me [G]ven, voy ca[D7]mino de Be[G]lén
+{end_of_chorus}
