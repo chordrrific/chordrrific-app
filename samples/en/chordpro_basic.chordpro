@@ -1,0 +1,131 @@
+{x_chordrrific_collection name="Chordrrific" order="1"}
+{c: ChordPro is a plain text format for writing songs with lyrics and chords}
+{c: }
+{c: Chords go in square brackets before the syllable:}
+{c: [C]Hello [G]world}
+{c: Directives (metadata, formatting, environments) go in curly braces:}
+{c: {directive: value}}
+{c: Lines with # are internal comments hidden when viewing}
+{c:  # This is a comment: it will not be shown}
+{c: }
+{c: The official documentation of the standard can be seen at: https://www.chordpro.org}
+{c: }
+{c: }
+{c: METADATA (Descriptive information about the song)}
+{c: They are usually placed at the beginning to identify and classify the song}
+{c: }
+{c: Song title}
+{c: {title: ChordPro Basic}}
+{title: ChordPro Basic}
+{tag: documentation}
+{c: }
+{c: Title ordering (used to sort in lists or indexes, not visible)}
+{c: {sorttitle: Day in the Life, A}}
+{sorttitle: Day in the Life, A}
+{c: }
+{c: Subtitle or additional information under the title}
+{c: {subtitle: Practical example}}
+{subtitle: Practical example}
+{c: }
+{c: Artist}
+{c:  {artist: Queen}}
+{artist: Queen}
+{c: }
+{c: Artist ordering (used to sort in lists or indexes, not visible)}
+{c: {sortartist: Cranberries, The}}
+{sortartist: Cranberries, The}
+{c: }
+{c: Composer}
+{c: {composer: Mozart}}
+{composer: Mozart}
+{c: }
+{c: Lyricist}
+{c: {lyricist: John Lennon}}
+{lyricist: John Lennon}
+{c: }
+{c: Copyright notice}
+{c: {copyright: 2026 Public Domain / Creative Commons}}
+{copyright: 2026 Public Domain / Creative Commons}
+{c: }
+{c: Album}
+{c: {album: Greatest Hits}}
+{album: Greatest Hits}
+{c: }
+{c: Release year}
+{c: {year: 2026}}
+{year: 2026}
+{c: }
+{c: Main key of the song}
+{c: {key: C}}
+{key: C}
+{c: }
+{c: Capo position}
+{c: {capo: 2}}
+{capo: 2}
+{c: }
+{c: }
+{c: FORMATTING DIRECTIVES (visual indications)}
+{c: They are used to show information to the musician while reading or playing}
+{c: }
+{c: Standard comment (like this text)}
+{c: {comment: Intro: soft strumming}}
+{c: Intro: soft strumming}
+{c: }
+{c: Italic comment}
+{c: {comment_italic: (Let the last chord ring)}}
+{comment_italic: (Let the last chord ring)}
+{c: }
+{c: Comment inside a box}
+{c: {comment_box: Structure: Verse - Chorus - Bridge - Chorus}}
+{comment_box: Structure: Verse - Chorus - Bridge - Chorus}
+{c: }
+{c: }
+{c: ENVIRONMENTS (structural blocks of the song)}
+{c: They group sections using opening (start_of_...) and closing (end_of_...) labels}
+{c: }
+{c: Verse}
+{c: {start_of_verse}}
+{c: [C]Writing a song [G]in this for[Am]mat is real[F]ly easy,}
+{c: [C]each a[G]cord goes in bra[C]ckets, done.}
+{c: {end_of_verse}}
+{start_of_verse}
+[C]Writing a song [G]in this for[Am]mat is real[F]ly easy,
+[C]each a[G]cord goes in bra[C]ckets, done.
+{end_of_verse}
+{c: }
+{c: Chorus}
+{c: {start_of_chorus: Main chorus}}
+{c: [F]Any environment dire[G]ctive can, [Am]}
+{c: [F]carry [G]a la[C]bel.}
+{c: {end_of_chorus}}
+{start_of_chorus: Main chorus}
+[F]Any environment dire[G]ctive can, [Am]
+[F]carry [G]a la[C]bel.
+{end_of_chorus}
+{c: }
+{c: Chorus repetition (indicates that the chorus should be repeated; may carry a label to indicate a specific one)}
+{c: {chorus}}
+{chorus}
+{c: }
+{c: Bridge}
+{c: {start_of_bridge: Bridge}}
+{c: [Am]Here we change the [Em]dyna[F]mic for a moment,}
+{c: [Dm]before returning to the [G]main theme.}
+{c: {end_of_bridge}}
+{start_of_bridge: Bridge}
+[Am]Here we change the [Em]dyna[F]mic for a moment,
+[Dm]before returning to the [G]main theme.
+{end_of_bridge}
+{c: }
+{c: }
+{c: CUSTOM DIRECTIVES}
+{c: }
+{c: Bis (indicates that one or more lines are repeated)}
+{c: {x_chordrrific_start_of_bis: Bis 1}}
+{c: [C]These lines [G]are re[Am]peated and in[F]dicated}
+{c: [C]with a [G]special Chordrrific [C]directive}
+{c: {x_chordrrific_end_of_bis}}
+{x_chordrrific_start_of_bis}
+[C]These lines [G]are re[Am]peated and in[F]dicated
+[C]with a [G]special Chordrrific [C]directive
+{x_chordrrific_end_of_bis}

@@ -110,6 +110,9 @@ const strings = {
 		googleUnlinked: 'Google se ha desvinculado.',
 		unlinkGoogle: 'Desvincular Google',
 		setPasswordBeforeUnlink: 'Crea una contraseña antes de desvincular Google.',
+		deleteAccount: 'Eliminar cuenta',
+		confirmDeleteAccount:
+			'¿Seguro que quieres eliminar tu cuenta? Se desvinculará Google y recibirás un aviso por correo. Esta acción no se puede deshacer.',
 		publicRegistration: 'Registro público',
 		registrationOpenDescription: 'Los usuarios pueden crear cuentas por correo o Google.',
 		registrationClosedDescription:
@@ -374,6 +377,9 @@ const strings = {
 		googleUnlinked: 'Google has been unlinked.',
 		unlinkGoogle: 'Unlink Google',
 		setPasswordBeforeUnlink: 'Create a password before unlinking Google.',
+		deleteAccount: 'Delete account',
+		confirmDeleteAccount:
+			'Are you sure you want to delete your account? Google will be unlinked and you will receive an email notice. This action cannot be undone.',
 		publicRegistration: 'Public registration',
 		registrationOpenDescription: 'Users can create accounts by email or Google.',
 		registrationClosedDescription:

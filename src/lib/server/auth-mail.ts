@@ -84,6 +84,21 @@ export async function renderAccountDeletedMail(
 	};
 }
 
+export async function renderAccountSelfDeletedMail(
+	language: MailLanguage,
+	contactEmail: string
+): Promise<{ subject: string; text: string }> {
+	const template = await loadTemplate('account-self-deleted', language);
+	if (!template.text.includes('{{contactEmail}}')) {
+		console.error('Authentication email template is invalid:', language, 'account-self-deleted');
+		throw new MailUnavailableError('Authentication email template is invalid');
+	}
+	return {
+		subject: template.subject,
+		text: template.text.replaceAll('{{contactEmail}}', contactEmail).trimEnd() + '\n'
+	};
+}
+
 export async function renderWelcomeMail(
 	language: MailLanguage,
 	url: string
@@ -162,6 +177,15 @@ export async function sendAccountDeletedMail(
 	contactEmail: string
 ): Promise<void> {
 	const { subject, text } = await renderAccountDeletedMail(language, contactEmail);
+	await sendMail(to, subject, text);
+}
+
+export async function sendAccountSelfDeletedMail(
+	to: string,
+	language: MailLanguage,
+	contactEmail: string
+): Promise<void> {
+	const { subject, text } = await renderAccountSelfDeletedMail(language, contactEmail);
 	await sendMail(to, subject, text);
 }
 

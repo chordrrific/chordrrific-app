@@ -1,0 +1,7 @@
+Subject: Tu cuenta de Chordrrific se ha eliminado
+
+Has eliminado tu cuenta de Chordrrific. Ya no puedes acceder a ella ni a sus datos.
+
+Si no has sido tú o crees que se trata de un error, ponte en contacto con un administrador en {{contactEmail}}.
+
+Si habías vinculado una cuenta de Google, la vinculación en Chordrrific se ha eliminado. También puedes revisar los permisos concedidos a Chordrrific desde tu cuenta de Google: https://myaccount.google.com/permissions

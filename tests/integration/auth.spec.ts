@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ vi.mock('../../src/lib/server/auth-mail', () => ({
 	sendAuthMail: vi.fn(),
 	sendWelcomeMail: vi.fn(),
 	sendAccountDeletedMail: vi.fn(),
+	sendAccountSelfDeletedMail: vi.fn(),
 	mailLanguage: (value: unknown) => (value === 'en' ? 'en' : 'es'),
 	MailUnavailableError: class MailUnavailableError extends Error {}
 }));
@@ -15,6 +16,7 @@ vi.mock('../../src/lib/server/google-identity', () => ({ verifyGoogleCredential:
 
 import {
 	sendAccountDeletedMail,
+	sendAccountSelfDeletedMail,
 	sendAuthMail,
 	sendWelcomeMail
 } from '../../src/lib/server/auth-mail';
@@ -44,6 +46,7 @@ import { POST as postVerifyEmail } from '../../src/routes/api/auth/verify-email/
 import { POST as postResetPassword } from '../../src/routes/api/auth/reset-password/+server';
 import { PATCH as patchLocale } from '../../src/routes/api/auth/locale/+server';
 import { DELETE as deleteAdminUser } from '../../src/routes/api/users/[id]/+server';
+import { DELETE as deleteOwnAccountRequest } from '../../src/routes/api/account/+server';
 
 const origin = 'http://localhost:3000';
 const password = 'integration-password-123';
@@ -58,6 +61,7 @@ beforeEach(async () => {
 	vi.mocked(sendAuthMail).mockClear();
 	vi.mocked(sendWelcomeMail).mockClear();
 	vi.mocked(sendAccountDeletedMail).mockReset();
+	vi.mocked(sendAccountSelfDeletedMail).mockReset();
 	await setRegistrationLimit(0);
 	await resetRegistrationCount();
 	await setRegistrationOpen(true);
@@ -105,16 +109,22 @@ describe('self-registration and account access', () => {
 		expect(sendWelcomeMail).toHaveBeenCalledWith(user.email, origin, 'es');
 	});
 
-	it('imports the current sample files for new users and sends welcome after activation', async () => {
+	it('imports the sample files of each language for new users and sends welcome after activation', async () => {
 		const previousDirectory = process.env.SAMPLE_SONGS_DIR;
 		const directory = await mkdtemp(join(tmpdir(), 'chordrrific-samples-'));
 		process.env.SAMPLE_SONGS_DIR = directory;
 		try {
 			const emptyUser = await createUser({ email: 'empty-samples@example.com', password });
 			expect(await db.song.count({ where: { ownerId: emptyUser.id } })).toBe(0);
-			await writeFile(join(directory, 'first.chordpro'), '[C]First sample');
-			await writeFile(join(directory, 'second.chordpro'), '{title: Second sample}\n[G]Two');
-			await writeFile(join(directory, 'ignored.txt'), '{title: Ignored}');
+			await mkdir(join(directory, 'es'), { recursive: true });
+			await mkdir(join(directory, 'en'), { recursive: true });
+			await writeFile(join(directory, 'es', 'first.chordpro'), '[C]First sample');
+			await writeFile(join(directory, 'es', 'second.chordpro'), '{title: Second sample}\n[G]Two');
+			await writeFile(
+				join(directory, 'en', 'english.chordpro'),
+				'{title: English sample}\n[D]English'
+			);
+			await writeFile(join(directory, 'en', 'ignored.txt'), '{title: Ignored}');
 			await registerWithEmail('samples-email@example.com', password, origin, 'en', 'sample-ip');
 			const pending = await db.user.findUniqueOrThrow({
 				where: { email: 'samples-email@example.com' }
@@ -123,19 +133,21 @@ describe('self-registration and account access', () => {
 			expect(sendWelcomeMail).not.toHaveBeenCalled();
 			await confirmEmail(lastMailToken(), origin, password);
 			const emailSongs = await db.song.findMany({ where: { ownerId: pending.id } });
-			expect(emailSongs).toHaveLength(2);
+			expect(emailSongs).toHaveLength(1);
 			expect(emailSongs).toEqual(
 				expect.arrayContaining([
-					expect.objectContaining({ title: 'first', content: '{title: first}\n[C]First sample' }),
 					expect.objectContaining({
-						title: 'Second sample',
-						content: '{title: Second sample}\n[G]Two'
+						title: 'English sample',
+						content: '{title: English sample}\n[D]English'
 					})
 				])
 			);
 			expect(sendWelcomeMail).toHaveBeenCalledWith(pending.email, origin, 'en');
-			await writeFile(join(directory, 'first.chordpro'), '{title: Updated sample}\n[D]Updated');
-			await writeFile(join(directory, 'third.chordpro'), '{title: Third sample}\n[A]Three');
+			await writeFile(
+				join(directory, 'es', 'first.chordpro'),
+				'{title: Updated sample}\n[D]Updated'
+			);
+			await writeFile(join(directory, 'es', 'third.chordpro'), '{title: Third sample}\n[A]Three');
 			vi.mocked(verifyGoogleCredential).mockResolvedValue({
 				subject: 'samples-google-subject',
 				email: 'samples-google@gmail.com',
@@ -155,7 +167,15 @@ describe('self-registration and account access', () => {
 			});
 			expect(await db.song.count({ where: { ownerId: adminCreated.id } })).toBe(3);
 			expect(sendWelcomeMail).toHaveBeenCalledTimes(2);
-			expect(await db.song.count({ where: { ownerId: pending.id } })).toBe(2);
+			expect(await db.song.count({ where: { ownerId: pending.id } })).toBe(1);
+			await rm(join(directory, 'en'), { recursive: true });
+			await registerWithEmail('samples-email-2@example.com', password, origin, 'en', 'sample-ip-2');
+			const withoutSamples = await db.user.findUniqueOrThrow({
+				where: { email: 'samples-email-2@example.com' }
+			});
+			await confirmEmail(lastMailToken(), origin, password);
+			expect(await db.song.count({ where: { ownerId: withoutSamples.id } })).toBe(0);
+			expect(sendWelcomeMail).toHaveBeenCalledTimes(3);
 		} finally {
 			if (previousDirectory === undefined) delete process.env.SAMPLE_SONGS_DIR;
 			else process.env.SAMPLE_SONGS_DIR = previousDirectory;
@@ -456,6 +476,80 @@ describe('self-registration and account access', () => {
 		} finally {
 			log.mockRestore();
 		}
+	});
+
+	it('removes the account, Google linkage and sends a notice after self-deletion', async () => {
+		const user = await createUser({ email: 'self-delete@example.com', password });
+		await db.user.update({
+			where: { id: user.id },
+			data: { googleSubject: 'self-google-subject', preferredLocale: 'en' }
+		});
+		await db.session.create({
+			data: { id: 'self-delete-session', userId: user.id, secretHash: 'secret' }
+		});
+		const contact = await db.user.findFirstOrThrow({
+			where: { isAdmin: true, id: { not: user.id } },
+			select: { email: true }
+		});
+		const url = new URL('/api/account', origin);
+		type DeleteOwnEvent = Parameters<typeof deleteOwnAccountRequest>[0];
+		const response = await deleteOwnAccountRequest({
+			request: new Request(url, { method: 'DELETE' }),
+			url,
+			locals: { user: { id: user.id, email: user.email, isAdmin: false } }
+		} as DeleteOwnEvent);
+		expect(await response.json()).toEqual({ ok: true, notificationSent: true });
+		expect(sendAccountSelfDeletedMail).toHaveBeenCalledWith(user.email, 'en', contact.email);
+		expect(await db.user.findUnique({ where: { id: user.id } })).toBeNull();
+		expect(
+			await db.user.findUnique({ where: { googleSubject: 'self-google-subject' } })
+		).toBeNull();
+		expect(await db.session.count({ where: { userId: user.id } })).toBe(0);
+	});
+
+	it('keeps the last administrator who tries to delete their own account', async () => {
+		const admin = await db.user.findFirstOrThrow({ where: { isAdmin: true } });
+		const url = new URL('/api/account', origin);
+		type DeleteOwnEvent = Parameters<typeof deleteOwnAccountRequest>[0];
+		await expect(
+			deleteOwnAccountRequest({
+				request: new Request(url, { method: 'DELETE' }),
+				url,
+				locals: { user: { id: admin.id, email: admin.email, isAdmin: true } }
+			} as DeleteOwnEvent)
+		).rejects.toMatchObject({ status: 409 });
+		expect(await db.user.findUnique({ where: { id: admin.id } })).not.toBeNull();
+	});
+
+	it('reports email delivery failure without pretending the self-deleted account still exists', async () => {
+		const user = await createUser({ email: 'self-delete-mail-failure@example.com', password });
+		vi.mocked(sendAccountSelfDeletedMail).mockRejectedValueOnce(new Error('SMTP unavailable'));
+		const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		try {
+			const url = new URL('/api/account', origin);
+			type DeleteOwnEvent = Parameters<typeof deleteOwnAccountRequest>[0];
+			const response = await deleteOwnAccountRequest({
+				request: new Request(url, { method: 'DELETE' }),
+				url,
+				locals: { user: { id: user.id, email: user.email, isAdmin: false } }
+			} as DeleteOwnEvent);
+			expect(await response.json()).toEqual({ ok: true, notificationSent: false });
+			expect(await db.user.findUnique({ where: { id: user.id } })).toBeNull();
+		} finally {
+			log.mockRestore();
+		}
+	});
+
+	it('requires a session to delete the current account', async () => {
+		const url = new URL('/api/account', origin);
+		type DeleteOwnEvent = Parameters<typeof deleteOwnAccountRequest>[0];
+		await expect(
+			deleteOwnAccountRequest({
+				request: new Request(url, { method: 'DELETE' }),
+				url,
+				locals: {}
+			} as DeleteOwnEvent)
+		).rejects.toMatchObject({ status: 401 });
 	});
 
 	it('allows established Google accounts when closed and requires explicit linking on collision', async () => {

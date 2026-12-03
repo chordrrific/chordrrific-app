@@ -2,10 +2,17 @@ import type { Dirent } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { prepareImportedChordPro } from '#lib/core/song-import.js';
+import { db } from './db';
 import { importPreparedSongs } from './song-import.js';
 
 export async function importSampleSongs(ownerId: string): Promise<number> {
-	const directory = process.env.SAMPLE_SONGS_DIR || join(process.cwd(), 'samples');
+	const user = await db.user.findUnique({
+		where: { id: ownerId },
+		select: { preferredLocale: true }
+	});
+	const locale = user?.preferredLocale === 'en' ? 'en' : 'es';
+	const root = process.env.SAMPLE_SONGS_DIR || join(process.cwd(), 'samples');
+	const directory = join(root, locale);
 	let entries: Dirent[];
 	try {
 		entries = await readdir(directory, { withFileTypes: true });

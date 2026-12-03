@@ -2,6 +2,7 @@ import argon2 from 'argon2';
 import { error } from '@sveltejs/kit';
 import { cleanEmail, cleanPassword, ValidationError } from '#lib/core/validation.js';
 import { db } from './db';
+import { mailLanguage, sendAccountSelfDeletedMail } from './auth-mail';
 import { importSampleSongs } from './sample-songs';
 
 const publicUser = {
@@ -103,4 +104,24 @@ export async function deleteUser(id: string) {
 		await tx.user.delete({ where: { id } });
 		return { email: target.email, preferredLocale: target.preferredLocale };
 	});
+}
+
+export async function deleteOwnAccount(id: string) {
+	const deleted = await deleteUser(id);
+	try {
+		const contact = await db.user.findFirst({
+			where: { isAdmin: true, id: { not: id } },
+			select: { email: true }
+		});
+		if (!contact) throw new Error('No administrator contact remains');
+		await sendAccountSelfDeletedMail(
+			deleted.email,
+			mailLanguage(deleted.preferredLocale, null),
+			contact.email
+		);
+		return { ok: true, notificationSent: true };
+	} catch (cause) {
+		console.error('Account deletion notice could not be sent:', cause);
+		return { ok: true, notificationSent: false };
+	}
 }

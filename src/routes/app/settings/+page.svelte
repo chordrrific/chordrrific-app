@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { request } from '#lib/client/api.js';
 	import { authError } from '#lib/client/auth-error.js';
+	import { confirmAction } from '#lib/client/confirmation.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
 	import PreferencesSettings from '#lib/components/PreferencesSettings.svelte';
@@ -14,6 +15,7 @@
 	let message = $state('');
 	let accountMessage = $state('');
 	let accountFailed = $state(false);
+	let deleting = $state(false);
 	async function requestVerification() {
 		accountMessage = '';
 		accountFailed = false;
@@ -58,6 +60,26 @@
 			await goto(resolve('/login'));
 		} catch (cause) {
 			message = cause instanceof Error ? cause.message : String(cause);
+		}
+	}
+	async function removeAccount() {
+		if (
+			!(await confirmAction(t($locale, 'confirmDeleteAccount'), {
+				confirmLabel: t($locale, 'delete'),
+				destructive: true
+			}))
+		)
+			return;
+		deleting = true;
+		accountMessage = '';
+		accountFailed = false;
+		try {
+			await request('/api/account', 'DELETE');
+			await goto(resolve('/'));
+		} catch (cause) {
+			deleting = false;
+			accountFailed = true;
+			accountMessage = cause instanceof Error ? cause.message : String(cause);
 		}
 	}
 </script>
@@ -127,6 +149,11 @@
 	{#if accountMessage}<p class={accountFailed ? 'error' : 'success'} role="status">
 			{accountMessage}
 		</p>{/if}
+	<div class="actions account-delete">
+		<button class="danger" type="button" disabled={deleting} onclick={removeAccount}>
+			{t($locale, 'deleteAccount')}
+		</button>
+	</div>
 </section>
 <PreferencesSettings user={data.user} />
 
@@ -137,5 +164,8 @@
 	}
 	.account-email span {
 		overflow-wrap: anywhere;
+	}
+	.account-delete {
+		margin-top: 1.5rem;
 	}
 </style>
