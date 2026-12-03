@@ -1,5 +1,5 @@
-FROM node:24-bookworm-slim AS base
-RUN apt-get update && apt-get install -y --no-install-recommends openssl gosu && rm -rf /var/lib/apt/lists/*
+FROM node:24-trixie-slim AS base
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 
 FROM base AS build
 WORKDIR /app
@@ -25,7 +25,7 @@ COPY --from=build /app/samples ./samples
 COPY --from=build /app/src/lib/server/generated ./src/lib/server/generated
 COPY --from=build /app/src/lib/core/validation.ts ./src/lib/core/validation.ts
 COPY scripts/container-entrypoint.sh /usr/local/bin/chordrrific-entrypoint
-RUN chmod +x /usr/local/bin/chordrrific-entrypoint && mkdir -p /app/data
+RUN chmod +x /usr/local/bin/chordrrific-entrypoint && mkdir -p /app/data && rm -rf /usr/local/bin/npm /usr/local/bin/npx /usr/local/lib/node_modules/npm
 VOLUME /app/data
 EXPOSE 3000
 ENTRYPOINT ["/usr/local/bin/chordrrific-entrypoint"]
