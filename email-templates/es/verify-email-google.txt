@@ -1,0 +1,6 @@
+Subject: Confirma tu correo en Chordrrific
+
+Abre este enlace para confirmar tu correo (válido durante 24 horas):
+{{url}}
+
+Para terminar el registro, continúa con la misma cuenta de Google que usaste al iniciarlo.

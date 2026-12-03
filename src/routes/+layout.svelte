@@ -62,6 +62,9 @@
 	function chooseLanguage(value: 'es' | 'en') {
 		setLocale(value);
 		openMenu = null;
+		if (data.user?.id) {
+			void request('/api/auth/locale', 'PATCH', { locale: value }).catch(() => undefined);
+		}
 	}
 	async function refreshImportFileAccept() {
 		const checkId = ++importCheckId;

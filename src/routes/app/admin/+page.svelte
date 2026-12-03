@@ -4,9 +4,15 @@
 	import { locale, t } from '#lib/client/i18n.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
-	import type { User } from '#lib/client/types.js';
+	import type { RegistrationStatus, User } from '#lib/client/types.js';
 	import ProviderAdmin from '#lib/components/ProviderAdmin.svelte';
+	import type { PageData } from './$types';
+	let { data } = $props<{ data: PageData }>();
 	let activeTab = $state<'users' | 'providers'>('users');
+	let registrationOverride = $state<RegistrationStatus | null>(null);
+	let registration = $derived(registrationOverride ?? data.registration);
+	let registrationLimitDraft = $state(0);
+	let registrationBusy = $state(false);
 	let users = $state<User[]>([]);
 	let email = $state('');
 	let password = $state('');
@@ -22,6 +28,7 @@
 		}
 	}
 	onMount(() => {
+		registrationLimitDraft = data.registration.registrationLimit;
 		void load();
 	});
 	async function create(event: SubmitEvent) {
@@ -35,6 +42,48 @@
 			await load();
 		} catch (cause) {
 			message = cause instanceof Error ? cause.message : String(cause);
+		}
+	}
+	async function toggleRegistration() {
+		registrationBusy = true;
+		message = '';
+		try {
+			const result = await request<RegistrationStatus>('/api/admin/registration', 'PATCH', {
+				registrationOpen: !registration.registrationEnabled
+			});
+			registrationOverride = result;
+			message = t($locale, 'saved');
+		} catch (cause) {
+			message = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			registrationBusy = false;
+		}
+	}
+	async function saveRegistrationLimit(event: SubmitEvent) {
+		event.preventDefault();
+		registrationBusy = true;
+		message = '';
+		try {
+			registrationOverride = await request<RegistrationStatus>('/api/admin/registration', 'PATCH', {
+				registrationLimit: registrationLimitDraft
+			});
+			message = t($locale, 'saved');
+		} catch (cause) {
+			message = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			registrationBusy = false;
+		}
+	}
+	async function resetRegistrationCounter() {
+		registrationBusy = true;
+		message = '';
+		try {
+			registrationOverride = await request<RegistrationStatus>('/api/admin/registration', 'POST');
+			message = t($locale, 'saved');
+		} catch (cause) {
+			message = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			registrationBusy = false;
 		}
 	}
 	async function toggleAdmin(user: User) {
@@ -60,8 +109,12 @@
 	async function remove(user: User) {
 		if (!(await confirmAction(t($locale, 'confirmDelete'), { destructive: true }))) return;
 		try {
-			await request(`/api/users/${user.id}`, 'DELETE');
+			const result = await request<{ ok: boolean; notificationSent: boolean }>(
+				`/api/users/${user.id}`,
+				'DELETE'
+			);
 			await load();
+			message = t($locale, result.notificationSent ? 'userDeleted' : 'deletionEmailFailed');
 		} catch (cause) {
 			message = cause instanceof Error ? cause.message : String(cause);
 		}
@@ -93,6 +146,41 @@
 {#if activeTab === 'providers'}
 	<ProviderAdmin />
 {:else}
+	<section class="card" style="margin-bottom:1rem">
+		<h2>{t($locale, 'publicRegistration')}</h2>
+		<p>
+			{registration.registrationOpen
+				? t($locale, 'registrationOpenDescription')
+				: registration.registrationEnabled
+					? t($locale, 'registrationLimitReached')
+					: t($locale, 'registrationClosedDescription')}
+		</p>
+		<button type="button" onclick={toggleRegistration} disabled={registrationBusy}>
+			{registration.registrationEnabled
+				? t($locale, 'closeRegistration')
+				: t($locale, 'openRegistration')}
+		</button>
+		<form onsubmit={saveRegistrationLimit}>
+			<label>
+				{t($locale, 'registrationLimit')}<input
+					type="number"
+					min="0"
+					step="1"
+					bind:value={registrationLimitDraft}
+					required
+				/>
+			</label>
+			<p class="muted">{t($locale, 'registrationLimitHelp')}</p>
+			<button type="submit" disabled={registrationBusy}>{t($locale, 'save')}</button>
+		</form>
+		<p>
+			{t($locale, 'registrationsSinceReset')}: {registration.registrationCount}
+			{#if registration.registrationLimit > 0}/ {registration.registrationLimit}{/if}
+		</p>
+		<button type="button" onclick={resetRegistrationCounter} disabled={registrationBusy}>
+			{t($locale, 'resetRegistrationCounter')}
+		</button>
+	</section>
 	<div class="grid-two">
 		<section class="card">
 			<h2>{t($locale, 'newUser')}</h2>
@@ -132,6 +220,8 @@
 						<div>
 							<strong>{user.email}</strong>{#if user.isAdmin}<small>
 									· {t($locale, 'adminRole')}
+								</small>{/if}{#if user.isActive === false}<small>
+									· {t($locale, 'pendingVerification')}
 								</small>{/if}
 						</div>
 						<div class="actions">
@@ -179,7 +269,12 @@
 				</form>{/if}
 		</section>
 	</div>
-	{#if message}<p class={message === t($locale, 'saved') ? 'success' : 'error'} role="status">
+	{#if message}<p
+			class={message === t($locale, 'saved') || message === t($locale, 'userDeleted')
+				? 'success'
+				: 'error'}
+			role="status"
+		>
 			{message}
 		</p>{/if}
 {/if}

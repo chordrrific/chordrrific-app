@@ -1,6 +1,4 @@
-import { cleanSongContent, cleanText } from '#lib/core/validation.js';
-import { hasTitleDirective, titleFromChordPro } from '#lib/core/song-title.js';
-import { splitImportedChordPro, type SharedCollection } from '#lib/core/song-sharing.js';
+import { prepareImportedChordPro, type PreparedImportSong } from '#lib/core/song-import.js';
 import { matchingProviders, type FileImporterRegistration } from '#lib/core/provider.js';
 
 type ChordSheetLibrary = typeof import('chordsheetjs');
@@ -11,11 +9,7 @@ export function isChordProFile(fileName: string): boolean {
 	return extensions.some((extension) => fileName.toLowerCase().endsWith(extension));
 }
 
-export interface NewSong {
-	title: string;
-	content: string;
-	collections: SharedCollection[];
-}
+export type NewSong = PreparedImportSong;
 
 export type SongImportResult =
 	| { status: 'imported'; fileName: string; titles: string[]; songIds: string[] }
@@ -40,22 +34,9 @@ export function prepareChordProContent(
 	library: ChordSheetLibrary,
 	singleSong = false
 ): NewSong[] {
-	if (!originalContent.trim()) throw new Error('The file is empty');
-	const parts = splitImportedChordPro(originalContent);
-	if (!parts.length) throw new Error('The file contains no songs');
-	if (singleSong && parts.length !== 1) throw new Error('Provider returned more than one song');
-	const fallbackTitle = fileNameWithoutExtension.replace(/[{}\r\n]/g, ' ');
-	return parts.map((part, index) => {
-		new library.ChordProParser().parse(part.content);
-		const existingTitle = hasTitleDirective(part.content);
-		const fallback = parts.length === 1 ? fallbackTitle : `${fallbackTitle} (${index + 1})`;
-		const title = existingTitle
-			? titleFromChordPro(part.content)
-			: cleanText(fallback, 'Title', 160);
-		const content = existingTitle ? part.content : `{title: ${title}}\n${part.content}`;
-		cleanSongContent(content);
-		return { title, content, collections: [...part.collections] };
-	});
+	const songs = prepareImportedChordPro(originalContent, fileNameWithoutExtension, singleSong);
+	for (const song of songs) new library.ChordProParser().parse(song.content);
+	return songs;
 }
 
 export async function prepareSongFile(

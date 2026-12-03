@@ -1,0 +1,6 @@
+Subject: Confirm your Chordrrific email
+
+Open this link to confirm your email (valid for 24 hours):
+{{url}}
+
+To finish signing up, continue with the same Google account you used to start.

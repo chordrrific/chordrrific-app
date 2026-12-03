@@ -1,0 +1,4 @@
+Subject: Welcome to Chordrrific
+
+Your Chordrrific account is ready. You can sign in and start organizing your songs here:
+{{url}}
