@@ -110,6 +110,11 @@ const strings = {
 		resetFailed: 'No se pudo solicitar la recuperación.',
 		passwordReset: 'Contraseña restablecida.',
 		passwordsDoNotMatch: 'Las contraseñas no coinciden.',
+		passwordTooShort: 'La contraseña es demasiado corta para la política actual.',
+		passwordTooLong: 'La contraseña es demasiado larga.',
+		passwordTooCommon: 'Elige una contraseña menos común o previsible.',
+		passwordRequirement:
+			'Mínimo {min} caracteres; se permiten frases y espacios. Evita contraseñas comunes.',
 		emailNotVerified:
 			'Tu correo todavía no está verificado. Confírmalo para poder recuperar la contraseña.',
 		sendVerification: 'Enviar enlace de confirmación',
@@ -124,6 +129,14 @@ const strings = {
 		confirmDeleteAccount:
 			'¿Seguro que quieres eliminar tu cuenta? Se desvinculará Google y recibirás un aviso por correo. Esta acción no se puede deshacer.',
 		publicRegistration: 'Registro público',
+		adminContactEmail: 'Correo de contacto con administración',
+		adminContactEmailHelp:
+			'Se incluye en los avisos de eliminación de cuentas. Deja el campo vacío para usar la dirección remitente de SMTP.',
+		adminContactEmailEffective: 'Dirección que se utilizará',
+		passwordPolicy: 'Política de contraseñas',
+		passwordMinimumLength: 'Longitud mínima',
+		passwordPolicyHelp:
+			'NIST recomienda 15 caracteres para acceder solo con contraseña. Se permiten entre 8 y 64; las contraseñas comunes se rechazan siempre. Las cuentas existentes pueden seguir entrando.',
 		registrationOpenDescription: 'Los usuarios pueden crear cuentas por correo o Google.',
 		registrationClosedDescription:
 			'Solo pueden entrar las cuentas activas o las creadas por un administrador. Las altas pendientes están pausadas.',
@@ -386,6 +399,11 @@ const strings = {
 		resetFailed: 'Could not request password recovery.',
 		passwordReset: 'Password reset.',
 		passwordsDoNotMatch: 'Passwords do not match.',
+		passwordTooShort: 'The password is too short for the current policy.',
+		passwordTooLong: 'The password is too long.',
+		passwordTooCommon: 'Choose a less common or predictable password.',
+		passwordRequirement:
+			'At least {min} characters; phrases and spaces are allowed. Avoid common passwords.',
 		emailNotVerified: 'Your email is not verified yet. Confirm it to enable password recovery.',
 		sendVerification: 'Send confirmation link',
 		noPasswordYet: 'This account does not have a password yet.',
@@ -399,6 +417,14 @@ const strings = {
 		confirmDeleteAccount:
 			'Are you sure you want to delete your account? Google will be unlinked and you will receive an email notice. This action cannot be undone.',
 		publicRegistration: 'Public registration',
+		adminContactEmail: 'Administrator contact email',
+		adminContactEmailHelp:
+			'Included in account deletion notices. Leave this blank to use the SMTP sender address.',
+		adminContactEmailEffective: 'Address in use',
+		passwordPolicy: 'Password policy',
+		passwordMinimumLength: 'Minimum length',
+		passwordPolicyHelp:
+			'NIST recommends 15 characters for password-only sign-in. Choose 8 to 64; common passwords are always rejected. Existing accounts can still sign in.',
 		registrationOpenDescription: 'Users can create accounts by email or Google.',
 		registrationClosedDescription:
 			'Only active accounts and accounts created by an administrator can sign in. Pending sign-ups are paused.',

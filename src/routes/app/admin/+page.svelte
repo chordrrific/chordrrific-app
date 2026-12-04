@@ -3,10 +3,12 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { request } from '#lib/client/api.js';
+	import { authError } from '#lib/client/auth-error.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
 	import type { RegistrationStatus, User } from '#lib/client/types.js';
+	import type { PasswordPolicy } from '#lib/core/password-policy.js';
 	import ProviderAdmin from '#lib/components/ProviderAdmin.svelte';
 	import type { PageData } from './$types';
 	let { data } = $props<{ data: PageData }>();
@@ -15,6 +17,17 @@
 	let registration = $derived(registrationOverride ?? data.registration);
 	let registrationLimitDraft = $state(0);
 	let registrationBusy = $state(false);
+	let policyOverride = $state<PasswordPolicy | null>(null);
+	let policy = $derived(policyOverride ?? data.passwordPolicy);
+	let passwordMinimumDraft = $state(15);
+	let policyBusy = $state(false);
+	let contactOverride = $state<{
+		overrideEmail: string | null;
+		effectiveEmail: string | null;
+	} | null>(null);
+	let contact = $derived(contactOverride ?? data.adminContact);
+	let contactEmailDraft = $state('');
+	let contactBusy = $state(false);
 	let users = $state<User[]>([]);
 	let email = $state('');
 	let password = $state('');
@@ -26,11 +39,13 @@
 		try {
 			users = await request<User[]>('/api/users');
 		} catch (cause) {
-			message = cause instanceof Error ? cause.message : String(cause);
+			message = authError(cause, $locale, 'error');
 		}
 	}
 	onMount(() => {
 		registrationLimitDraft = data.registration.registrationLimit;
+		passwordMinimumDraft = data.passwordPolicy.minLength;
+		contactEmailDraft = data.adminContact.overrideEmail ?? '';
 		void load();
 	});
 	async function create(event: SubmitEvent) {
@@ -43,7 +58,7 @@
 			isAdmin = false;
 			await load();
 		} catch (cause) {
-			message = cause instanceof Error ? cause.message : String(cause);
+			message = authError(cause, $locale, 'error');
 		}
 	}
 	async function toggleRegistration() {
@@ -88,12 +103,45 @@
 			registrationBusy = false;
 		}
 	}
+	async function savePasswordPolicy(event: SubmitEvent) {
+		event.preventDefault();
+		policyBusy = true;
+		message = '';
+		try {
+			policyOverride = await request<PasswordPolicy>('/api/admin/password-policy', 'PATCH', {
+				minLength: passwordMinimumDraft
+			});
+			await refreshAll();
+			message = t($locale, 'saved');
+		} catch (cause) {
+			message = authError(cause, $locale, 'error');
+		} finally {
+			policyBusy = false;
+		}
+	}
+	async function saveContactEmail(event: SubmitEvent) {
+		event.preventDefault();
+		contactBusy = true;
+		message = '';
+		try {
+			const updated = await request<typeof data.adminContact>('/api/admin/contact-email', 'PATCH', {
+				email: contactEmailDraft
+			});
+			contactOverride = updated;
+			contactEmailDraft = updated.overrideEmail ?? '';
+			message = t($locale, 'saved');
+		} catch (cause) {
+			message = authError(cause, $locale, 'error');
+		} finally {
+			contactBusy = false;
+		}
+	}
 	async function toggleAdmin(user: User) {
 		try {
 			await request(`/api/users/${user.id}`, 'PATCH', { isAdmin: !user.isAdmin });
 			await load();
 		} catch (cause) {
-			message = cause instanceof Error ? cause.message : String(cause);
+			message = authError(cause, $locale, 'error');
 		}
 	}
 	async function changePassword(event: SubmitEvent) {
@@ -105,7 +153,7 @@
 			resetPassword = '';
 			message = t($locale, 'saved');
 		} catch (cause) {
-			message = cause instanceof Error ? cause.message : String(cause);
+			message = authError(cause, $locale, 'error');
 		}
 	}
 	async function remove(user: User) {
@@ -188,6 +236,38 @@
 			{t($locale, 'resetRegistrationCounter')}
 		</button>
 	</section>
+	<section class="card" style="margin-bottom:1rem">
+		<h2>{t($locale, 'passwordPolicy')}</h2>
+		<p class="muted">{t($locale, 'passwordPolicyHelp')}</p>
+		<form onsubmit={savePasswordPolicy}>
+			<label>
+				{t($locale, 'passwordMinimumLength')}<input
+					type="number"
+					min="8"
+					max="64"
+					step="1"
+					bind:value={passwordMinimumDraft}
+					required
+				/>
+			</label>
+			<button type="submit" disabled={policyBusy}>{t($locale, 'save')}</button>
+		</form>
+	</section>
+	<section class="card" style="margin-bottom:1rem">
+		<h2>{t($locale, 'adminContactEmail')}</h2>
+		<p class="muted">{t($locale, 'adminContactEmailHelp')}</p>
+		<form onsubmit={saveContactEmail}>
+			<label>
+				{t($locale, 'email')}<input
+					type="email"
+					autocomplete="email"
+					bind:value={contactEmailDraft}
+				/>
+			</label>
+			<button type="submit" disabled={contactBusy}>{t($locale, 'save')}</button>
+		</form>
+		<p class="muted">{t($locale, 'adminContactEmailEffective')}: {contact.effectiveEmail ?? '—'}</p>
+	</section>
 	<div class="grid-two">
 		<section class="card">
 			<h2>{t($locale, 'newUser')}</h2>
@@ -208,7 +288,7 @@
 					{t($locale, 'password')}<input
 						type="password"
 						autocomplete="new-password"
-						minlength="12"
+						minlength={policy.minLength}
 						bind:value={password}
 						required
 					/>
@@ -259,7 +339,7 @@
 					<label>
 						{t($locale, 'newPassword')}<input
 							type="password"
-							minlength="12"
+							minlength={policy.minLength}
 							autocomplete="new-password"
 							bind:value={resetPassword}
 							required

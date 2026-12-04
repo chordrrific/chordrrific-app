@@ -3,7 +3,8 @@ import argon2 from 'argon2';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
 import { PrismaClient } from '../src/lib/server/generated/prisma/client';
 import { databaseUrl } from '../database-url';
-import { cleanEmail, cleanPassword } from '../src/lib/core/validation';
+import { cleanEmail } from '../src/lib/core/validation';
+import { cleanPasswordForPolicy, defaultPasswordPolicy } from '../src/lib/core/password-policy';
 
 const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: databaseUrl() }) });
 
@@ -15,7 +16,11 @@ try {
 			throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD to create the first administrator.');
 		}
 		const email = cleanEmail(process.env.ADMIN_EMAIL);
-		const password = cleanPassword(process.env.ADMIN_PASSWORD);
+		const password = cleanPasswordForPolicy(
+			process.env.ADMIN_PASSWORD,
+			defaultPasswordPolicy,
+			email
+		);
 		await db.user.create({
 			data: { email, passwordHash: await argon2.hash(password), isAdmin: true }
 		});

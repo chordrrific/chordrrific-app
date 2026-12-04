@@ -1,9 +1,11 @@
 import argon2 from 'argon2';
 import { error } from '@sveltejs/kit';
-import { cleanEmail, cleanPassword, ValidationError } from '#lib/core/validation.js';
+import { cleanEmail, ValidationError } from '#lib/core/validation.js';
 import { db } from './db';
 import { mailLanguage, sendAccountSelfDeletedMail } from './auth-mail';
 import { importSampleSongs } from './sample-songs';
+import { cleanNewPassword, verifyStoredPassword } from './password-policy';
+import { requireAdminContactEmail } from './admin-contact';
 
 const publicUser = {
 	id: true,
@@ -18,7 +20,11 @@ export async function authenticate(emailInput: unknown, password: unknown) {
 	const email = cleanEmail(emailInput);
 	if (typeof password !== 'string') error(401, 'Invalid credentials');
 	const user = await db.user.findUnique({ where: { email } });
-	if (!user?.isActive || !user.passwordHash || !(await argon2.verify(user.passwordHash, password)))
+	if (
+		!user?.isActive ||
+		!user.passwordHash ||
+		!(await verifyStoredPassword(user.passwordHash, password))
+	)
 		error(401, 'Invalid credentials');
 	return user;
 }
@@ -31,10 +37,12 @@ export async function createUser(input: Record<string, unknown>) {
 	if (input.isAdmin !== undefined && typeof input.isAdmin !== 'boolean') {
 		throw new ValidationError('isAdmin must be a boolean');
 	}
+	const email = cleanEmail(input.email);
+	const password = await cleanNewPassword(input.password, email);
 	const user = await db.user.create({
 		data: {
-			email: cleanEmail(input.email),
-			passwordHash: await argon2.hash(cleanPassword(input.password)),
+			email,
+			passwordHash: await argon2.hash(password),
 			isAdmin: input.isAdmin === true
 		},
 		select: publicUser
@@ -55,14 +63,14 @@ export async function changeOwnPassword(userId: string, current: unknown, next: 
 	if (
 		!user.passwordHash ||
 		typeof current !== 'string' ||
-		!(await argon2.verify(user.passwordHash, current))
+		!(await verifyStoredPassword(user.passwordHash, current))
 	) {
 		error(403, 'Current password is incorrect');
 	}
 	await db.$transaction([
 		db.user.update({
 			where: { id: userId },
-			data: { passwordHash: await argon2.hash(cleanPassword(next)) }
+			data: { passwordHash: await argon2.hash(await cleanNewPassword(next, user.email)) }
 		}),
 		db.session.deleteMany({ where: { userId } })
 	]);
@@ -73,9 +81,15 @@ export async function updateUser(id: string, input: Record<string, unknown>) {
 		throw new ValidationError('isAdmin must be a boolean');
 	}
 	const requestedAdmin = typeof input.isAdmin === 'boolean' ? input.isAdmin : undefined;
-	const passwordHash =
-		input.password === undefined ? undefined : await argon2.hash(cleanPassword(input.password));
 	const email = input.email === undefined ? undefined : cleanEmail(input.email);
+	const currentEmail =
+		input.password !== undefined && !email
+			? (await db.user.findUnique({ where: { id }, select: { email: true } }))?.email
+			: undefined;
+	const passwordHash =
+		input.password === undefined
+			? undefined
+			: await argon2.hash(await cleanNewPassword(input.password, email ?? currentEmail));
 	return db.$transaction(async (tx) => {
 		const target = await tx.user.findUnique({ where: { id } });
 		if (!target) error(404, 'User not found');
@@ -109,15 +123,11 @@ export async function deleteUser(id: string) {
 export async function deleteOwnAccount(id: string, origin: string) {
 	const deleted = await deleteUser(id);
 	try {
-		const contact = await db.user.findFirst({
-			where: { isAdmin: true, id: { not: id } },
-			select: { email: true }
-		});
-		if (!contact) throw new Error('No administrator contact remains');
+		const contactEmail = await requireAdminContactEmail();
 		await sendAccountSelfDeletedMail(
 			deleted.email,
 			mailLanguage(deleted.preferredLocale, null),
-			contact.email,
+			contactEmail,
 			origin
 		);
 		return { ok: true, notificationSent: true };

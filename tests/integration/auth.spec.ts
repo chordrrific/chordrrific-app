@@ -37,11 +37,15 @@ import {
 	requestOwnEmailVerification,
 	requestPasswordReset
 } from '../../src/lib/server/self-registration';
-import { authenticate, createUser } from '../../src/lib/server/users';
+import { authenticate, changeOwnPassword, createUser } from '../../src/lib/server/users';
+import { passwordPolicy, setPasswordMinLength } from '../../src/lib/server/password-policy';
+import { adminContactSettings, setAdminContactEmail } from '../../src/lib/server/admin-contact';
+import { PATCH as patchAdminContact } from '../../src/routes/api/admin/contact-email/+server';
 import {
 	PATCH as patchRegistration,
 	POST as postRegistration
 } from '../../src/routes/api/admin/registration/+server';
+import { PATCH as patchPasswordPolicy } from '../../src/routes/api/admin/password-policy/+server';
 import { POST as postVerifyEmail } from '../../src/routes/api/auth/verify-email/+server';
 import { POST as postResetPassword } from '../../src/routes/api/auth/reset-password/+server';
 import { PATCH as patchLocale } from '../../src/routes/api/auth/locale/+server';
@@ -50,6 +54,7 @@ import { DELETE as deleteOwnAccountRequest } from '../../src/routes/api/account/
 
 const origin = 'http://localhost:3000';
 const password = 'integration-password-123';
+const originalSmtpFrom = process.env.SMTP_FROM;
 
 function lastMailToken(): string {
 	const token = vi.mocked(sendAuthMail).mock.lastCall?.[2];
@@ -58,6 +63,7 @@ function lastMailToken(): string {
 }
 
 beforeEach(async () => {
+	process.env.SMTP_FROM = 'Chordrrific <no-reply@example.test>';
 	vi.mocked(sendAuthMail).mockClear();
 	vi.mocked(sendWelcomeMail).mockClear();
 	vi.mocked(sendAccountDeletedMail).mockReset();
@@ -65,14 +71,105 @@ beforeEach(async () => {
 	await setRegistrationLimit(0);
 	await resetRegistrationCount();
 	await setRegistrationOpen(true);
+	await setPasswordMinLength(15);
+	await setAdminContactEmail('');
 });
 
 afterAll(async () => {
+	if (originalSmtpFrom === undefined) delete process.env.SMTP_FROM;
+	else process.env.SMTP_FROM = originalSmtpFrom;
 	await setRegistrationOpen(true);
 	await db.$disconnect();
 });
 
 describe('self-registration and account access', () => {
+	it('uses the SMTP sender by default and lets only administrators override the contact email', async () => {
+		expect(await adminContactSettings()).toEqual({
+			overrideEmail: null,
+			effectiveEmail: 'no-reply@example.test'
+		});
+		const url = new URL('/api/admin/contact-email', origin);
+		type ContactEvent = Parameters<typeof patchAdminContact>[0];
+		const request = new Request(url, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ email: 'Help@Example.com' })
+		});
+		await expect(
+			patchAdminContact({ request, url, locals: { user: null } } as ContactEvent)
+		).rejects.toMatchObject({ status: 401 });
+		await expect(
+			patchAdminContact({ request, url, locals: { user: { isAdmin: false } } } as ContactEvent)
+		).rejects.toMatchObject({ status: 403 });
+		const response = await patchAdminContact({
+			request,
+			url,
+			locals: { user: { isAdmin: true } }
+		} as ContactEvent);
+		expect(await response.json()).toEqual({
+			overrideEmail: 'help@example.com',
+			effectiveEmail: 'help@example.com'
+		});
+		const invalidRequest = new Request(url, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ email: 'bad@example.com,other@example.com' })
+		});
+		await expect(
+			patchAdminContact({
+				request: invalidRequest,
+				url,
+				locals: { user: { isAdmin: true } }
+			} as ContactEvent)
+		).rejects.toMatchObject({ status: 400 });
+		expect((await setAdminContactEmail('')).effectiveEmail).toBe('no-reply@example.test');
+	});
+
+	it('lets only administrators change the password minimum and applies it to new passwords', async () => {
+		const legacy = await createUser({ email: 'legacy-policy@example.com', password });
+		const url = new URL('/api/admin/password-policy', origin);
+		type PolicyEvent = Parameters<typeof patchPasswordPolicy>[0];
+		const request = new Request(url, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ minLength: 20 })
+		});
+		await expect(
+			patchPasswordPolicy({ request, url, locals: { user: null } } as PolicyEvent)
+		).rejects.toMatchObject({ status: 401 });
+		await expect(
+			patchPasswordPolicy({ request, url, locals: { user: { isAdmin: false } } } as PolicyEvent)
+		).rejects.toMatchObject({ status: 403 });
+		const response = await patchPasswordPolicy({
+			request,
+			url,
+			locals: { user: { isAdmin: true } }
+		} as PolicyEvent);
+		expect(await response.json()).toEqual({ minLength: 20 });
+		expect(await passwordPolicy()).toEqual({ minLength: 20 });
+		const tooShort = 'a reasonable phrase';
+		await expect(
+			registerWithEmail('new-policy@example.com', tooShort, origin, 'es', 'policy-ip')
+		).rejects.toThrow('Password is too short');
+		await expect(
+			createUser({ email: 'admin-policy@example.com', password: tooShort })
+		).rejects.toThrow('Password is too short');
+		await expect(changeOwnPassword(legacy.id, password, tooShort)).rejects.toThrow(
+			'Password is too short'
+		);
+		expect((await authenticate(legacy.email, password)).id).toBe(legacy.id);
+		await requestOwnEmailVerification(legacy.id, origin, 'es');
+		await confirmEmail(lastMailToken(), origin);
+		await requestPasswordReset(legacy.email, origin, 'es', 'policy-reset-ip');
+		const token = lastMailToken();
+		await expect(confirmPasswordReset(token, tooShort, tooShort)).rejects.toThrow(
+			'Password is too short'
+		);
+		const acceptable = 'a sufficiently long unique phrase';
+		await confirmPasswordReset(token, acceptable, acceptable);
+		expect((await authenticate(legacy.email, acceptable)).id).toBe(legacy.id);
+		await expect(setPasswordMinLength(7)).rejects.toThrow();
+	});
 	it('signs in immediately after password-confirmed registration', async () => {
 		await registerWithEmail(
 			'immediate-login@example.com',
@@ -453,7 +550,7 @@ describe('self-registration and account access', () => {
 		expect(sendAccountDeletedMail).toHaveBeenCalledWith(
 			user.email,
 			'en',
-			'contact@example.com',
+			'no-reply@example.test',
 			origin
 		);
 		expect(await db.user.findUnique({ where: { id: user.id } })).toBeNull();
@@ -492,10 +589,7 @@ describe('self-registration and account access', () => {
 		await db.session.create({
 			data: { id: 'self-delete-session', userId: user.id, secretHash: 'secret' }
 		});
-		const contact = await db.user.findFirstOrThrow({
-			where: { isAdmin: true, id: { not: user.id } },
-			select: { email: true }
-		});
+		await setAdminContactEmail('support@example.test');
 		const url = new URL('/api/account', origin);
 		type DeleteOwnEvent = Parameters<typeof deleteOwnAccountRequest>[0];
 		const response = await deleteOwnAccountRequest({
@@ -507,7 +601,7 @@ describe('self-registration and account access', () => {
 		expect(sendAccountSelfDeletedMail).toHaveBeenCalledWith(
 			user.email,
 			'en',
-			contact.email,
+			'support@example.test',
 			origin
 		);
 		expect(await db.user.findUnique({ where: { id: user.id } })).toBeNull();

@@ -14,13 +14,6 @@ export function cleanEmail(value: unknown): string {
 	return email;
 }
 
-export function cleanPassword(value: unknown): string {
-	if (typeof value !== 'string' || value.length < 12 || value.length > 256) {
-		throw new ValidationError('Password must contain 12–256 characters');
-	}
-	return value;
-}
-
 export function cleanSongContent(value: unknown): string {
 	if (typeof value !== 'string' || value.length > 200_000) {
 		throw new ValidationError('ChordPro content must be at most 200,000 characters');

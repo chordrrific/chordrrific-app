@@ -50,7 +50,7 @@
 				{t($locale, 'newPassword')}<input
 					type="password"
 					autocomplete="new-password"
-					minlength="12"
+					minlength={page.data.passwordPolicy.minLength}
 					bind:value={password}
 					required
 				/>
@@ -59,11 +59,17 @@
 				{t($locale, 'confirmNewPassword')}<input
 					type="password"
 					autocomplete="new-password"
-					minlength="12"
+					minlength={page.data.passwordPolicy.minLength}
 					bind:value={passwordConfirmation}
 					required
 				/>
 			</label>
+			<p class="muted">
+				{t($locale, 'passwordRequirement').replace(
+					'{min}',
+					String(page.data.passwordPolicy.minLength)
+				)}
+			</p>
 			<button class="primary" disabled={busy}>{t($locale, 'save')}</button>
 		</form>
 	{/if}

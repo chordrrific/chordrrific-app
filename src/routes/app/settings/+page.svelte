@@ -59,7 +59,7 @@
 			await refreshAll();
 			await goto(resolve('/login'));
 		} catch (cause) {
-			message = cause instanceof Error ? cause.message : String(cause);
+			message = authError(cause, $locale, 'error');
 		}
 	}
 	async function removeAccount() {
@@ -122,11 +122,14 @@
 				{t($locale, 'newPassword')}<input
 					type="password"
 					autocomplete="new-password"
-					minlength="12"
+					minlength={data.passwordPolicy.minLength}
 					bind:value={newPassword}
 					required
 				/>
 			</label>
+			<p class="muted">
+				{t($locale, 'passwordRequirement').replace('{min}', String(data.passwordPolicy.minLength))}
+			</p>
 			<button class="primary">{t($locale, 'changePassword')}</button>
 		</form>{:else}
 		<p>{t($locale, 'noPasswordYet')}</p>

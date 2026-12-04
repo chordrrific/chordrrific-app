@@ -45,6 +45,8 @@ model SiteSettings {
   registrationOpen Boolean @default(true)
   registrationLimit Int     @default(0)
   registrationCount Int     @default(0)
+  passwordMinLength Int     @default(15)
+  adminContactEmail String?
 }
 
 model AuthToken {

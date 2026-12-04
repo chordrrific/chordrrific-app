@@ -75,11 +75,17 @@
 					{t($locale, 'password')}<input
 						type="password"
 						autocomplete="new-password"
-						minlength="12"
+						minlength={data.passwordPolicy.minLength}
 						bind:value={password}
 						required
 					/>
 				</label>
+				<p class="muted">
+					{t($locale, 'passwordRequirement').replace(
+						'{min}',
+						String(data.passwordPolicy.minLength)
+					)}
+				</p>
 				<button class="primary" disabled={busy}>{t($locale, 'createAccount')}</button>
 			</form>
 		{:else}

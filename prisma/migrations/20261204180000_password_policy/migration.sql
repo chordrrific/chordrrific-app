@@ -1,0 +1,1 @@
+ALTER TABLE "SiteSettings" ADD COLUMN "passwordMinLength" INTEGER NOT NULL DEFAULT 15;

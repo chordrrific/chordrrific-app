@@ -15,7 +15,10 @@ const messages: Record<string, TranslationKey> = {
 	'Email registration is not configured': 'emailRegistrationUnavailable',
 	'Email delivery is not configured': 'emailUnavailable',
 	'Could not send email. Try again later.': 'emailUnavailable',
-	'Google sign-in is not configured': 'googleUnavailable'
+	'Google sign-in is not configured': 'googleUnavailable',
+	'Password is too short': 'passwordTooShort',
+	'Password is too long': 'passwordTooLong',
+	'Password is too common or predictable': 'passwordTooCommon'
 };
 
 export function authError(cause: unknown, language: Locale, fallback: TranslationKey): string {

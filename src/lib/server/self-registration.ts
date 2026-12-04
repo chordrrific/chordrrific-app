@@ -1,12 +1,13 @@
 import argon2 from 'argon2';
 import { error } from '@sveltejs/kit';
-import { cleanEmail, cleanPassword, ValidationError } from '#lib/core/validation.js';
+import { cleanEmail, ValidationError } from '#lib/core/validation.js';
 import { checkAuthLimit } from './auth-limits';
 import { mailAvailable, mailLanguage, sendAuthMail, MailUnavailableError } from './auth-mail';
 import { hashAuthToken, issueAuthToken } from './auth-tokens';
 import { db } from './db';
 import { verifyGoogleCredential } from './google-identity';
 import { completeNewAccount } from './new-account';
+import { cleanNewPassword, verifyStoredPassword } from './password-policy';
 import {
 	countPublicRegistration,
 	registrationIsOpen,
@@ -26,7 +27,7 @@ export async function registerWithEmail(
 	clientAddress: string
 ): Promise<void> {
 	const email = cleanEmail(emailInput);
-	const password = cleanPassword(passwordInput);
+	const password = await cleanNewPassword(passwordInput, email);
 	if (!(await registrationIsOpen())) error(403, 'Registration is closed');
 	if (!mailAvailable()) throw new MailUnavailableError('Email registration is not configured');
 	await checkAuthLimit('register-ip', clientAddress, 10, hour);
@@ -94,7 +95,7 @@ export async function confirmEmail(
 	if (preflight.pendingPasswordHash) {
 		if (
 			typeof passwordInput !== 'string' ||
-			!(await argon2.verify(preflight.pendingPasswordHash, passwordInput))
+			!(await verifyStoredPassword(preflight.pendingPasswordHash, passwordInput))
 		) {
 			error(401, 'Registration password does not match');
 		}
@@ -179,10 +180,29 @@ export async function confirmPasswordReset(
 	if (typeof tokenInput !== 'string' || tokenInput.length < 20 || tokenInput.length > 200) {
 		error(400, 'Invalid or expired link');
 	}
-	const password = cleanPassword(passwordInput);
-	if (password !== passwordConfirmationInput) throw new ValidationError('Passwords do not match');
-	const passwordHash = await argon2.hash(password);
 	const tokenHash = hashAuthToken(tokenInput);
+	const preflight = await db.authToken.findUnique({
+		where: { tokenHash },
+		include: { user: true }
+	});
+	if (
+		!preflight ||
+		preflight.kind !== 'reset-password' ||
+		preflight.expiresAt <= new Date() ||
+		!preflight.user.isActive ||
+		!preflight.user.emailVerifiedAt
+	) {
+		error(400, 'Invalid or expired link');
+	}
+	const password = await cleanNewPassword(passwordInput, preflight.user.email);
+	if (
+		password !==
+		(typeof passwordConfirmationInput === 'string'
+			? passwordConfirmationInput.normalize('NFC')
+			: passwordConfirmationInput)
+	)
+		throw new ValidationError('Passwords do not match');
+	const passwordHash = await argon2.hash(password);
 	return db.$transaction(async (tx) => {
 		const token = await tx.authToken.findUnique({
 			where: { tokenHash },
