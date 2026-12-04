@@ -28,7 +28,7 @@ async function convertFile(providerId: string, file: File): Promise<string> {
 export async function importSongsWithReport(
 	files: readonly File[],
 	language: Locale
-): Promise<number> {
+): Promise<string | null> {
 	try {
 		const providers = await request<FileImporterRegistration[]>('/api/import/providers').catch(
 			(): FileImporterRegistration[] => []
@@ -41,6 +41,11 @@ export async function importSongsWithReport(
 		);
 		const imported = results.filter((result) => result.status === 'imported').length;
 		const failed = results.length - imported;
+		let lastSongId: string | null = null;
+		for (const result of results) {
+			if (result.status === 'imported' && result.songIds.length)
+				lastSongId = result.songIds[result.songIds.length - 1];
+		}
 		const report = results
 			.map((result) =>
 				result.status === 'imported'
@@ -54,13 +59,13 @@ export async function importSongsWithReport(
 			`${t(language, 'importedCount')}: ${imported} · ${t(language, 'failedCount')}: ${failed}`,
 			body
 		);
-		return imported;
+		return lastSongId;
 	} catch (cause) {
 		void notify(
 			'error',
 			t(language, 'importSummary'),
 			cause instanceof Error ? cause.message : String(cause)
 		);
-		return 0;
+		return null;
 	}
 }

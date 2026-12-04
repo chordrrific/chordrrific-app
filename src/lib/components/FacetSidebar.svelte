@@ -2,15 +2,30 @@
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Facet, FacetKey, FacetSelection, FacetValue } from '#lib/client/library.js';
 	import Icon from './Icon.svelte';
-	let { facets, active, modifierHeld, pinned, expanded, onChoose, onPin, onExpand } = $props<{
+	let {
+		facets,
+		active,
+		modifierHeld,
+		pinned,
+		expanded,
+		expandedValues,
+		onChoose,
+		onPin,
+		onExpand,
+		onExpandValue,
+		revealValue
+	} = $props<{
 		facets: Facet[];
 		active: FacetSelection[];
 		modifierHeld: boolean;
 		pinned: FacetKey[];
 		expanded: FacetKey[];
+		expandedValues: string[];
 		onChoose: (key: FacetKey, value: string | undefined, additive: boolean) => void;
 		onPin: (key: FacetKey) => void;
 		onExpand: (key: FacetKey) => void;
+		onExpandValue: (key: FacetKey, value: string) => void;
+		revealValue?: { key: FacetKey; value: string } | null;
 	}>();
 	let ordered = $derived(
 		[...facets].sort((a, b) => {
@@ -22,16 +37,31 @@
 			return facets.indexOf(a) - facets.indexOf(b);
 		})
 	);
-	let expandedValues = $state<string[]>([]);
 	function valueId(key: FacetKey, value: string): string {
 		return `${key}:${value}`;
 	}
 	function toggleValue(key: FacetKey, value: string): void {
-		const id = valueId(key, value);
-		expandedValues = expandedValues.includes(id)
-			? expandedValues.filter((entry) => entry !== id)
-			: [...expandedValues, id];
+		onExpandValue(key, value);
 	}
+	let valueElements: Record<string, HTMLElement> = {};
+	function registerValueElement(node: HTMLElement, id: string): { destroy(): void } {
+		valueElements[id] = node;
+		return { destroy: () => delete valueElements[id] };
+	}
+	let lastRevealed: string | null = null;
+	$effect(() => {
+		if (!revealValue) return;
+		const id = valueId(revealValue.key, revealValue.value);
+		if (id === lastRevealed) return;
+		lastRevealed = id;
+		let attempts = 0;
+		const attempt = (): void => {
+			const el = valueElements[id];
+			if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+			else if (attempts++ < 50) requestAnimationFrame(attempt);
+		};
+		attempt();
+	});
 	function visibleValue(key: FacetKey, parent?: string): boolean {
 		if (!parent) return true;
 		return (
@@ -115,6 +145,7 @@
 			{#if expanded.includes(facet.key)}<ul class="facet-values">
 					{#each facet.values as entry (entry.value)}
 						{#if visibleValue(facet.key, entry.parent)}<li
+								use:registerValueElement={valueId(facet.key, entry.value)}
 								class:date-value={entry.depth !== undefined}
 								style:padding-left={`${(entry.depth ?? 0) * 0.85}rem`}
 							>
@@ -157,7 +188,9 @@
 											event.ctrlKey || event.metaKey || modifierHeld
 										)}
 								>
-									<span class="facet-name">{entry.value}</span><span class="facet-count">
+									<span class="facet-name">{entry.label ?? entry.value}</span><span
+										class="facet-count"
+									>
 										{entry.count}
 									</span>
 								</button>

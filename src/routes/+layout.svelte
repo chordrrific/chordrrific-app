@@ -98,6 +98,7 @@
 		try {
 			const imported = await importSongsWithReport(files, $locale);
 			if (imported) {
+				sessionStorage.setItem('chordrrific-select-import-songId', imported);
 				refreshCatalog();
 				if (window.location.pathname.replace(/\/$/, '') !== resolve('/app'))
 					await goto(resolve('/app'));

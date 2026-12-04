@@ -59,6 +59,7 @@ export interface FacetValue {
 	count: number;
 	depth?: number;
 	parent?: string;
+	label?: string;
 }
 export interface Facet {
 	key: FacetKey;
@@ -78,7 +79,7 @@ function isDateFacet(key: FacetKey): key is DateFacetKey {
 	return dateFacetKeys.some((dateKey) => dateKey === key);
 }
 
-function dateValues(value: string | null, seconds: boolean, timeZone: string): string[] {
+export function dateValues(value: string | null, seconds: boolean, timeZone: string): string[] {
 	if (!value) return [];
 	const date = new Date(value);
 	if (Number.isNaN(date.getTime())) return [];
@@ -104,18 +105,15 @@ function dateValues(value: string | null, seconds: boolean, timeZone: string): s
 	const month = `${year}-${parts.month}`;
 	const day = `${month}-${parts.day}`;
 	if (!seconds) return [year, month, day];
-	const hour = `${day} ${parts.hour}`;
-	const minute = `${hour}:${parts.minute}`;
-	return [year, month, day, hour, minute, `${minute}:${parts.second}`];
+	return [year, month, day, `${day} ${parts.hour}:${parts.minute}:${parts.second}`];
 }
 
 function dateValueParent(value: string): string | undefined {
-	if (value.length === 4) return undefined;
-	if (value.length === 7) return value.slice(0, 4);
-	if (value.length === 10) return value.slice(0, 7);
-	if (value.length === 13) return value.slice(0, 10);
-	if (value.length === 16) return value.slice(0, 13);
-	return value.slice(0, 16);
+	if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) return value.slice(0, 10);
+	if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.slice(0, 7);
+	if (/^\d{4}-\d{2}$/.test(value)) return value.slice(0, 4);
+	if (/^\d{4}$/.test(value)) return undefined;
+	return undefined;
 }
 
 export function songValues(song: Song, key: FacetKey, timeZone = 'UTC'): string[] {
@@ -154,7 +152,16 @@ export function libraryFacets(songs: readonly Song[], timeZone = 'UTC'): Facet[]
 		if (isDateFacet(key)) {
 			for (const entry of values) {
 				entry.parent = dateValueParent(entry.value);
-				entry.depth = entry.parent ? (entry.value.match(/[- :]/g)?.length ?? 0) : 0;
+				entry.depth = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(entry.value)
+					? 3
+					: /^\d{4}-\d{2}-\d{2}$/.test(entry.value)
+						? 2
+						: /^\d{4}-\d{2}$/.test(entry.value)
+							? 1
+							: /^\d{4}$/.test(entry.value)
+								? 0
+								: 0;
+				if (key === 'importationDate' && entry.depth === 3) entry.label = entry.value.slice(11);
 			}
 		}
 		return [{ key, count, values }];

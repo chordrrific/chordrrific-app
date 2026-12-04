@@ -8,6 +8,7 @@
 		createSongSearch,
 		contextualLibraryFacets,
 		cycleFacet,
+		dateValues,
 		libraryFacets,
 		retainAvailableFacets,
 		selectFacet,
@@ -62,6 +63,8 @@
 	let filters = $state<FacetSelection[]>([]);
 	let pinned = $state<FacetKey[]>([]);
 	let expanded = $state<FacetKey[]>([]);
+	let expandedValueIds = $state<string[]>([]);
+	let revealValue = $state<{ key: FacetKey; value: string } | null>(null);
 	let sidebarOpen = $state(false);
 	let modifierHeld = $state(false);
 	let selectedIds = $state<string[]>([]);
@@ -219,6 +222,7 @@
 					libraryFacets(loadedSongs, data.user?.timeZone ?? 'UTC')
 				);
 			selectedIds = selectedIds.filter((id) => songs.some((song) => song.id === id));
+			applyImportIntent();
 		} catch (cause) {
 			void notify(
 				'error',
@@ -226,6 +230,33 @@
 				cause instanceof Error ? cause.message : String(cause)
 			);
 		}
+	}
+	function applyImportIntent(): void {
+		const stored =
+			typeof sessionStorage !== 'undefined'
+				? sessionStorage.getItem('chordrrific-select-import-songId')
+				: null;
+		if (!stored) return;
+		const song = songs.find((item) => item.id === stored);
+		if (!song || !song.importedAt) {
+			sessionStorage.removeItem('chordrrific-select-import-songId');
+			return;
+		}
+		const values = dateValues(song.importedAt, true, data.user?.timeZone ?? 'UTC');
+		const timestamp = values[values.length - 1];
+		if (!timestamp) {
+			sessionStorage.removeItem('chordrrific-select-import-songId');
+			return;
+		}
+		filters = [{ key: 'importationDate', value: timestamp, mode: 'include' }];
+		expanded = expanded.includes('importationDate') ? expanded : [...expanded, 'importationDate'];
+		expandedValueIds = [
+			`importationDate:${timestamp.slice(0, 4)}`,
+			`importationDate:${timestamp.slice(0, 7)}`,
+			`importationDate:${timestamp.slice(0, 10)}`
+		];
+		revealValue = { key: 'importationDate', value: timestamp };
+		sessionStorage.removeItem('chordrrific-select-import-songId');
 	}
 	onMount(() => {
 		initEditorZoom();
@@ -272,6 +303,12 @@
 		expanded = expanded.includes(key)
 			? expanded.filter((item) => item !== key)
 			: [...expanded, key];
+	}
+	function toggleExpandedValue(key: FacetKey, value: string): void {
+		const id = `${key}:${value}`;
+		expandedValueIds = expandedValueIds.includes(id)
+			? expandedValueIds.filter((entry) => entry !== id)
+			: [...expandedValueIds, id];
 	}
 	function touchBegin(event: TouchEvent) {
 		if (window.innerWidth > 800 || modalOpen) return;
@@ -876,9 +913,12 @@
 			{modifierHeld}
 			{pinned}
 			{expanded}
+			expandedValues={expandedValueIds}
 			onChoose={chooseFacet}
 			onPin={togglePin}
 			onExpand={toggleExpanded}
+			onExpandValue={toggleExpandedValue}
+			{revealValue}
 		/>
 	</aside>
 	<section class="library-main">

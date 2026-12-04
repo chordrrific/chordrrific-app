@@ -1,4 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { db } from '../../src/lib/server/db';
 import { createUser, deleteUser, updateUser } from '../../src/lib/server/users';
 import {
@@ -14,6 +16,7 @@ import {
 	createTag,
 	deleteSong,
 	getSong,
+	listCollections,
 	listSongs,
 	setCollectionSongs,
 	setSongTags,
@@ -23,12 +26,31 @@ import { importPreparedSongs } from '../../src/lib/server/song-import';
 import { classifySongs } from '../../src/lib/server/classification';
 import { updateOwnPreferences } from '../../src/lib/server/user-preferences';
 import { defaultUserPreferences } from '../../src/lib/core/user-preferences';
+import { prepareImportedChordPro } from '../../src/lib/core/song-import';
 
 afterAll(async () => {
 	await db.$disconnect();
 });
 
 describe('SQLite integration', () => {
+	it('keeps the order from the Spanish sample ChordPro file in a new collection', async () => {
+		const owner = await createUser({
+			email: 'sample-order@example.com',
+			password: 'long-test-password-order'
+		});
+		const source = readFileSync(join(process.cwd(), 'samples/es/samples.chordpro'), 'utf8');
+		const songs = prepareImportedChordPro(source, 'samples');
+		await importPreparedSongs(owner.id, { songs });
+		const collection = (await listCollections(owner.id)).find(
+			(item) => item.name === 'Chordrrific'
+		);
+		expect(collection?.songs.map((entry) => [entry.position, entry.song.title])).toEqual([
+			[0, 'ChordPro Básico'],
+			[1, 'Importar canciones de PDF'],
+			[2, 'Burrito Sabanero']
+		]);
+		await deleteUser(owner.id);
+	});
 	it('classifies songs across tags and collections in one transaction', async () => {
 		const owner = await createUser({
 			email: 'classify-owner@example.com',
