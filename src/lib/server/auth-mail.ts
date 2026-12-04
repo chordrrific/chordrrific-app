@@ -8,14 +8,17 @@ export type MailLanguage = 'es' | 'en';
 export type AuthMailKind = 'verify-email' | 'reset-password';
 export type VerificationMethod = 'email' | 'google' | 'existing';
 
+function templatesDirectory(): string {
+	return process.env.AUTH_EMAIL_TEMPLATES_DIR || join(process.cwd(), 'email-templates');
+}
+
 async function loadTemplate(
 	name: string,
 	language: MailLanguage
 ): Promise<{ subject: string; text: string }> {
-	const directory = process.env.AUTH_EMAIL_TEMPLATES_DIR || join(process.cwd(), 'email-templates');
 	let template: string;
 	try {
-		template = await readFile(join(directory, language, `${name}.txt`), 'utf8');
+		template = await readFile(join(templatesDirectory(), language, `${name}.txt`), 'utf8');
 	} catch {
 		console.error('Authentication email template could not be read:', language, name);
 		throw new MailUnavailableError('Authentication email template is unavailable');
@@ -26,6 +29,15 @@ async function loadTemplate(
 		throw new MailUnavailableError('Authentication email template is invalid');
 	}
 	return { subject: match[1], text: match[2] };
+}
+
+async function loadSignature(): Promise<string> {
+	try {
+		return await readFile(join(templatesDirectory(), 'signature.html'), 'utf8');
+	} catch {
+		console.error('Authentication email signature template could not be read');
+		throw new MailUnavailableError('Authentication email signature template is unavailable');
+	}
 }
 
 export function mailLanguage(value: unknown, acceptLanguage: string | null): MailLanguage {
@@ -114,6 +126,49 @@ export async function renderWelcomeMail(
 	};
 }
 
+function escapeHtml(value: string): string {
+	return value
+		.replaceAll('&', '&amp;')
+		.replaceAll('<', '&lt;')
+		.replaceAll('>', '&gt;')
+		.replaceAll('"', '&quot;');
+}
+
+function linkify(line: string): string {
+	return line.replace(/https?:\/\/[^\s<>"']+/g, (match) => {
+		const trail = /[.,!?]+$/.exec(match)?.[0] ?? '';
+		const url = trail === '' ? match : match.slice(0, -trail.length);
+		return `<a href="${url}">${url}</a>${trail}`;
+	});
+}
+
+export async function renderMailHtml(text: string, origin: string): Promise<string> {
+	const signature = (await loadSignature()).replaceAll('{{origin}}', origin);
+	const paragraphs = text
+		.replace(/\r\n/g, '\n')
+		.trim()
+		.split(/\n\s*\n+/)
+		.map((paragraph) => {
+			const lines = paragraph
+				.split('\n')
+				.map((line) => linkify(escapeHtml(line)))
+				.join('<br />\n');
+			return `<p style="margin: 0 0 12px">${lines}</p>`;
+		})
+		.join('\n');
+	return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+</head>
+<body style="margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.5; color: #041500">
+${paragraphs}
+${signature}
+</body>
+</html>`;
+}
+
 export function mailAvailable(): boolean {
 	const port = Number(process.env.SMTP_PORT);
 	return Boolean(
@@ -127,12 +182,13 @@ export function mailAvailable(): boolean {
 	);
 }
 
-async function sendMail(to: string, subject: string, text: string): Promise<void> {
+async function sendMail(to: string, subject: string, text: string, origin: string): Promise<void> {
 	if (!mailAvailable()) throw new MailUnavailableError('Email delivery is not configured');
 	const port = Number(process.env.SMTP_PORT);
 	if (!Number.isInteger(port) || port < 1 || port > 65535) {
 		throw new MailUnavailableError('SMTP_PORT must be a valid port');
 	}
+	const html = await renderMailHtml(text, origin);
 	const secure = port === 465;
 	const transport = nodemailer.createTransport({
 		host: process.env.SMTP_HOST,
@@ -142,7 +198,7 @@ async function sendMail(to: string, subject: string, text: string): Promise<void
 		auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
 	});
 	try {
-		await transport.sendMail({ from: process.env.SMTP_FROM, to, subject, text });
+		await transport.sendMail({ from: process.env.SMTP_FROM, to, subject, text, html });
 	} catch {
 		console.error('Authentication email delivery failed');
 		throw new MailUnavailableError('Could not send email. Try again later.');
@@ -168,25 +224,27 @@ export async function sendAuthMail(
 		verificationMethod,
 		url.toString()
 	);
-	await sendMail(to, subject, text);
+	await sendMail(to, subject, text, origin);
 }
 
 export async function sendAccountDeletedMail(
 	to: string,
 	language: MailLanguage,
-	contactEmail: string
+	contactEmail: string,
+	origin: string
 ): Promise<void> {
 	const { subject, text } = await renderAccountDeletedMail(language, contactEmail);
-	await sendMail(to, subject, text);
+	await sendMail(to, subject, text, origin);
 }
 
 export async function sendAccountSelfDeletedMail(
 	to: string,
 	language: MailLanguage,
-	contactEmail: string
+	contactEmail: string,
+	origin: string
 ): Promise<void> {
 	const { subject, text } = await renderAccountSelfDeletedMail(language, contactEmail);
-	await sendMail(to, subject, text);
+	await sendMail(to, subject, text, origin);
 }
 
 export async function sendWelcomeMail(
@@ -196,5 +254,5 @@ export async function sendWelcomeMail(
 ): Promise<void> {
 	const url = new URL('/app', origin);
 	const { subject, text } = await renderWelcomeMail(language, url.toString());
-	await sendMail(to, subject, text);
+	await sendMail(to, subject, text, origin);
 }

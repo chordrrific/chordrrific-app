@@ -24,7 +24,8 @@ export const DELETE: RequestHandler = (event) =>
 			await sendAccountDeletedMail(
 				deleted.email,
 				mailLanguage(deleted.preferredLocale, null),
-				contactEmail
+				contactEmail,
+				event.url.origin
 			);
 			return { ok: true, notificationSent: true };
 		} catch (cause) {

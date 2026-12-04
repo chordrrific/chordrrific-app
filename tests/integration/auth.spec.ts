@@ -450,7 +450,12 @@ describe('self-registration and account access', () => {
 			locals: { user: { id: 'admin', email: 'contact@example.com', isAdmin: true } }
 		} as DeleteEvent);
 		expect(await response.json()).toEqual({ ok: true, notificationSent: true });
-		expect(sendAccountDeletedMail).toHaveBeenCalledWith(user.email, 'en', 'contact@example.com');
+		expect(sendAccountDeletedMail).toHaveBeenCalledWith(
+			user.email,
+			'en',
+			'contact@example.com',
+			origin
+		);
 		expect(await db.user.findUnique({ where: { id: user.id } })).toBeNull();
 		expect(
 			await db.user.findUnique({ where: { googleSubject: 'deleted-google-subject' } })
@@ -499,7 +504,12 @@ describe('self-registration and account access', () => {
 			locals: { user: { id: user.id, email: user.email, isAdmin: false } }
 		} as DeleteOwnEvent);
 		expect(await response.json()).toEqual({ ok: true, notificationSent: true });
-		expect(sendAccountSelfDeletedMail).toHaveBeenCalledWith(user.email, 'en', contact.email);
+		expect(sendAccountSelfDeletedMail).toHaveBeenCalledWith(
+			user.email,
+			'en',
+			contact.email,
+			origin
+		);
 		expect(await db.user.findUnique({ where: { id: user.id } })).toBeNull();
 		expect(
 			await db.user.findUnique({ where: { googleSubject: 'self-google-subject' } })

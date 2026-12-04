@@ -106,7 +106,7 @@ export async function deleteUser(id: string) {
 	});
 }
 
-export async function deleteOwnAccount(id: string) {
+export async function deleteOwnAccount(id: string, origin: string) {
 	const deleted = await deleteUser(id);
 	try {
 		const contact = await db.user.findFirst({
@@ -117,7 +117,8 @@ export async function deleteOwnAccount(id: string) {
 		await sendAccountSelfDeletedMail(
 			deleted.email,
 			mailLanguage(deleted.preferredLocale, null),
-			contact.email
+			contact.email,
+			origin
 		);
 		return { ok: true, notificationSent: true };
 	} catch (cause) {

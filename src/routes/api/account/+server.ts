@@ -6,5 +6,5 @@ import { deleteOwnAccount } from '#lib/server/users.js';
 export const DELETE: RequestHandler = (event) =>
 	api(event, async () => {
 		const user = requireUser(event);
-		return deleteOwnAccount(user.id);
+		return deleteOwnAccount(user.id, event.url.origin);
 	});
