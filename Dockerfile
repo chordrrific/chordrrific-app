@@ -24,6 +24,7 @@ COPY --from=build /app/email-templates ./email-templates
 COPY --from=build /app/samples ./samples
 COPY --from=build /app/src/lib/server/generated ./src/lib/server/generated
 COPY --from=build /app/src/lib/core/validation.ts ./src/lib/core/validation.ts
+COPY --from=build /app/src/lib/core/password-policy.ts ./src/lib/core/password-policy.ts
 COPY scripts/container-entrypoint.sh /usr/local/bin/chordrrific-entrypoint
 RUN chmod +x /usr/local/bin/chordrrific-entrypoint && mkdir -p /app/data && rm -rf /usr/local/bin/npm /usr/local/bin/npx /usr/local/lib/node_modules/npm
 VOLUME /app/data
