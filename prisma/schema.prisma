@@ -18,6 +18,10 @@ model User {
   isAdmin           Boolean        @default(false)
   exportCollections Boolean        @default(true)
   exportTags        Boolean        @default(true)
+  preserveCreationDate Boolean     @default(true)
+  preserveModificationDate Boolean @default(true)
+  preserveImportationDate Boolean  @default(true)
+  timeZone          String         @default("local")
   defaultNotation   String         @default("solfege")
   accidentalMode    String         @default("sharp")
   defaultInstrument String         @default("guitar")
@@ -114,7 +118,8 @@ model Song {
   pinnedChordsRows Int?
   pinnedChordsScrollGlow Boolean?
   createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  updatedAt        DateTime         @default(now())
+  importedAt       DateTime?
   owner            User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   collections      CollectionSong[]
   tags             SongTag[]

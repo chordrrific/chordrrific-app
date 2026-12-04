@@ -38,11 +38,11 @@ describe('SQLite integration', () => {
 			email: 'classify-other@example.com',
 			password: 'long-test-password-classify'
 		});
-		const first = await createSong(owner.id, {
-			content: '{title: First}\n{tag: Shared}\n{tag: Partial}\n[C]First'
-		});
-		const second = await createSong(owner.id, {
-			content: '{title: Second}\n{tag: Shared}\n[G]Second'
+		const [first, second] = await importPreparedSongs(owner.id, {
+			songs: [
+				{ content: '{title: First}\n{tag: Shared}\n{tag: Partial}\n[C]First', collections: [] },
+				{ content: '{title: Second}\n{tag: Shared}\n[G]Second', collections: [] }
+			]
 		});
 		const foreign = await createSong(other.id, { content: '{title: Foreign}' });
 		const collection = await createCollection(owner.id, { name: 'Prueba' });
@@ -97,16 +97,14 @@ describe('SQLite integration', () => {
 			password: 'long-test-password-classify'
 		});
 		const short = await createSong(owner.id, { content: '{title: Short}' });
-		const prefix = '{title: Long}\n';
-		const longContent = prefix + 'a'.repeat(200_000 - prefix.length);
-		const long = await createSong(owner.id, { content: longContent });
+		const long = await createSong(owner.id, { content: '{title: Long}' });
 		await expect(
 			classifySongs(owner.id, {
 				songIds: [short.id, long.id],
-				tags: { add: ['Rollback'], remove: [] },
+				tags: { add: ['Rollback{invalid}'], remove: [] },
 				collections: { add: ['Rollback'], remove: [] }
 			})
-		).rejects.toThrow('at most 200,000');
+		).rejects.toThrow('braces');
 		expect((await getSong(owner.id, short.id)).content).toBe('{title: Short}');
 		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Rollback' } })).toBe(0);
 		expect(await db.collection.count({ where: { ownerId: owner.id, name: 'Rollback' } })).toBe(0);
@@ -122,16 +120,22 @@ describe('SQLite integration', () => {
 			email: 'metadata-other@example.com',
 			password: 'long-test-password-metadata'
 		});
-		const first = await createSong(owner.id, { content: '{title: One}\n{tag: Shared}' });
-		const second = await createSong(owner.id, { content: '{title: Two}\n{tag: Shared}' });
+		const first = await createSong(owner.id, { content: '{title: One}' });
+		const second = await createSong(owner.id, { content: '{title: Two}' });
+		const tag = await createTag(owner.id, { name: 'Shared' });
+		await setSongTags(owner.id, first.id, [tag.id]);
+		await setSongTags(owner.id, second.id, [tag.id]);
 		const collection = await createCollection(owner.id, { name: 'Shared' });
 		await setCollectionSongs(owner.id, collection.id, [first.id, second.id]);
-		await createSong(other.id, { content: '{title: Other}\n{tag: Shared}' });
+		const otherSong = await createSong(other.id, { content: '{title: Other}' });
+		const otherTag = await createTag(other.id, { name: 'Shared' });
+		await setSongTags(other.id, otherSong.id, [otherTag.id]);
 		await updateSong(owner.id, first.id, { content: '{title: One}' });
+		await setSongTags(owner.id, first.id, []);
 		await setCollectionSongs(owner.id, collection.id, [second.id]);
 		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Shared' } })).toBe(1);
 		expect(await db.collection.count({ where: { id: collection.id } })).toBe(1);
-		await updateSong(owner.id, second.id, { content: '{title: Two}' });
+		await setSongTags(owner.id, second.id, []);
 		expect(await db.tag.count({ where: { ownerId: owner.id, name: 'Shared' } })).toBe(0);
 		expect(await db.tag.count({ where: { ownerId: other.id, name: 'Shared' } })).toBe(1);
 		expect(await setCollectionSongs(owner.id, collection.id, [])).toBeNull();
@@ -145,7 +149,9 @@ describe('SQLite integration', () => {
 			email: 'metadata-deletion@example.com',
 			password: 'long-test-password-metadata'
 		});
-		const song = await createSong(owner.id, { content: '{title: Only}\n{tag: Solo}' });
+		const song = await createSong(owner.id, { content: '{title: Only}' });
+		const tag = await createTag(owner.id, { name: 'Solo' });
+		await setSongTags(owner.id, song.id, [tag.id]);
 		const collection = await createCollection(owner.id, { name: 'Solo' });
 		await setCollectionSongs(owner.id, collection.id, [song.id]);
 		await deleteSong(owner.id, song.id);
@@ -219,6 +225,69 @@ describe('SQLite integration', () => {
 		expect(await db.song.count({ where: { ownerId: owner.id } })).toBe(4);
 		await deleteUser(owner.id);
 		await deleteUser(other.id);
+	});
+
+	it('keeps one import timestamp per batch and changes modification time only for text edits', async () => {
+		const owner = await createUser({
+			email: 'dates-owner@example.com',
+			password: 'long-test-password-dates'
+		});
+		const imported = await importPreparedSongs(owner.id, {
+			songs: [
+				{
+					content:
+						'{title: One}\n{tag: Folk}\n{meta creation_date 2020-01-02T03:04:05Z}\n{meta modification_date 2020-02-03T04:05:06Z}\n[C]One',
+					collections: []
+				},
+				{ content: '{title: Two}\n[G]Two', collections: [] }
+			]
+		});
+		const first = await getSong(owner.id, imported[0].id);
+		const second = await getSong(owner.id, imported[1].id);
+		expect(first.importedAt?.toISOString()).toBe(second.importedAt?.toISOString());
+		expect(first.createdAt.toISOString()).toBe('2020-01-02T03:04:05.000Z');
+		expect(first.updatedAt.toISOString()).toBe('2020-02-03T04:05:06.000Z');
+		expect(first.content).toBe('{title: One}\n[C]One');
+		expect(first.tags.map((link) => link.tag.name)).toEqual(['Folk']);
+		await classifySongs(owner.id, {
+			songIds: [first.id],
+			tags: { add: ['Another'], remove: [] },
+			collections: { add: [], remove: [] }
+		});
+		expect((await getSong(owner.id, first.id)).updatedAt.toISOString()).toBe(
+			'2020-02-03T04:05:06.000Z'
+		);
+		await updateSong(owner.id, first.id, {
+			content: '{title: One}\n{tag: Ignored}\n{meta creation_date 2022-01-01T00:00:00Z}\n[C]One'
+		});
+		expect((await getSong(owner.id, first.id)).updatedAt.toISOString()).toBe(
+			'2020-02-03T04:05:06.000Z'
+		);
+		await updateSong(owner.id, first.id, { content: '{title: One}\n[D]Changed' });
+		expect((await getSong(owner.id, first.id)).updatedAt.getTime()).toBeGreaterThan(
+			new Date('2020-02-03T04:05:06Z').getTime()
+		);
+		await updateOwnPreferences(owner.id, {
+			preserveCreationDate: false,
+			preserveModificationDate: false,
+			preserveImportationDate: false
+		});
+		const [ignored] = await importPreparedSongs(owner.id, {
+			songs: [
+				{
+					content:
+						'{title: Ignored}\n{meta creation_date 2020-01-01T00:00:00Z}\n{meta modification_date 2020-01-01T00:00:00Z}\n{meta importation_date 2020-01-01T00:00:00Z}',
+					collections: []
+				}
+			]
+		});
+		const current = await getSong(owner.id, ignored.id);
+		expect(current.createdAt.getUTCFullYear()).toBeGreaterThan(2020);
+		expect(current.updatedAt.toISOString()).toBe(current.createdAt.toISOString());
+		expect(current.importedAt?.toISOString()).toBe(current.createdAt.toISOString());
+		const manual = await createSong(owner.id, { content: '{title: Manual}' });
+		expect(manual.importedAt).toBeNull();
+		await deleteUser(owner.id);
 	});
 
 	it('stores the collection and tag export preferences per user', async () => {
@@ -401,9 +470,8 @@ describe('SQLite integration', () => {
 		const tagged = await updateSong(user.id, song.id, {
 			content: '{title: Second}\n{tag: Acústico}\n[D]Text'
 		});
-		expect((await getSong(user.id, tagged.id)).tags.map((link) => link.tag.name)).toEqual([
-			'Acústico'
-		]);
+		expect((await getSong(user.id, tagged.id)).tags).toEqual([]);
+		expect((await getSong(user.id, tagged.id)).content).not.toContain('{tag:');
 		await updateSong(user.id, song.id, { content: '{title: Second}\n[D]Text' });
 		expect((await getSong(user.id, song.id)).tags).toEqual([]);
 		await deleteUser(user.id);
@@ -418,7 +486,8 @@ describe('SQLite integration', () => {
 		const tag = await createTag(a.id, { name: 'Acoustic' });
 		await setCollectionSongs(a.id, collection.id, [song2.id, song1.id]);
 		await setSongTags(a.id, song1.id, [tag.id]);
-		expect((await getSong(a.id, song1.id)).content).toContain('{tag: Acoustic}');
+		expect((await getSong(a.id, song1.id)).content).not.toContain('{tag: Acoustic}');
+		expect((await getSong(a.id, song1.id)).tags.map((link) => link.tag.name)).toEqual(['Acoustic']);
 		expect(
 			(
 				await db.collectionSong.findMany({

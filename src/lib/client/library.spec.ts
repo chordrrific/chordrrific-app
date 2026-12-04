@@ -35,8 +35,11 @@ const songs: Song[] = [
 		pinnedChordsScrollGlow: null,
 		id: 'a',
 		title: 'A',
-		content: '{title: A}\n{artist: Amaral}\n{tag: Pop}',
-		tags: [],
+		content: '{title: A}\n{artist: Amaral}',
+		createdAt: '2026-12-04T10:00:00Z',
+		updatedAt: '2026-12-04T10:00:00Z',
+		importedAt: '2026-12-04T10:00:00Z',
+		tags: [{ tagId: 'pop', tag: { id: 'pop', name: 'Pop' } }],
 		collections: [{ collectionId: 'set', collection }]
 	},
 	{
@@ -50,14 +53,20 @@ const songs: Song[] = [
 		pinnedChordsScrollGlow: null,
 		id: 'b',
 		title: 'B',
-		content: '{title: B}\n{artist: Mecano}\n{tag: Pop}',
-		tags: [],
+		content: '{title: B}\n{artist: Mecano}',
+		createdAt: '2026-12-05T10:00:00Z',
+		updatedAt: '2026-12-05T10:00:00Z',
+		importedAt: '2026-12-05T10:00:00Z',
+		tags: [{ tagId: 'pop', tag: { id: 'pop', name: 'Pop' } }],
 		collections: [{ collectionId: 'set', collection }]
 	},
 	{
 		id: 'c',
 		title: 'C',
 		content: '{title: C}\n{composer: Bach}',
+		createdAt: '2026-12-06T10:00:00Z',
+		updatedAt: '2026-12-06T10:00:00Z',
+		importedAt: null,
 		pinnedTone: null,
 		pinnedNotation: null,
 		pinnedInstrument: null,
@@ -72,6 +81,39 @@ const songs: Song[] = [
 ];
 
 describe('library facets', () => {
+	it('groups dates in the configured time zone and excludes songs without an import date', () => {
+		const zoned = libraryFacets(songs, 'Europe/Madrid');
+		expect(
+			zoned.find((facet) => facet.key === 'importationDate')?.values.map((entry) => entry.value)
+		).toContain('2026-12-04 11:00:00');
+		expect(zoned.find((facet) => facet.key === 'importationDate')?.count).toBe(2);
+		expect(
+			visibleLibrarySongs(
+				songs,
+				[{ key: 'importationDate', mode: 'exclude' }],
+				'',
+				[collection],
+				createSongSearch(songs),
+				'Europe/Madrid'
+			).map((song) => song.id)
+		).toEqual(['c']);
+		expect(
+			visibleLibrarySongs(
+				songs,
+				[{ key: 'creationDate', value: '2026-12', mode: 'include' }],
+				'',
+				[collection],
+				createSongSearch(songs),
+				'Europe/Madrid'
+			).map((song) => song.id)
+		).toEqual(['a', 'b', 'c']);
+		const nearMidnight = { ...songs[0], createdAt: '2026-12-04T23:30:00Z' };
+		expect(
+			libraryFacets([nearMidnight], 'Europe/Madrid')
+				.find((facet) => facet.key === 'creationDate')
+				?.values.map((entry) => entry.value)
+		).toContain('2026-12-05');
+	});
 	it('updates counts and hides unavailable metadata after choosing a filter', () => {
 		const active = [{ key: 'artist', value: 'Amaral', mode: 'include' }] as const;
 		const visible = visibleLibrarySongs(songs, active, '', [collection]);
@@ -98,7 +140,11 @@ describe('library facets', () => {
 	it('updates facets from text search and keeps excluded filters available to undo', () => {
 		const searched = visibleLibrarySongs(songs, [], 'Bach', [collection]);
 		const textFacets = contextualLibraryFacets(searched, []);
-		expect(textFacets.map((facet) => facet.key)).toEqual(['composer']);
+		expect(textFacets.map((facet) => facet.key)).toEqual([
+			'composer',
+			'creationDate',
+			'modificationDate'
+		]);
 		expect(textFacets[0].values).toEqual([{ value: 'Bach', count: 1 }]);
 
 		const active = [{ key: 'tag', value: 'Pop', mode: 'exclude' }] as const;
@@ -205,7 +251,7 @@ describe('library facets', () => {
 			{ key: 'composer', mode: 'include' }
 		] as const;
 		const updatedSongs = [
-			{ ...songs[0], content: '{title: A}\n{artist: Amaral}', collections: [] },
+			{ ...songs[0], content: '{title: A}\n{artist: Amaral}', tags: [], collections: [] },
 			songs[2]
 		];
 		const available = libraryFacets(updatedSongs);

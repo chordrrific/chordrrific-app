@@ -1186,6 +1186,9 @@ body:has(.library-shell) > div > main {
 	align-items: center;
 	min-width: 0;
 }
+.facet-values li.date-value {
+	grid-template-columns: 1.6rem 2rem minmax(0, 1fr);
+}
 .facet-values .facet-choice {
 	font-size: 0.87rem;
 	font-weight: 400;

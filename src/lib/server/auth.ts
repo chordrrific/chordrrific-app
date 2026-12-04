@@ -69,6 +69,10 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		hasGoogle: Boolean(session.user.googleSubject),
 		exportCollections: session.user.exportCollections,
 		exportTags: session.user.exportTags,
+		preserveCreationDate: session.user.preserveCreationDate,
+		preserveModificationDate: session.user.preserveModificationDate,
+		preserveImportationDate: session.user.preserveImportationDate,
+		timeZone: session.user.timeZone,
 		defaultNotation: session.user.defaultNotation as NonNullable<
 			App.Locals['user']
 		>['defaultNotation'],

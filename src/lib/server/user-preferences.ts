@@ -17,7 +17,11 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 			defaultChordsScrollGlow: true,
 			bisMarkerTemplate: true,
 			exportCollections: true,
-			exportTags: true
+			exportTags: true,
+			preserveCreationDate: true,
+			preserveModificationDate: true,
+			preserveImportationDate: true,
+			timeZone: true
 		}
 	});
 	return user;

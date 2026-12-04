@@ -24,7 +24,9 @@ export function createSongSearch(songs: readonly Song[]): Fuse<SongSearchDocumen
 			return {
 				song,
 				title: searchWords(song.title),
-				metadata: content.metadata.flatMap(searchWords),
+				metadata: [...content.metadata, ...song.tags.map((link) => link.tag.name)].flatMap(
+					searchWords
+				),
 				collections: song.collections.flatMap((link) => searchWords(link.collection.name)),
 				lyrics: searchWords(content.lyrics)
 			};
@@ -44,7 +46,8 @@ export function createSongSearch(songs: readonly Song[]): Fuse<SongSearchDocumen
 	);
 }
 
-export type FacetKey = MetadataKey | 'collection';
+export type DateFacetKey = 'creationDate' | 'modificationDate' | 'importationDate';
+export type FacetKey = MetadataKey | 'collection' | DateFacetKey;
 export type FacetMode = 'include' | 'exclude';
 export interface FacetSelection {
 	key: FacetKey;
@@ -54,6 +57,8 @@ export interface FacetSelection {
 export interface FacetValue {
 	value: string;
 	count: number;
+	depth?: number;
+	parent?: string;
 }
 export interface Facet {
 	key: FacetKey;
@@ -61,22 +66,81 @@ export interface Facet {
 	values: FacetValue[];
 }
 
-export function songValues(song: Song, key: FacetKey): string[] {
+const dateFacetKeys: readonly DateFacetKey[] = [
+	'creationDate',
+	'modificationDate',
+	'importationDate'
+];
+const facetKeys: readonly FacetKey[] = [...metadataKeys, 'collection', ...dateFacetKeys];
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function isDateFacet(key: FacetKey): key is DateFacetKey {
+	return dateFacetKeys.some((dateKey) => dateKey === key);
+}
+
+function dateValues(value: string | null, seconds: boolean, timeZone: string): string[] {
+	if (!value) return [];
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) return [];
+	const zone = timeZone === 'local' ? Intl.DateTimeFormat().resolvedOptions().timeZone : timeZone;
+	const formatterKey = `${zone}:${seconds}`;
+	let formatter = dateFormatters.get(formatterKey);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat('en-GB', {
+			timeZone: zone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			...(seconds
+				? { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' as const }
+				: {})
+		});
+		dateFormatters.set(formatterKey, formatter);
+	}
+	const parts = Object.fromEntries(
+		formatter.formatToParts(date).map((part) => [part.type, part.value])
+	);
+	const year = parts.year;
+	const month = `${year}-${parts.month}`;
+	const day = `${month}-${parts.day}`;
+	if (!seconds) return [year, month, day];
+	const hour = `${day} ${parts.hour}`;
+	const minute = `${hour}:${parts.minute}`;
+	return [year, month, day, hour, minute, `${minute}:${parts.second}`];
+}
+
+function dateValueParent(value: string): string | undefined {
+	if (value.length === 4) return undefined;
+	if (value.length === 7) return value.slice(0, 4);
+	if (value.length === 10) return value.slice(0, 7);
+	if (value.length === 13) return value.slice(0, 10);
+	if (value.length === 16) return value.slice(0, 13);
+	return value.slice(0, 16);
+}
+
+export function songValues(song: Song, key: FacetKey, timeZone = 'UTC'): string[] {
 	if (key === 'collection') return song.collections.map((link) => link.collection.name);
+	if (key === 'tag') return song.tags.map((link) => link.tag.name);
+	if (key === 'creationDate') return dateValues(song.createdAt, false, timeZone);
+	if (key === 'modificationDate') return dateValues(song.updatedAt, false, timeZone);
+	if (key === 'importationDate') return dateValues(song.importedAt, true, timeZone);
 	return songMetadata(song.content)[key];
 }
 
-export function libraryFacets(songs: readonly Song[]): Facet[] {
-	const keys: readonly FacetKey[] = [...metadataKeys, 'collection'];
-	const documents = songs.map((song) => ({
-		metadata: songMetadata(song.content),
-		collections: song.collections.map((link) => link.collection.name)
-	}));
-	return keys.flatMap((key) => {
+export function libraryFacets(songs: readonly Song[], timeZone = 'UTC'): Facet[] {
+	const documents = songs.map((song) => ({ song, metadata: songMetadata(song.content) }));
+	return facetKeys.flatMap((key) => {
 		const counts = new Map<string, FacetValue>();
 		let count = 0;
-		for (const document of documents) {
-			const values = key === 'collection' ? document.collections : document.metadata[key];
+		for (const { song, metadata } of documents) {
+			const values =
+				key === 'collection'
+					? song.collections.map((link) => link.collection.name)
+					: key === 'tag'
+						? song.tags.map((link) => link.tag.name)
+						: isDateFacet(key)
+							? songValues(song, key, timeZone)
+							: metadata[key];
 			if (values.length) count += 1;
 			for (const value of new Set(values)) {
 				const normalized = value.toLocaleLowerCase();
@@ -87,16 +151,22 @@ export function libraryFacets(songs: readonly Song[]): Facet[] {
 		}
 		if (count === 0) return [];
 		const values = [...counts.values()].sort((a, b) => a.value.localeCompare(b.value));
+		if (isDateFacet(key)) {
+			for (const entry of values) {
+				entry.parent = dateValueParent(entry.value);
+				entry.depth = entry.parent ? (entry.value.match(/[- :]/g)?.length ?? 0) : 0;
+			}
+		}
 		return [{ key, count, values }];
 	});
 }
 
 export function contextualLibraryFacets(
 	visibleSongs: readonly Song[],
-	active: readonly FacetSelection[]
+	active: readonly FacetSelection[],
+	timeZone = 'UTC'
 ): Facet[] {
-	const keys: readonly FacetKey[] = [...metadataKeys, 'collection'];
-	const facets = new Map(libraryFacets(visibleSongs).map((facet) => [facet.key, facet]));
+	const facets = new Map(libraryFacets(visibleSongs, timeZone).map((facet) => [facet.key, facet]));
 	for (const selection of active) {
 		let facet = facets.get(selection.key);
 		if (!facet) {
@@ -113,7 +183,7 @@ export function contextualLibraryFacets(
 			facet.values.sort((a, b) => a.value.localeCompare(b.value));
 		}
 	}
-	return keys.flatMap((key) => {
+	return facetKeys.flatMap((key) => {
 		const facet = facets.get(key);
 		return facet ? [facet] : [];
 	});
@@ -185,7 +255,8 @@ export function visibleLibrarySongs(
 	active: readonly FacetSelection[],
 	search: string,
 	collections: readonly Collection[],
-	searchIndex = createSongSearch(songs)
+	searchIndex = createSongSearch(songs),
+	timeZone = 'UTC'
 ): Song[] {
 	const term = search.trim();
 	const words = searchWords(term);
@@ -199,7 +270,7 @@ export function visibleLibrarySongs(
 		(song) =>
 			(!matchingIds || matchingIds.has(song.id)) &&
 			active.every((item) => {
-				const values = songValues(song, item.key);
+				const values = songValues(song, item.key, timeZone);
 				const matches =
 					item.value === undefined
 						? values.length > 0

@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { cleanIds, cleanSongContent, cleanText } from '#lib/core/validation.js';
 import { titleFromChordPro } from '#lib/core/song-title.js';
-import { replaceSongTags, songMetadata } from '#lib/core/song-metadata.js';
+import { stripTransferMetadata, utcSeconds } from '#lib/core/song-transfer-metadata.js';
 import { cleanSongViewerPins } from '#lib/core/viewer-preferences.js';
 import type { Prisma } from './generated/prisma/client';
 import { db } from './db';
@@ -10,14 +10,20 @@ export async function syncSongTags(
 	tx: Prisma.TransactionClient,
 	ownerId: string,
 	songId: string,
-	content: string
+	names: readonly string[]
 ) {
 	const previous = await tx.songTag.findMany({ where: { songId }, select: { tagId: true } });
+	const known = await tx.tag.findMany({ where: { ownerId }, select: { name: true } });
+	const canonical = new Map(known.map((tag) => [tag.name.toLocaleLowerCase(), tag.name]));
 	await tx.songTag.deleteMany({ where: { songId } });
-	for (const name of songMetadata(content).tag) {
+	for (const name of names) {
+		const cleaned = cleanText(name, 'Tag', 60);
+		if (/[{}\r\n]/.test(cleaned)) throw new Error('Tag cannot contain braces or line breaks');
+		const chosen = canonical.get(cleaned.toLocaleLowerCase()) ?? cleaned;
+		canonical.set(cleaned.toLocaleLowerCase(), chosen);
 		const tag = await tx.tag.upsert({
-			where: { ownerId_name: { ownerId, name } },
-			create: { ownerId, name },
+			where: { ownerId_name: { ownerId, name: chosen } },
+			create: { ownerId, name: chosen },
 			update: {}
 		});
 		await tx.songTag.create({ data: { songId, tagId: tag.id } });
@@ -37,10 +43,25 @@ export async function createSongInTransaction(
 	tx: Prisma.TransactionClient,
 	ownerId: string,
 	content: string,
-	title: string
+	title: string,
+	options: {
+		tags?: readonly string[];
+		createdAt?: Date;
+		updatedAt?: Date;
+		importedAt?: Date | null;
+	} = {}
 ) {
-	const song = await tx.song.create({ data: { ownerId, title, content } });
-	await syncSongTags(tx, ownerId, song.id, content);
+	const song = await tx.song.create({
+		data: {
+			ownerId,
+			title,
+			content,
+			...(options.createdAt ? { createdAt: options.createdAt } : {}),
+			...(options.updatedAt ? { updatedAt: options.updatedAt } : {}),
+			...(options.importedAt !== undefined ? { importedAt: options.importedAt } : {})
+		}
+	});
+	if (options.tags?.length) await syncSongTags(tx, ownerId, song.id, options.tags);
 	return song;
 }
 
@@ -67,22 +88,34 @@ export async function getSong(ownerId: string, id: string) {
 }
 
 export function createSong(ownerId: string, input: Record<string, unknown>) {
-	const content = cleanSongContent(input.content);
+	const content = cleanSongContent(stripTransferMetadata(cleanSongContent(input.content)).content);
 	const title = titleFromChordPro(content);
-	return db.$transaction((tx) => createSongInTransaction(tx, ownerId, content, title));
+	const now = new Date(utcSeconds(new Date()));
+	return db.$transaction((tx) =>
+		createSongInTransaction(tx, ownerId, content, title, { createdAt: now, updatedAt: now })
+	);
 }
 
 export async function updateSong(ownerId: string, id: string, input: Record<string, unknown>) {
-	await getSong(ownerId, id);
-	const content = input.content === undefined ? undefined : cleanSongContent(input.content);
+	const previous = await getSong(ownerId, id);
+	const content =
+		input.content === undefined
+			? undefined
+			: cleanSongContent(stripTransferMetadata(cleanSongContent(input.content)).content);
 	const title = content === undefined ? undefined : titleFromChordPro(content);
 	const pins = cleanSongViewerPins(input);
 	return db.$transaction(async (tx) => {
 		const song = await tx.song.update({
 			where: { id },
-			data: { title, content, ...pins }
+			data: {
+				title,
+				content,
+				...(content !== undefined && content !== stripTransferMetadata(previous.content).content
+					? { updatedAt: new Date(utcSeconds(new Date())) }
+					: {}),
+				...pins
+			}
 		});
-		if (content !== undefined) await syncSongTags(tx, ownerId, id, content);
 		return song;
 	});
 }
@@ -181,12 +214,16 @@ export async function getTag(ownerId: string, id: string) {
 }
 
 export function createTag(ownerId: string, input: Record<string, unknown>) {
-	return db.tag.create({ data: { ownerId, name: cleanText(input.name, 'Name', 60) } });
+	const name = cleanText(input.name, 'Name', 60);
+	if (/[{}\r\n]/.test(name)) throw new Error('Tag cannot contain braces or line breaks');
+	return db.tag.create({ data: { ownerId, name } });
 }
 
 export async function updateTag(ownerId: string, id: string, input: Record<string, unknown>) {
 	await getTag(ownerId, id);
-	return db.tag.update({ where: { id }, data: { name: cleanText(input.name, 'Name', 60) } });
+	const name = cleanText(input.name, 'Name', 60);
+	if (/[{}\r\n]/.test(name)) throw new Error('Tag cannot contain braces or line breaks');
+	return db.tag.update({ where: { id }, data: { name } });
 }
 
 export async function deleteTag(ownerId: string, id: string) {
@@ -195,15 +232,17 @@ export async function deleteTag(ownerId: string, id: string) {
 }
 
 export async function setSongTags(ownerId: string, id: string, idsInput: unknown) {
-	const song = await getSong(ownerId, id);
+	await getSong(ownerId, id);
 	const tagIds = cleanIds(idsInput, 'tagIds');
 	const tags = await db.tag.findMany({ where: { ownerId, id: { in: tagIds } } });
 	if (tags.length !== tagIds.length) error(400, 'All tags must belong to your account');
-	await updateSong(ownerId, id, {
-		content: replaceSongTags(
-			song.content,
+	await db.$transaction((tx) =>
+		syncSongTags(
+			tx,
+			ownerId,
+			id,
 			tags.map((tag) => tag.name)
 		)
-	});
+	);
 	return getSong(ownerId, id);
 }

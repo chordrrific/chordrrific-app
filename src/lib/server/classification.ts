@@ -1,6 +1,4 @@
-import { cleanIds, cleanSongContent, cleanText, ValidationError } from '#lib/core/validation.js';
-import { replaceSongTags, songMetadata } from '#lib/core/song-metadata.js';
-import { titleFromChordPro } from '#lib/core/song-title.js';
+import { cleanIds, cleanText, ValidationError } from '#lib/core/validation.js';
 import type { Prisma } from './generated/prisma/client';
 import { db } from './db.js';
 import { syncSongTags } from './catalog.js';
@@ -71,7 +69,7 @@ export async function classifySongs(
 	await db.$transaction(async (tx) => {
 		const ownedSongs = await tx.song.findMany({
 			where: { ownerId, id: { in: songIds } },
-			select: { id: true, content: true }
+			select: { id: true, tags: { include: { tag: true } } }
 		});
 		if (ownedSongs.length !== songIds.length) {
 			throw new ValidationError('All songs must belong to your account');
@@ -85,7 +83,7 @@ export async function classifySongs(
 			const byId = new Map(ownedSongs.map((song) => [song.id, song]));
 			for (const id of songIds) {
 				const song = byId.get(id)!;
-				const current = songMetadata(song.content).tag;
+				const current = song.tags.map((link) => link.tag.name);
 				const next = current.filter((name) => !toRemove.has(key(name)));
 				const present = new Set(next.map(key));
 				for (const name of toAdd) {
@@ -98,12 +96,7 @@ export async function classifySongs(
 					next.every((name, index) => key(name) === key(current[index]))
 				)
 					continue;
-				const content = cleanSongContent(replaceSongTags(song.content, next));
-				await tx.song.update({
-					where: { id: song.id },
-					data: { content, title: titleFromChordPro(content) }
-				});
-				await syncSongTags(tx, ownerId, song.id, content);
+				await syncSongTags(tx, ownerId, song.id, next);
 			}
 		}
 

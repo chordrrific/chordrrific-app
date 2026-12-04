@@ -32,6 +32,9 @@ export interface Song extends SongViewerPins {
 	id: string;
 	title: string;
 	content: string;
+	createdAt: string;
+	updatedAt: string;
+	importedAt: string | null;
 	tags: { tagId: string; tag: Tag }[];
 	collections: { collectionId: string; collection: Collection }[];
 }

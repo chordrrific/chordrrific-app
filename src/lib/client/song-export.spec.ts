@@ -15,6 +15,9 @@ const songs: Song[] = [
 		id: 'first',
 		title: 'Uno/Primero',
 		content: '{title: Uno/Primero}\n[C]Uno',
+		createdAt: '2026-12-04T10:00:00Z',
+		updatedAt: '2026-12-04T10:01:00Z',
+		importedAt: null,
 		collections: [{ collectionId: 'set', collection }],
 		tags: [],
 		pinnedTone: null,
@@ -30,6 +33,9 @@ const songs: Song[] = [
 		id: 'second',
 		title: 'Dos',
 		content: '{title: Dos}\n[G]Dos',
+		createdAt: '2026-12-05T10:00:00Z',
+		updatedAt: '2026-12-05T10:01:00Z',
+		importedAt: null,
 		collections: [{ collectionId: 'set', collection }],
 		tags: [],
 		pinnedTone: null,
@@ -53,9 +59,9 @@ describe('song export', () => {
 			fileName: 'Chordrrific-2-songs.chordpro',
 			content:
 				'{x_chordrrific_collection name="Prueba" order="8"}\n' +
-				'{title: Uno/Primero}\n[C]Uno\n\n{new_song}\n\n' +
+				'{title: Uno/Primero}\n{meta creation_date 2026-12-04T10:00:00Z}\n{meta modification_date 2026-12-04T10:01:00Z}\n[C]Uno\n\n{new_song}\n\n' +
 				'{x_chordrrific_collection name="Prueba" order="1"}\n' +
-				'{title: Dos}\n[G]Dos'
+				'{title: Dos}\n{meta creation_date 2026-12-05T10:00:00Z}\n{meta modification_date 2026-12-05T10:01:00Z}\n[G]Dos'
 		});
 	});
 
@@ -64,7 +70,8 @@ describe('song export', () => {
 			buildChordProExport([songs[0]], [], { includeCollections: false, includeTags: true })
 		).toEqual({
 			fileName: 'Uno Primero.chordpro',
-			content: songs[0].content
+			content:
+				'{title: Uno/Primero}\n{meta creation_date 2026-12-04T10:00:00Z}\n{meta modification_date 2026-12-04T10:01:00Z}\n[C]Uno'
 		});
 		expect(songs[0].content).toContain('{title: Uno/Primero}');
 	});
@@ -78,14 +85,15 @@ describe('song export', () => {
 	it('omits tag directives only from the exported copy when requested', () => {
 		const song: Song = {
 			...songs[0],
-			content: '{title: Uno/Primero}\n{tag: Navidad}\n{tag Pop}\n{artist: Ejemplo}\n[C]Uno'
+			content: '{title: Uno/Primero}\n{artist: Ejemplo}\n[C]Uno',
+			tags: [{ tagId: 'navidad', tag: { id: 'navidad', name: 'Navidad' } }]
 		};
 		const options = { includeCollections: false, includeTags: true };
 		expect(buildChordProExport([song], [], options).content).toContain('{tag: Navidad}');
-		expect(buildChordProExport([song], [], { ...options, includeTags: false }).content).toBe(
-			'{title: Uno/Primero}\n{artist: Ejemplo}\n[C]Uno'
-		);
-		expect(song.content).toContain('{tag: Navidad}');
+		expect(
+			buildChordProExport([song], [], { ...options, includeTags: false }).content
+		).not.toContain('{tag: Navidad}');
+		expect(song.content).not.toContain('{tag: Navidad}');
 	});
 
 	it('opens the native file share on a touch device', async () => {

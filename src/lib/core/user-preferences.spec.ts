@@ -14,7 +14,11 @@ describe('user preferences', () => {
 			defaultChordsScrollGlow: true,
 			bisMarkerTemplate: '%{chordrrific.bis.repeat|(x%{})|(bis)}',
 			exportCollections: true,
-			exportTags: true
+			exportTags: true,
+			preserveCreationDate: true,
+			preserveModificationDate: true,
+			preserveImportationDate: true,
+			timeZone: 'local'
 		});
 		expect(
 			cleanUserPreferencesPatch({
@@ -58,6 +62,22 @@ describe('user preferences', () => {
 		expect(cleanUserPreferencesPatch({ exportTags: false })).toEqual({ exportTags: false });
 		expect(() => cleanUserPreferencesPatch({ exportTags: 'no' })).toThrow(
 			'exportTags must be a boolean'
+		);
+		expect(
+			cleanUserPreferencesPatch({
+				preserveCreationDate: false,
+				preserveModificationDate: false,
+				preserveImportationDate: false,
+				timeZone: 'Europe/Madrid'
+			})
+		).toEqual({
+			preserveCreationDate: false,
+			preserveModificationDate: false,
+			preserveImportationDate: false,
+			timeZone: 'Europe/Madrid'
+		});
+		expect(() => cleanUserPreferencesPatch({ timeZone: 'Invalid/Zone' })).toThrow(
+			'Invalid time zone'
 		);
 	});
 });

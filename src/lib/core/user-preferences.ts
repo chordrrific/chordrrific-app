@@ -27,6 +27,10 @@ export interface UserPreferences {
 	bisMarkerTemplate: string;
 	exportCollections: boolean;
 	exportTags: boolean;
+	preserveCreationDate: boolean;
+	preserveModificationDate: boolean;
+	preserveImportationDate: boolean;
+	timeZone: string;
 }
 
 export const defaultUserPreferences: UserPreferences = {
@@ -40,7 +44,11 @@ export const defaultUserPreferences: UserPreferences = {
 	defaultChordsScrollGlow: true,
 	bisMarkerTemplate: defaultBisMarkerTemplate,
 	exportCollections: true,
-	exportTags: true
+	exportTags: true,
+	preserveCreationDate: true,
+	preserveModificationDate: true,
+	preserveImportationDate: true,
+	timeZone: 'local'
 };
 
 export function cleanUserPreferencesPatch(
@@ -113,6 +121,24 @@ export function cleanUserPreferencesPatch(
 				if (typeof input[key] !== 'boolean')
 					throw new ValidationError('exportTags must be a boolean');
 				patch.exportTags = input[key];
+				break;
+			case 'preserveCreationDate':
+			case 'preserveModificationDate':
+			case 'preserveImportationDate':
+				if (typeof input[key] !== 'boolean') throw new ValidationError(`${key} must be a boolean`);
+				patch[key] = input[key];
+				break;
+			case 'timeZone':
+				if (typeof input[key] !== 'string' || input[key].length > 100)
+					throw new ValidationError('Invalid time zone');
+				if (input[key] !== 'local') {
+					try {
+						new Intl.DateTimeFormat('en', { timeZone: input[key] });
+					} catch {
+						throw new ValidationError('Invalid time zone');
+					}
+				}
+				patch.timeZone = input[key];
 				break;
 			default:
 				throw new ValidationError(`Unknown user preference: ${key}`);

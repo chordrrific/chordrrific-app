@@ -1,5 +1,5 @@
 import { exportChordPro, type SharedSong } from '#lib/core/song-sharing.js';
-import { replaceSongTags } from '#lib/core/song-metadata.js';
+import { withTransferMetadata } from '#lib/core/song-transfer-metadata.js';
 import type { Collection, Song } from './types.js';
 
 export interface ChordProExport {
@@ -19,7 +19,11 @@ export function buildChordProExport(
 ): ChordProExport {
 	const byCollection = new Map(collections.map((collection) => [collection.id, collection]));
 	const shared: SharedSong[] = songs.map((song) => ({
-		content: options.includeTags ? song.content : replaceSongTags(song.content, []),
+		content: withTransferMetadata(
+			song.content,
+			options.includeTags ? song.tags.map((link) => link.tag.name) : [],
+			song
+		),
 		collections: options.includeCollections
 			? song.collections.map((link) => {
 					const collection = byCollection.get(link.collectionId);

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { locale, t } from '#lib/client/i18n.js';
-	import type { Facet, FacetKey, FacetSelection } from '#lib/client/library.js';
+	import type { Facet, FacetKey, FacetSelection, FacetValue } from '#lib/client/library.js';
 	import Icon from './Icon.svelte';
 	let { facets, active, modifierHeld, pinned, expanded, onChoose, onPin, onExpand } = $props<{
 		facets: Facet[];
@@ -22,7 +22,29 @@
 			return facets.indexOf(a) - facets.indexOf(b);
 		})
 	);
-	function state(key: FacetKey, value?: string): FacetSelection['mode'] | undefined {
+	let expandedValues = $state<string[]>([]);
+	function valueId(key: FacetKey, value: string): string {
+		return `${key}:${value}`;
+	}
+	function toggleValue(key: FacetKey, value: string): void {
+		const id = valueId(key, value);
+		expandedValues = expandedValues.includes(id)
+			? expandedValues.filter((entry) => entry !== id)
+			: [...expandedValues, id];
+	}
+	function visibleValue(key: FacetKey, parent?: string): boolean {
+		if (!parent) return true;
+		return (
+			expandedValues.includes(valueId(key, parent)) &&
+			visibleValue(
+				key,
+				facets
+					.find((facet: Facet) => facet.key === key)
+					?.values.find((entry: FacetValue) => entry.value === parent)?.parent
+			)
+		);
+	}
+	function facetState(key: FacetKey, value?: string): FacetSelection['mode'] | undefined {
 		return active.find(
 			(item: FacetSelection) =>
 				item.key === key &&
@@ -32,7 +54,7 @@
 		)?.mode;
 	}
 	function selectionAction(key: FacetKey, value?: string): string {
-		const mode = state(key, value);
+		const mode = facetState(key, value);
 		return t(
 			$locale,
 			mode === 'include' ? 'excludeFilter' : mode === 'exclude' ? 'removeFilter' : 'addFilter'
@@ -56,18 +78,22 @@
 				<button
 					type="button"
 					class="facet-selection-toggle"
-					class:included={state(facet.key) === 'include'}
-					class:excluded={state(facet.key) === 'exclude'}
+					class:included={facetState(facet.key) === 'include'}
+					class:excluded={facetState(facet.key) === 'exclude'}
 					onclick={() => onChoose(facet.key, undefined, true)}
 					aria-label={`${selectionAction(facet.key)}: ${t($locale, facet.key)}`}
 				>
-					{state(facet.key) === 'include' ? '+' : state(facet.key) === 'exclude' ? '−' : ''}
+					{facetState(facet.key) === 'include'
+						? '+'
+						: facetState(facet.key) === 'exclude'
+							? '−'
+							: ''}
 				</button>
 				<button
 					type="button"
 					class="facet-choice"
-					class:included={state(facet.key) === 'include'}
-					class:excluded={state(facet.key) === 'exclude'}
+					class:included={facetState(facet.key) === 'include'}
+					class:excluded={facetState(facet.key) === 'exclude'}
 					onclick={(event) =>
 						onChoose(facet.key, undefined, event.ctrlKey || event.metaKey || modifierHeld)}
 				>
@@ -87,34 +113,55 @@
 				</button>
 			</div>
 			{#if expanded.includes(facet.key)}<ul class="facet-values">
-					{#each facet.values as entry (entry.value)}<li>
-							<button
-								type="button"
-								class="facet-selection-toggle"
-								class:included={state(facet.key, entry.value) === 'include'}
-								class:excluded={state(facet.key, entry.value) === 'exclude'}
-								onclick={() => onChoose(facet.key, entry.value, true)}
-								aria-label={`${selectionAction(facet.key, entry.value)}: ${entry.value}`}
+					{#each facet.values as entry (entry.value)}
+						{#if visibleValue(facet.key, entry.parent)}<li
+								class:date-value={entry.depth !== undefined}
+								style:padding-left={`${(entry.depth ?? 0) * 0.85}rem`}
 							>
-								{state(facet.key, entry.value) === 'include'
-									? '+'
-									: state(facet.key, entry.value) === 'exclude'
-										? '−'
-										: ''}
-							</button>
-							<button
-								type="button"
-								class="facet-choice"
-								class:included={state(facet.key, entry.value) === 'include'}
-								class:excluded={state(facet.key, entry.value) === 'exclude'}
-								onclick={(event) =>
-									onChoose(facet.key, entry.value, event.ctrlKey || event.metaKey || modifierHeld)}
-							>
-								<span class="facet-name">{entry.value}</span><span class="facet-count">
-									{entry.count}
-								</span>
-							</button>
-						</li>{/each}
+								{#if facet.values.some((candidate: FacetValue) => candidate.parent === entry.value)}
+									<button
+										type="button"
+										class="facet-expand"
+										onclick={() => toggleValue(facet.key, entry.value)}
+										aria-label={`${t($locale, expandedValues.includes(valueId(facet.key, entry.value)) ? 'collapse' : 'expand')} ${entry.value}`}
+										aria-expanded={expandedValues.includes(valueId(facet.key, entry.value))}
+									>
+										<Icon name="chevron" size={14} />
+									</button>
+								{:else if entry.depth !== undefined}
+									<span aria-hidden="true"></span>
+								{/if}
+								<button
+									type="button"
+									class="facet-selection-toggle"
+									class:included={facetState(facet.key, entry.value) === 'include'}
+									class:excluded={facetState(facet.key, entry.value) === 'exclude'}
+									onclick={() => onChoose(facet.key, entry.value, true)}
+									aria-label={`${selectionAction(facet.key, entry.value)}: ${entry.value}`}
+								>
+									{facetState(facet.key, entry.value) === 'include'
+										? '+'
+										: facetState(facet.key, entry.value) === 'exclude'
+											? '−'
+											: ''}
+								</button>
+								<button
+									type="button"
+									class="facet-choice"
+									class:included={facetState(facet.key, entry.value) === 'include'}
+									class:excluded={facetState(facet.key, entry.value) === 'exclude'}
+									onclick={(event) =>
+										onChoose(
+											facet.key,
+											entry.value,
+											event.ctrlKey || event.metaKey || modifierHeld
+										)}
+								>
+									<span class="facet-name">{entry.value}</span><span class="facet-count">
+										{entry.count}
+									</span>
+								</button>
+							</li>{/if}{/each}
 				</ul>{/if}
 		</section>
 	{/each}

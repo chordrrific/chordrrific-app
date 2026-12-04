@@ -41,7 +41,6 @@
 		removeMembershipName,
 		type MembershipDraft
 	} from '#lib/client/membership-draft.js';
-	import { songMetadata } from '#lib/core/song-metadata.js';
 	import { hasTitleDirective, titleFromChordPro } from '#lib/core/song-title.js';
 	import type { SongViewerPins, SongViewerPinUpdate } from '#lib/core/viewer-preferences.js';
 	import { defaultUserPreferences } from '#lib/core/user-preferences.js';
@@ -133,7 +132,14 @@
 			: 0
 	);
 	let visibleSongs = $derived(
-		visibleLibrarySongs(songs, filters, search, collections, searchIndex)
+		visibleLibrarySongs(
+			songs,
+			filters,
+			search,
+			collections,
+			searchIndex,
+			data.user?.timeZone ?? 'UTC'
+		)
 	);
 	let availableSortFields = $derived(availableSongSortFields(visibleSongs));
 	let requestedSort = $derived<SongSortMode>(
@@ -162,7 +168,9 @@
 			? `${singleFilter.mode === 'exclude' ? '− ' : ''}${singleFilter.value ?? t($locale, singleFilter.key)}`
 			: ''
 	);
-	let facets = $derived(contextualLibraryFacets(visibleSongs, filters));
+	let facets = $derived(
+		contextualLibraryFacets(visibleSongs, filters, data.user?.timeZone ?? 'UTC')
+	);
 	let sortedSongs = $derived(
 		sortLibrarySongs(visibleSongs, effectiveSort, singleCollection, $locale, effectiveDirection)
 	);
@@ -190,7 +198,7 @@
 	});
 	let existingNames = $derived(
 		classificationTab === 'tag'
-			? songs.flatMap((song) => songMetadata(song.content).tag)
+			? songs.flatMap((song) => song.tags.map((link) => link.tag.name))
 			: collections
 					.filter((collection) => collection.songs.length > 0)
 					.map((collection) => collection.name)
@@ -205,7 +213,11 @@
 			]);
 			songs = loadedSongs;
 			collections = loadedCollections;
-			if (filters.length) filters = retainAvailableFacets(filters, libraryFacets(loadedSongs));
+			if (filters.length)
+				filters = retainAvailableFacets(
+					filters,
+					libraryFacets(loadedSongs, data.user?.timeZone ?? 'UTC')
+				);
 			selectedIds = selectedIds.filter((id) => songs.some((song) => song.id === id));
 		} catch (cause) {
 			void notify(
@@ -722,7 +734,7 @@
 		tagDraft = createMembershipDraft(
 			ids.flatMap((id) => {
 				const song = songs.find((item) => item.id === id);
-				return song ? [songMetadata(song.content).tag] : [];
+				return song ? [song.tags.map((link) => link.tag.name)] : [];
 			})
 		);
 		collectionDraft = createMembershipDraft(

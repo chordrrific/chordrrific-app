@@ -1,5 +1,3 @@
-import { cleanText } from './validation.js';
-
 export const metadataKeys = [
 	'artist',
 	'composer',
@@ -46,22 +44,4 @@ export function songMetadata(content: string): SongMetadata {
 		if (!list.some((current) => normalized(current) === normalized(value))) list.push(value);
 	}
 	return values;
-}
-
-export function replaceSongTags(content: string, names: readonly string[]): string {
-	const tags: string[] = [];
-	for (const name of names) {
-		const tag = cleanText(name, 'Tag', 60);
-		if (/[{}\r\n]/.test(tag)) throw new Error('Tag cannot contain braces or line breaks');
-		if (!tags.some((current) => normalized(current) === normalized(tag))) tags.push(tag);
-	}
-	const lines = content.replaceAll('\r\n', '\n').split('\n');
-	const withoutTags = lines.filter(
-		(line) => !/^[ \t]*\{tag(?:\s*:\s*|\s+)[^}\r\n]*\}[ \t]*$/i.test(line)
-	);
-	const titleIndex = withoutTags.findIndex((line) =>
-		/^[ \t]*\{(?:title|t)(?:\s*:\s*|\s+)[^}\r\n]*\}/i.test(line)
-	);
-	withoutTags.splice(titleIndex < 0 ? 0 : titleIndex + 1, 0, ...tags.map((tag) => `{tag: ${tag}}`));
-	return withoutTags.join('\n');
 }

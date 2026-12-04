@@ -78,7 +78,11 @@
 					defaultChordsScrollGlow: value.defaultChordsScrollGlow,
 					bisMarkerTemplate: value.bisMarkerTemplate,
 					exportCollections: value.exportCollections,
-					exportTags: value.exportTags
+					exportTags: value.exportTags,
+					preserveCreationDate: value.preserveCreationDate,
+					preserveModificationDate: value.preserveModificationDate,
+					preserveImportationDate: value.preserveImportationDate,
+					timeZone: value.timeZone
 				}
 			: { ...defaultUserPreferences };
 	}
@@ -104,7 +108,11 @@
 			draft.defaultChordsScrollGlow !== saved.defaultChordsScrollGlow ||
 			draft.bisMarkerTemplate !== saved.bisMarkerTemplate ||
 			draft.exportCollections !== saved.exportCollections ||
-			draft.exportTags !== saved.exportTags
+			draft.exportTags !== saved.exportTags ||
+			draft.preserveCreationDate !== saved.preserveCreationDate ||
+			draft.preserveModificationDate !== saved.preserveModificationDate ||
+			draft.preserveImportationDate !== saved.preserveImportationDate ||
+			draft.timeZone !== saved.timeZone
 	);
 	let activeBlock = $state<Block>('visualization');
 	let activeBlockLabel = $derived(
@@ -503,6 +511,34 @@
 							'exportTagsPreference'
 						)}
 					</label>
+					<label class="choice">
+						<input type="checkbox" role="switch" bind:checked={draft.preserveCreationDate} />{t(
+							$locale,
+							'preserveCreationDatePreference'
+						)}
+					</label>
+					<label class="choice">
+						<input type="checkbox" role="switch" bind:checked={draft.preserveModificationDate} />{t(
+							$locale,
+							'preserveModificationDatePreference'
+						)}
+					</label>
+					<label class="choice">
+						<input type="checkbox" role="switch" bind:checked={draft.preserveImportationDate} />{t(
+							$locale,
+							'preserveImportationDatePreference'
+						)}
+					</label>
+					<label class="choice">
+						{t($locale, 'timeZonePreference')}
+						<input type="text" list="time-zone-suggestions" bind:value={draft.timeZone} />
+					</label>
+					<datalist id="time-zone-suggestions">
+						<option value="local">{t($locale, 'browserTimeZone')}</option>
+						<option value="UTC"></option>
+						<option value="Europe/Madrid"></option>
+						<option value="America/Mexico_City"></option>
+					</datalist>
 				{/if}
 			</div>
 		</div>
