@@ -75,7 +75,8 @@
 		accountFailed = false;
 		try {
 			await request('/api/account', 'DELETE');
-			await goto(resolve('/'));
+			await refreshAll();
+			await goto(resolve('/login'));
 		} catch (cause) {
 			deleting = false;
 			accountFailed = true;

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto, refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { request } from '#lib/client/api.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
@@ -113,6 +115,11 @@
 				`/api/users/${user.id}`,
 				'DELETE'
 			);
+			if (user.id === data.user?.id) {
+				await refreshAll();
+				await goto(resolve('/login'));
+				return;
+			}
 			await load();
 			message = t($locale, result.notificationSent ? 'userDeleted' : 'deletionEmailFailed');
 		} catch (cause) {
