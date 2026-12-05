@@ -9,6 +9,7 @@ export type AccidentalPreference = '#' | 'b';
 
 export interface ViewerMusicConfig {
 	accidental: AccidentalPreference;
+	accidentalMode?: AccidentalMode;
 }
 
 export const defaultViewerMusicConfig: ViewerMusicConfig = { accidental: '#' };

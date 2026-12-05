@@ -22,8 +22,7 @@ const metadata = [
 	'time',
 	'tempo',
 	'duration',
-	'capo',
-	'tag'
+	'capo'
 ];
 const metadataAliases: Record<string, string[]> = { title: ['t'], subtitle: ['st'] };
 const environments = ['chorus', 'verse', 'bridge', 'tab', 'grid', 'abc', 'ly', 'svg', 'textblock'];

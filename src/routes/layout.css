@@ -333,6 +333,13 @@ button.danger {
 	font-weight: 400;
 }
 .viewer {
+	--viewer-comment-background: #ecefed;
+	--viewer-comment-border: #8c9b92;
+	--viewer-chorus-background: #f0f5f2;
+	--viewer-chorus-border: #56806c;
+	--viewer-bridge-border: #91a59a;
+	--viewer-subtitle-color: #465e51;
+	--viewer-byline-color: #65756a;
 	--bis-line-color: #718f80;
 	--bis-line-width: 2px;
 	--bis-corner-width: 0.75rem;
@@ -375,13 +382,31 @@ button.danger {
 	font-size: 1.8em;
 	overflow-wrap: anywhere;
 }
+.viewer .chord-sheet .subtitle {
+	margin: 0.1rem 0 0;
+	color: var(--viewer-subtitle-color);
+	font-size: 1.2em;
+	overflow-wrap: anywhere;
+}
+.viewer .chord-sheet .byline {
+	margin: 0.15rem 0 0.9rem;
+	color: var(--viewer-byline-color);
+	font-size: 0.95em;
+	overflow-wrap: anywhere;
+}
 .viewer .paragraph {
 	margin: 0 0 1rem;
 }
 .viewer .paragraph.chorus {
-	padding-left: 0.7rem;
-	border-left: 2px solid #91a59a;
+	padding: 0.35rem 0.65rem;
+	border-left: 3px solid var(--viewer-chorus-border);
+	border-radius: 0.2rem;
+	background: var(--viewer-chorus-background);
 	scroll-margin-block-start: 1rem;
+}
+.viewer .paragraph.bridge {
+	padding-left: 0.7rem;
+	border-left: 2px solid var(--viewer-bridge-border);
 }
 .viewer .paragraph.chorus.chorus-highlight {
 	outline: 2px solid transparent;
@@ -415,7 +440,22 @@ button.danger {
 	padding-top: 0;
 }
 .viewer .row.comment {
+	width: max-content;
+	max-width: 100%;
+	margin: 0.2rem 0;
+	padding: 0.15rem 0.5rem;
+	border-radius: 0.2rem;
+	background: var(--viewer-comment-background);
+	overflow-wrap: anywhere;
+}
+.viewer .row.comment.italic,
+.viewer .song-comment.italic {
 	font-style: italic;
+}
+.viewer .row.comment.box,
+.viewer .song-comment.box {
+	border: 1px solid var(--viewer-comment-border);
+	background: transparent;
 }
 .viewer .column {
 	position: relative;
@@ -727,24 +767,13 @@ button.danger {
 	color: var(--muted);
 }
 .viewer .song-comment {
-	position: relative;
-	min-height: 1lh;
+	width: max-content;
+	max-width: 100%;
 	margin: 0 0 1rem;
-	padding-left: 1.25em;
-	text-indent: -1.25em;
-	font-style: italic;
+	padding: 0.2rem 0.55rem;
+	border-radius: 0.2rem;
+	background: var(--viewer-comment-background);
 	overflow-wrap: anywhere;
-}
-.viewer .song-comment::after {
-	content: '↳';
-	position: absolute;
-	top: 1lh;
-	left: 0;
-	height: calc(100% - 1lh);
-	overflow: hidden;
-	color: var(--muted);
-	text-indent: 0;
-	pointer-events: none;
 }
 .viewer .capo-diagram {
 	position: relative;
@@ -2212,6 +2241,13 @@ body:has(.library-shell) > div > main {
 	color: #85dab0;
 }
 :root[data-theme='dark'] .viewer {
+	--viewer-comment-background: #303b36;
+	--viewer-comment-border: #91a99b;
+	--viewer-chorus-background: #273b32;
+	--viewer-chorus-border: #83b99a;
+	--viewer-bridge-border: #91b9a0;
+	--viewer-subtitle-color: #b7d5c3;
+	--viewer-byline-color: #9eb4a5;
 	--bis-line-color: #91b9a0;
 	--bis-marker-color: var(--ink);
 	--bis-label-color: var(--muted);

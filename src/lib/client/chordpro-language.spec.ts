@@ -17,6 +17,8 @@ describe('ChordPro editor language', () => {
 		expect(directiveNames('', null, true)).toContain('start_of_abc');
 		expect(directiveNames('', null, true)).toContain('x_chordrrific_start_of_bis');
 		expect(directiveNames('', null)).not.toContain('t');
+		expect(directiveNames('', null)).not.toContain('tag');
+		expect(directiveNames('tag', null)).not.toContain('tag');
 		expect(directiveNames('start_of_refrain', null)).toContain('start_of_refrain');
 		expect(directiveNames('start_of_verse-alto', null)).toContain('start_of_verse-alto');
 	});

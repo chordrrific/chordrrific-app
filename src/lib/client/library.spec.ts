@@ -81,6 +81,22 @@ const songs: Song[] = [
 ];
 
 describe('library facets', () => {
+	it('orders the index and artist filter by their explicit sort metadata', () => {
+		const sorted = [
+			{ ...songs[0], content: `${songs[0].content}\n{sorttitle: Zebra}\n{sortartist: Zulu}` },
+			{ ...songs[1], content: `${songs[1].content}\n{sorttitle: Apple}\n{sortartist: Abel}` }
+		];
+		expect(visibleLibrarySongs(sorted, [], '', [collection]).map((song) => song.id)).toEqual([
+			'b',
+			'a'
+		]);
+		expect(
+			libraryFacets(sorted)
+				.find((facet) => facet.key === 'artist')
+				?.values.map((entry) => entry.value)
+		).toEqual(['Mecano', 'Amaral']);
+	});
+
 	it('groups dates in the configured time zone and excludes songs without an import date', () => {
 		const zoned = libraryFacets(songs, 'Europe/Madrid');
 		expect(

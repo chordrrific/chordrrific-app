@@ -43,6 +43,80 @@ function bis(section: Section): PreviewBis[] {
 }
 
 describe('song preview', () => {
+	it('renders subtitle and the artist, album and year byline', () => {
+		const preview = renderSongPreview(
+			library,
+			'{title: Song}\n{subtitle: Live}\n{artist: Ada}\n{album: Set}\n{year: 2020}\n[C]Hello',
+			'symbol',
+			0
+		);
+		expect(preview).toMatchObject({ title: 'Song', subtitle: 'Live', byline: 'Ada - Set (2020)' });
+		expect(
+			renderSongPreview(library, '{title: Song}\n{artist: Ada}\n{year: 2020}', 'symbol', 0).byline
+		).toBe('Ada (2020)');
+	});
+
+	it('distinguishes comment styles and bridge sections', () => {
+		const preview = renderSongPreview(
+			library,
+			'{comment: One}\n{highlight: Two}\n{comment_italic: Three}\n{comment_box: Four}\n{start_of_bridge}\n[C]Bridge\n{comment_box: Five}\n{end_of_bridge}',
+			'symbol',
+			0
+		);
+		expect(preview.error).toBeNull();
+		expect(preview.blocks.slice(0, 4)).toMatchObject([
+			{ kind: 'comment', style: 'standard' },
+			{ kind: 'comment', style: 'standard' },
+			{ kind: 'comment', style: 'italic' },
+			{ kind: 'comment', style: 'box' }
+		]);
+		expect(sections(preview)[0].section).toBe('bridge');
+		expect(lines(sections(preview)[0])[1].commentStyle).toBe('box');
+	});
+
+	it('applies transpose only from its directive and restores the preceding state', () => {
+		const preview = renderSongPreview(
+			library,
+			'{key: C}\n[C]Before\n{transpose: 2}\n[C]After\n{transpose: -1}\n[C]Nested\n{transpose}\n[C]Restored\n{transpose}\n[C]Original',
+			'symbol',
+			0
+		);
+		expect(preview.error).toBeNull();
+		expect(chords(sections(preview)[0])).toEqual(['C', 'D', 'C#', 'D', 'C']);
+	});
+
+	it('exposes actual and source keys to metadata substitutions', () => {
+		const preview = renderSongPreview(
+			library,
+			'{title: From %{key_from} to %{key_actual}}\n{key: C}\n{transpose: -2}\n{comment: %{key_actual}}\n[C]Hello %{key_from}',
+			'symbol',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: 'b', accidentalMode: 'directional' }
+		);
+		expect(preview.error).toBeNull();
+		expect(preview.title).toBe('From C to Bb');
+		expect(preview.blocks[0]).toMatchObject({ kind: 'comment', text: 'Bb' });
+		expect(chords(sections(preview)[0])).toEqual(['Bb']);
+		expect(lyrics(sections(preview)[0])).toBe('Hello C');
+	});
+
+	it('uses a fixed accidental preference for inline transpositions', () => {
+		const content = '[C]First\n{transpose: 1}\n[C]Second';
+		const flat = renderSongPreview(
+			library,
+			content,
+			'symbol',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: 'b', accidentalMode: 'flat' }
+		);
+		expect(chords(sections(flat)[0])).toEqual(['C', 'Db']);
+	});
 	it('keeps every capo at its source position, including inside a verse', () => {
 		const content =
 			'{title: Test}\n{capo 2}\n[C]Antes\n' +
@@ -373,7 +447,7 @@ describe('song preview', () => {
 		const preview = renderSongPreview(library, content, 'symbol', 0, 'expanded');
 		const repeated = sections(preview).at(-1)!;
 		expect(lyrics(repeated)).toBe('Uno\nSuave\nDos');
-		expect(lines(repeated)[1].comment).toBe(true);
+		expect(lines(repeated)[1].commentStyle).toBe('standard');
 	});
 
 	it('keeps an empty comment as a blank line', () => {
@@ -382,8 +456,8 @@ describe('song preview', () => {
 		const preview = renderSongPreview(library, content, 'symbol', 0);
 		expect(preview.error).toBeNull();
 		expect(preview.blocks.map((block) => block.kind)).toEqual(['comment', 'section']);
-		expect(preview.blocks[0]).toEqual({ kind: 'comment', text: '' });
-		const empty = lines(sections(preview)[0]).find((line) => line.comment);
+		expect(preview.blocks[0]).toEqual({ kind: 'comment', text: '', style: 'standard' });
+		const empty = lines(sections(preview)[0]).find((line) => line.commentStyle);
 		expect(empty?.segments).toEqual([{ chord: '', lyrics: '' }]);
 	});
 
@@ -393,8 +467,16 @@ describe('song preview', () => {
 		const preview = renderSongPreview(library, content, 'symbol', 0);
 		expect(preview.error).toBeNull();
 		expect(preview.blocks.map((block) => block.kind)).toEqual(['comment', 'comment', 'section']);
-		expect(preview.blocks[0]).toEqual({ kind: 'comment', text: 'Título de la canción: {title}' });
-		expect(preview.blocks[1]).toEqual({ kind: 'comment', text: 'Segunda: {{{title}}' });
+		expect(preview.blocks[0]).toEqual({
+			kind: 'comment',
+			text: 'Título de la canción: {title}',
+			style: 'standard'
+		});
+		expect(preview.blocks[1]).toEqual({
+			kind: 'comment',
+			text: 'Segunda: {{{title}}',
+			style: 'standard'
+		});
 	});
 
 	it('keeps nested braces in metadata values', () => {

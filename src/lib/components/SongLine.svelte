@@ -21,7 +21,13 @@
 	);
 </script>
 
-<div class="row" class:has-chords={line.hasChords} class:comment={line.comment}>
+<div
+	class="row"
+	class:has-chords={line.hasChords}
+	class:comment={line.commentStyle !== undefined}
+	class:italic={line.commentStyle === 'italic'}
+	class:box={line.commentStyle === 'box'}
+>
 	{#each line.segments as segment, segmentIndex (segmentIndex)}
 		{@const symbolChord = segment.symbolChord}
 		<div class="column">

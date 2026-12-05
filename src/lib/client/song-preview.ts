@@ -6,7 +6,10 @@ import {
 	displayViewerChord,
 	originalSongKey,
 	parseRootPitchClass,
+	parseSongKey,
+	symbolKeyName,
 	transposeSongKey,
+	accidentalForOffset,
 	type SongKey,
 	type ViewerMusicConfig
 } from './viewer-music.js';
@@ -26,8 +29,12 @@ export interface PreviewLine {
 	kind: 'line';
 	segments: PreviewSegment[];
 	hasChords: boolean;
-	comment?: boolean;
+	commentStyle?: CommentStyle;
+	key?: SongKey | null;
+	accidental?: '#' | 'b';
 }
+
+export type CommentStyle = 'standard' | 'italic' | 'box';
 
 export interface BisDisplayConfig {
 	markerTemplate: string;
@@ -52,7 +59,7 @@ export interface PreviewCapo {
 
 export type PreviewPart = PreviewLine | PreviewBis | PreviewCapo;
 
-type SectionKind = 'plain' | 'verse' | 'chorus';
+type SectionKind = 'plain' | 'verse' | 'chorus' | 'bridge';
 
 interface SectionBlock {
 	kind: 'section';
@@ -73,6 +80,7 @@ interface ChorusReference {
 interface CommentBlock {
 	kind: 'comment';
 	text: string;
+	style: CommentStyle;
 }
 
 type SourceBlock = SectionBlock | ChorusReference | CommentBlock | PreviewCapo;
@@ -95,6 +103,8 @@ export interface SongPreviewChord {
 
 export interface SongPreview {
 	title: string | null;
+	subtitle: string | null;
+	byline: string | null;
 	blocks: PreviewBlock[];
 	hasKey: boolean;
 	hasChords: boolean;
@@ -127,12 +137,20 @@ function displayParts(
 		return {
 			...part,
 			segments: part.segments.map((segment) => {
+				const lineKey = part.key === undefined ? key : part.key;
+				const lineDisplay = part.accidental ? { accidental: part.accidental } : musicDisplay;
 				let symbolChord: string | null = null;
 				if (segment.chord) {
 					try {
 						const parsed = library.Chord.parse(segment.chord);
 						if (parsed?.isChordSymbol() && parsed.root)
-							symbolChord = displayViewerChord(library, segment.chord, 'symbol', key, musicDisplay);
+							symbolChord = displayViewerChord(
+								library,
+								segment.chord,
+								'symbol',
+								lineKey,
+								lineDisplay
+							);
 					} catch {
 						// Keep rendering the displayed text if this token is not a chord symbol.
 					}
@@ -140,7 +158,7 @@ function displayParts(
 				return {
 					...segment,
 					chord: segment.chord
-						? displayViewerChord(library, segment.chord, notation, key, musicDisplay)
+						? displayViewerChord(library, segment.chord, notation, lineKey, lineDisplay)
 						: '',
 					...(symbolChord ? { symbolChord } : {})
 				};
@@ -188,11 +206,37 @@ function collectChordList(
 function collectBlocks(
 	library: ChordSheetLibrary,
 	song: import('chordsheetjs').Song,
-	bisDisplay: BisDisplayConfig
+	bisDisplay: BisDisplayConfig,
+	baseKey: SongKey | null,
+	musicDisplay: ViewerMusicConfig,
+	metadata: Record<string, string>
 ): SourceBlock[] {
 	const blocks: SourceBlock[] = [];
 	let current: SectionBlock | null = null;
 	const bisStack: PreviewBis[] = [];
+	const transposeStack: { offset: number; accidental: '#' | 'b' | null }[] = [];
+	let currentBaseKey = baseKey;
+	let localOffset = 0;
+	let localAccidental = musicDisplay.accidental;
+
+	function updateTransposition() {
+		localOffset = transposeStack.reduce((total, entry) => total + entry.offset, 0);
+		const override = transposeStack.findLast((entry) => entry.accidental !== null)?.accidental;
+		localAccidental =
+			override ??
+			(musicDisplay.accidentalMode && localOffset !== 0
+				? accidentalForOffset(musicDisplay.accidentalMode, localOffset)
+				: musicDisplay.accidental);
+		if (currentBaseKey && metadata.key) {
+			metadata.key_actual = symbolKeyName(transposeSongKey(currentBaseKey, localOffset), {
+				accidental: localAccidental
+			});
+			if (transposeStack.length > 0) {
+				metadata.key_from = symbolKeyName(currentBaseKey, { accidental: localAccidental });
+			} else delete metadata.key_from;
+		}
+	}
+	updateTransposition();
 
 	function flush() {
 		if (bisStack.length > 0) throw new Error('Missing {x_chordrrific_end_of_bis} directive.');
@@ -203,6 +247,26 @@ function collectBlocks(
 	for (const [sourceIndex, line] of song.lines.entries()) {
 		const directive = line.items.find((item) => item instanceof library.Tag);
 		if (directive instanceof library.Tag) {
+			if (directive.name === 'key') {
+				currentBaseKey = parseSongKey(directive.value);
+				updateTransposition();
+				continue;
+			}
+			if (directive.name === 'transpose') {
+				const value = directive.value.trim();
+				if (value) {
+					const match = /^([+-]?\d+)([sf])?$/i.exec(value);
+					if (!match || !Number.isSafeInteger(Number(match[1])))
+						throw new Error('Invalid {transpose} value.');
+					const offset = Number(match[1]);
+					transposeStack.push({
+						offset,
+						accidental: match[2] ? (match[2].toLowerCase() === 's' ? '#' : 'b') : null
+					});
+				} else transposeStack.pop();
+				updateTransposition();
+				continue;
+			}
 			if (directive.name === 'capo') {
 				const value = directive.value.trim();
 				if (/^\d+$/.test(value)) {
@@ -216,11 +280,16 @@ function collectBlocks(
 				}
 				continue;
 			}
-			if (directive.name === 'start_of_chorus' || directive.name === 'start_of_verse') {
+			if (['start_of_chorus', 'start_of_verse', 'start_of_bridge'].includes(directive.name)) {
 				flush();
 				current = {
 					kind: 'section',
-					section: directive.name === 'start_of_chorus' ? 'chorus' : 'verse',
+					section:
+						directive.name === 'start_of_chorus'
+							? 'chorus'
+							: directive.name === 'start_of_bridge'
+								? 'bridge'
+								: 'verse',
 					parts: [],
 					label: directive.label.trim() || null,
 					sourceIndex,
@@ -228,7 +297,7 @@ function collectBlocks(
 				};
 				continue;
 			}
-			if (directive.name === 'end_of_chorus' || directive.name === 'end_of_verse') {
+			if (['end_of_chorus', 'end_of_verse', 'end_of_bridge'].includes(directive.name)) {
 				flush();
 				continue;
 			}
@@ -292,18 +361,32 @@ function collectBlocks(
 				});
 				continue;
 			}
-			if (directive.isComment()) {
+			const commentStyle: CommentStyle | null =
+				directive.name === 'comment_italic' || directive.name === 'ci'
+					? 'italic'
+					: directive.name === 'comment_box' || directive.name === 'cb'
+						? 'box'
+						: directive.name === 'comment' ||
+							  directive.name === 'c' ||
+							  directive.name === 'highlight'
+							? 'standard'
+							: null;
+			if (commentStyle) {
+				const commentText = expandMetadataTemplate(
+					restoreAutomaticMetadata(directive.value),
+					metadata
+				);
 				if (bisStack.length > 0 || current) {
 					const comment: PreviewLine = {
 						kind: 'line',
-						segments: [{ chord: '', lyrics: directive.value }],
+						segments: [{ chord: '', lyrics: commentText }],
 						hasChords: false,
-						comment: true
+						commentStyle
 					};
 					if (bisStack.length > 0) bisStack.at(-1)!.parts.push(comment);
 					else current?.parts.push(comment);
 				} else {
-					blocks.push({ kind: 'comment', text: directive.value });
+					blocks.push({ kind: 'comment', text: commentText, style: commentStyle });
 				}
 				continue;
 			}
@@ -312,9 +395,20 @@ function collectBlocks(
 		const segments: PreviewSegment[] = [];
 		for (const item of line.items) {
 			if (item instanceof library.ChordLyricsPair) {
-				segments.push({ chord: item.chords, lyrics: item.lyrics ?? '' });
+				const chord =
+					item.chords && localOffset
+						? item.transpose(localOffset).useAccidental(localAccidental).chords
+						: item.chords;
+				item.chords = chord;
+				segments.push({
+					chord,
+					lyrics: expandMetadataTemplate(restoreAutomaticMetadata(item.lyrics ?? ''), metadata)
+				});
 			} else if (item instanceof library.Literal) {
-				segments.push({ chord: '', lyrics: item.string });
+				segments.push({
+					chord: '',
+					lyrics: expandMetadataTemplate(restoreAutomaticMetadata(item.string), metadata)
+				});
 			}
 		}
 		if (segments.length === 0) {
@@ -341,7 +435,9 @@ function collectBlocks(
 		const previewLine: PreviewLine = {
 			kind: 'line',
 			segments,
-			hasChords: segments.some((segment) => Boolean(segment.chord))
+			hasChords: segments.some((segment) => Boolean(segment.chord)),
+			key: currentBaseKey ? transposeSongKey(currentBaseKey, localOffset) : null,
+			accidental: localAccidental
 		};
 		if (bisStack.length > 0) bisStack.at(-1)!.parts.push(previewLine);
 		else current.parts.push(previewLine);
@@ -397,6 +493,19 @@ function displayBlocks(
 }
 
 const nestedDirectiveClose = '\uE000';
+const automaticKeyTokens = { key_actual: '\uE001', key_from: '\uE002' } as const;
+
+function protectAutomaticMetadata(content: string): string {
+	return content
+		.replaceAll('%{key_actual}', automaticKeyTokens.key_actual)
+		.replaceAll('%{key_from}', automaticKeyTokens.key_from);
+}
+
+function restoreAutomaticMetadata(value: string): string {
+	return value
+		.replaceAll(automaticKeyTokens.key_actual, '%{key_actual}')
+		.replaceAll(automaticKeyTokens.key_from, '%{key_from}');
+}
 
 function protectDirectiveClosures(content: string): string {
 	return content
@@ -442,7 +551,9 @@ export function renderSongPreview(
 	let originalKey: SongKey | null = null;
 	let currentKey: SongKey | null = null;
 	try {
-		let song = new library.ChordProParser().parse(protectDirectiveClosures(content));
+		let song = new library.ChordProParser().parse(
+			protectDirectiveClosures(protectAutomaticMetadata(content))
+		);
 		restoreDirectiveClosures(library, song);
 		hasKey = Boolean(song.key);
 		hasChords = song.lines.some((line) =>
@@ -452,19 +563,35 @@ export function renderSongPreview(
 		currentKey = originalKey ? transposeSongKey(originalKey, semitones) : null;
 		if (notation !== 'hidden')
 			song = song.transpose(semitones, { accidental: musicDisplay.accidental });
-		const chords = collectChordList(library, song, notation, currentKey, musicDisplay);
-		const source = collectBlocks(library, song, bisDisplay).map((block): SourceBlock =>
-			block.kind === 'section'
-				? {
-						...block,
-						parts: displayParts(library, block.parts, notation, currentKey, musicDisplay)
-					}
-				: block
+		const metadata = Object.fromEntries(
+			Object.entries(song.metadata.metadata).map(([name, value]) => [
+				name,
+				restoreAutomaticMetadata(Array.isArray(value) ? value[0] : value)
+			])
+		) as Record<string, string>;
+		const source = collectBlocks(library, song, bisDisplay, currentKey, musicDisplay, metadata).map(
+			(block): SourceBlock =>
+				block.kind === 'section'
+					? {
+							...block,
+							parts: displayParts(library, block.parts, notation, currentKey, musicDisplay)
+						}
+					: block
 		);
+		const chords = collectChordList(library, song, notation, currentKey, musicDisplay);
 		hasChorusReferences = source.some((block) => block.kind === 'chorus-reference');
+		const artist = metadata.artist ?? '';
+		const album = metadata.album ?? '';
+		const year = metadata.year ?? '';
+		const albumYear = `${album}${year ? ` (${year})` : ''}`.trim();
+		const byline = album
+			? [artist, albumYear].filter(Boolean).join(' - ')
+			: `${artist}${year ? ` (${year})` : ''}`.trim();
 
 		return {
-			title: song.getSingleMetadataValue('title'),
+			title: metadata.title ? expandMetadataTemplate(metadata.title, metadata) : null,
+			subtitle: metadata.subtitle ? expandMetadataTemplate(metadata.subtitle, metadata) : null,
+			byline: byline ? expandMetadataTemplate(byline, metadata) : null,
 			blocks: displayBlocks(source, chorusMode, referenceModes),
 			hasKey,
 			hasChords,
@@ -477,6 +604,8 @@ export function renderSongPreview(
 	} catch (cause) {
 		return {
 			title: null,
+			subtitle: null,
+			byline: null,
 			blocks: [],
 			hasKey,
 			hasChords,

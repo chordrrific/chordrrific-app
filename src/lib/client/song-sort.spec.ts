@@ -127,4 +127,22 @@ describe('song sorting', () => {
 		expect(isSongSortKey('collection-order')).toBe(false);
 		expect(isSongSortKey('unknown')).toBe(false);
 	});
+
+	it('uses sorttitle and sortartist while keeping displayed metadata unchanged', () => {
+		const withSort = [
+			{ ...songs[0], content: `${songs[0].content}\n{sorttitle: Zebra}\n{sortartist: Abel}` },
+			{
+				...songs[1],
+				content: `${songs[1].content}\n{meta: sorttitle Apple}\n{meta: sortartist Zulu}`
+			}
+		];
+		expect(sortLibrarySongs(withSort, 'title', null, 'en').map((song) => song.id)).toEqual([
+			'b',
+			'a'
+		]);
+		expect(sortLibrarySongs(withSort, 'artist', null, 'en').map((song) => song.id)).toEqual([
+			'a',
+			'b'
+		]);
+	});
 });

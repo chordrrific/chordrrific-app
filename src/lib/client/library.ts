@@ -6,6 +6,7 @@ import {
 	type SongMetadata
 } from '#lib/core/song-metadata.js';
 import { songSearchText } from '#lib/core/song-search-text.js';
+import { songSortValues } from '#lib/core/song-sort-values.js';
 import { searchWords } from './search-highlight.js';
 import type { Collection, Song } from './types.js';
 
@@ -129,8 +130,16 @@ export function libraryFacets(songs: readonly Song[], timeZone = 'UTC'): Facet[]
 	const documents = songs.map((song) => ({ song, metadata: songMetadata(song.content) }));
 	return facetKeys.flatMap((key) => {
 		const counts = new Map<string, FacetValue>();
+		const artistSort = new Map<string, string>();
 		let count = 0;
 		for (const { song, metadata } of documents) {
+			if (key === 'artist') {
+				const sortNames = songSortValues(song.content).sortartist;
+				metadata.artist.forEach((artist, index) => {
+					const normalized = artist.toLocaleLowerCase();
+					if (!artistSort.has(normalized)) artistSort.set(normalized, sortNames[index] ?? artist);
+				});
+			}
 			const values =
 				key === 'collection'
 					? song.collections.map((link) => link.collection.name)
@@ -148,7 +157,11 @@ export function libraryFacets(songs: readonly Song[], timeZone = 'UTC'): Facet[]
 			}
 		}
 		if (count === 0) return [];
-		const values = [...counts.values()].sort((a, b) => a.value.localeCompare(b.value));
+		const values = [...counts.values()].sort((a, b) =>
+			(artistSort.get(a.value.toLocaleLowerCase()) ?? a.value).localeCompare(
+				artistSort.get(b.value.toLocaleLowerCase()) ?? b.value
+			)
+		);
 		if (isDateFacet(key)) {
 			for (const entry of values) {
 				entry.parent = dateValueParent(entry.value);
@@ -187,7 +200,7 @@ export function contextualLibraryFacets(
 			)
 		) {
 			facet.values.push({ value: selection.value, count: 0 });
-			facet.values.sort((a, b) => a.value.localeCompare(b.value));
+			if (selection.key !== 'artist') facet.values.sort((a, b) => a.value.localeCompare(b.value));
 		}
 	}
 	return facetKeys.flatMap((key) => {
@@ -296,7 +309,9 @@ export function visibleLibrarySongs(
 			const positionB = positions.get(b.id) ?? Number.MAX_SAFE_INTEGER;
 			if (positionA !== positionB) return positionA - positionB;
 		}
-		return a.title.localeCompare(b.title);
+		return (songSortValues(a.content).sorttitle ?? a.title).localeCompare(
+			songSortValues(b.content).sorttitle ?? b.title
+		);
 	});
 }
 

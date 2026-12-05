@@ -135,7 +135,8 @@
 		referenceModes.content === content ? referenceModes.modes : {}
 	);
 	let musicDisplay = $derived({
-		accidental: accidentalForOffset(preferences.accidentalMode, semitones)
+		accidental: accidentalForOffset(preferences.accidentalMode, semitones),
+		accidentalMode: preferences.accidentalMode
 	});
 	let originalMusicDisplay = $derived({
 		accidental: accidentalForOffset(preferences.accidentalMode, 0)
@@ -949,6 +950,12 @@
 				{#if preview.title}<h1 class="title">
 						<HighlightedText text={preview.title} {query} />
 					</h1>{/if}
+				{#if preview.subtitle}<p class="subtitle">
+						<HighlightedText text={preview.subtitle} {query} />
+					</p>{/if}
+				{#if preview.byline}<p class="byline">
+						<HighlightedText text={preview.byline} {query} />
+					</p>{/if}
 				{@render chordList('above')}
 				{#each preview.blocks as block, blockIndex (blockIndex)}
 					{#if block.kind === 'section'}
@@ -971,6 +978,7 @@
 								: undefined}
 							class="paragraph"
 							class:chorus={block.section === 'chorus'}
+							class:bridge={block.section === 'bridge'}
 							class:recalled={block.recalled}
 						>
 							{#if block.section === 'chorus' && !block.recalled && returnReference?.targetSourceIndex === block.sourceIndex}
@@ -1010,7 +1018,13 @@
 							{t($locale, 'chorusMissing')}{block.label ? `: ${block.label}` : ''}
 						</div>
 					{:else if block.kind === 'comment'}
-						<div class="song-comment"><HighlightedText text={block.text} {query} /></div>
+						<div
+							class="song-comment"
+							class:italic={block.style === 'italic'}
+							class:box={block.style === 'box'}
+						>
+							<HighlightedText text={block.text} {query} />
+						</div>
 					{:else if block.kind === 'capo'}
 						{@render capoDiagram(block.fret)}
 					{/if}

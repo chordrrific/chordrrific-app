@@ -1,4 +1,5 @@
 import { metadataKeys, songMetadata, type MetadataKey } from '#lib/core/song-metadata.js';
+import { songSortValues } from '#lib/core/song-sort-values.js';
 import { libraryFacets } from './library.js';
 import type { Collection, Song } from './types.js';
 
@@ -27,6 +28,7 @@ export function sortLibrarySongs(
 	const multiplier = mode !== 'collection-order' && direction === 'desc' ? -1 : 1;
 	const positions = new Map(collection?.songs.map((entry) => [entry.songId, entry.position]));
 	const decorated = songs.map((song) => {
+		const sorting = songSortValues(song.content);
 		const values =
 			mode === 'title' || mode === 'collection-order'
 				? []
@@ -34,8 +36,16 @@ export function sortLibrarySongs(
 					? song.collections.map((entry) => entry.collection.name)
 					: mode === 'tag'
 						? song.tags.map((entry) => entry.tag.name)
-						: songMetadata(song.content)[mode];
-		return { song, value: values.sort(collator.compare)[0] ?? null };
+						: mode === 'artist'
+							? songMetadata(song.content).artist.map(
+									(artist, index) => sorting.sortartist[index] ?? artist
+								)
+							: songMetadata(song.content)[mode];
+		return {
+			song,
+			value: values.sort(collator.compare)[0] ?? null,
+			title: sorting.sorttitle ?? song.title
+		};
 	});
 	decorated.sort((a, b) => {
 		if (mode === 'collection-order' && collection) {
@@ -51,6 +61,7 @@ export function sortLibrarySongs(
 			}
 		}
 		return (
+			collator.compare(a.title, b.title) * multiplier ||
 			collator.compare(a.song.title, b.song.title) * multiplier ||
 			a.song.id.localeCompare(b.song.id)
 		);
