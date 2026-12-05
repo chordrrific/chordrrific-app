@@ -159,14 +159,14 @@
 					<HighlightedText text={link.collection.name} {query} />
 				</button>{/each}
 		</div>{/if}
-	{#if metadata.tag.length}<div class="song-card-tags">
-			{#each metadata.tag as tag (tag)}<button
+	{#if song.tags.length}<div class="song-card-tags">
+			{#each song.tags as link (link.tagId)}<button
 					type="button"
 					class="tag-chip song-card-chip-button"
-					onclick={() => onFilter('tag', tag)}
-					aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'tag')} ${tag}`}
+					onclick={() => onFilter('tag', link.tag.name)}
+					aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'tag')} ${link.tag.name}`}
 				>
-					<HighlightedText text={tag} {query} />
+					<HighlightedText text={link.tag.name} {query} />
 				</button>{/each}
 		</div>{/if}
 	<div class="song-card-footer">

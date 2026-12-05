@@ -32,7 +32,9 @@ export function sortLibrarySongs(
 				? []
 				: mode === 'collection'
 					? song.collections.map((entry) => entry.collection.name)
-					: songMetadata(song.content)[mode];
+					: mode === 'tag'
+						? song.tags.map((entry) => entry.tag.name)
+						: songMetadata(song.content)[mode];
 		return { song, value: values.sort(collator.compare)[0] ?? null };
 	});
 	decorated.sort((a, b) => {
