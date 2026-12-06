@@ -12,6 +12,10 @@ describe('user preferences', () => {
 			defaultChordsSize: 100,
 			defaultChordsRows: 0,
 			defaultChordsScrollGlow: true,
+			showTranspose: true,
+			showInitialTranspose: false,
+			showTransposeArrow: true,
+			transposeTextTemplate: '%{transpose}',
 			bisMarkerTemplate: '%{chordrrific.bis.repeat|(x%{})|(bis)}',
 			exportCollections: true,
 			exportTags: true,
@@ -58,6 +62,14 @@ describe('user preferences', () => {
 			'defaultChordsScrollGlow must be a boolean'
 		);
 		expect(() => cleanUserPreferencesPatch({ bisMarkerTemplate: '%{other}' })).toThrow();
+		expect(cleanUserPreferencesPatch({ showTranspose: false, showInitialTranspose: true })).toEqual(
+			{ showTranspose: false, showInitialTranspose: true }
+		);
+		expect(() => cleanUserPreferencesPatch({ showTransposeArrow: 'yes' })).toThrow();
+		expect(
+			cleanUserPreferencesPatch({ transposeTextTemplate: '%{transpose_up|Sube|Baja} %{}' })
+		).toEqual({ transposeTextTemplate: '%{transpose_up|Sube|Baja} %{}' });
+		expect(() => cleanUserPreferencesPatch({ transposeTextTemplate: '%{other}' })).toThrow();
 		expect(() => cleanUserPreferencesPatch({ accidentalMode: 'sometimes' })).toThrow();
 		expect(cleanUserPreferencesPatch({ exportTags: false })).toEqual({ exportTags: false });
 		expect(() => cleanUserPreferencesPatch({ exportTags: 'no' })).toThrow(

@@ -21,10 +21,12 @@
 	} from '#lib/core/viewer-preferences.js';
 	import { rowsToSlider, sliderToRows } from '#lib/client/chord-list.js';
 	import {
+		nextTextBlockSourceIndex,
 		renderSongPreview,
 		type ChorusMode,
 		type Notation,
-		type PreviewPart
+		type PreviewPart,
+		type PreviewTranspose
 	} from '#lib/client/song-preview.js';
 	import {
 		accidentalForOffset,
@@ -151,7 +153,8 @@
 					chorusDisplay,
 					{ markerTemplate: preferences.bisMarkerTemplate },
 					activeReferenceModes,
-					musicDisplay
+					musicDisplay,
+					preferences
 				)
 			: null
 	);
@@ -343,10 +346,10 @@
 			}
 		};
 	}
-	function flashChorus(target: HTMLElement) {
-		target.classList.remove('chorus-highlight');
+	function flashBlock(target: HTMLElement) {
+		target.classList.remove('block-highlight');
 		void target.offsetWidth;
-		target.classList.add('chorus-highlight');
+		target.classList.add('block-highlight');
 	}
 	function flashAfterScroll(viewer: HTMLElement, target: HTMLElement, destination: number) {
 		let previousPosition = viewer.scrollTop;
@@ -370,7 +373,7 @@
 				(!moved && elapsed > 400) ||
 				elapsed > 3000
 			) {
-				flashChorus(target);
+				flashBlock(target);
 				return;
 			}
 			pendingChorusFrame = requestAnimationFrame(checkPosition);
@@ -410,7 +413,7 @@
 	) {
 		if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
 			return;
-		const originalTarget = document.getElementById(`${viewerId}-chorus-${targetSourceIndex}`);
+		const originalTarget = document.getElementById(`${viewerId}-section-${targetSourceIndex}`);
 		if (!(originalTarget instanceof HTMLElement)) return;
 		const originalViewer = originalTarget.closest<HTMLElement>('.viewer');
 		originalViewer?.scrollTo({ top: originalViewer.scrollTop, behavior: 'auto' });
@@ -426,26 +429,39 @@
 		returnReference = { sourceIndex, targetSourceIndex };
 		await tick();
 		if (navigation !== chorusNavigation) return;
-		const target = document.getElementById(`${viewerId}-chorus-${targetSourceIndex}`);
+		const target = document.getElementById(`${viewerId}-section-${targetSourceIndex}`);
 		if (!(target instanceof HTMLElement)) return;
-		target.classList.remove('chorus-highlight');
+		target.classList.remove('block-highlight');
 		const scroll = alreadyVisible ? null : scrollToViewerItem(target);
 		if (scroll) {
 			flashAfterScroll(scroll.viewer, target, scroll.destination);
 			return;
 		}
-		flashChorus(target);
+		flashBlock(target);
 	}
 	async function returnToChorusReference() {
 		const sourceIndex = returnReference?.sourceIndex;
 		if (sourceIndex === undefined) return;
+		const nextSourceIndex = nextTextBlockSourceIndex(preview?.blocks ?? [], sourceIndex);
 		const navigation = ++chorusNavigation;
 		stopPendingChorusScroll();
 		returnReference = null;
 		await tick();
 		if (navigation !== chorusNavigation) return;
-		const target = document.getElementById(`${viewerId}-chorus-reference-${sourceIndex}`);
-		if (target instanceof HTMLElement) scrollToViewerItem(target);
+		const viewer = document.getElementById(`${viewerId}-viewer`);
+		if (!(viewer instanceof HTMLElement)) return;
+		viewer
+			.querySelectorAll('.block-highlight')
+			.forEach((item) => item.classList.remove('block-highlight'));
+		if (nextSourceIndex === null) {
+			viewer.scrollTo({ top: viewer.scrollHeight - viewer.clientHeight, behavior: 'smooth' });
+			return;
+		}
+		const target = document.getElementById(`${viewerId}-section-${nextSourceIndex}`);
+		if (!(target instanceof HTMLElement)) return;
+		const scroll = scrollToViewerItem(target);
+		if (scroll) flashAfterScroll(scroll.viewer, target, scroll.destination);
+		else flashBlock(target);
 	}
 	function dismissChorusReturn() {
 		chorusNavigation++;
@@ -515,7 +531,7 @@
 			</svg>
 		</button>
 		<a
-			href={`#${viewerId}-chorus-${targetSourceIndex}`}
+			href={`#${viewerId}-section-${targetSourceIndex}`}
 			onclick={(event) => void followChorusReference(event, sourceIndex, targetSourceIndex)}
 		>
 			<HighlightedText text={t($locale, 'chorusLabel')} {query} />
@@ -532,6 +548,18 @@
 		<span class="capo-badge-circle" aria-hidden="true"></span>
 		<figcaption class="capo-badge-number" aria-hidden="true">{fret}</figcaption>
 	</figure>
+{/snippet}
+
+{#snippet transposeMarker(marker: PreviewTranspose)}
+	<div
+		class="transpose-marker"
+		aria-label={`${t($locale, 'transposeDisplayPreferences')}: ${marker.text}`}
+	>
+		{#if preferences.showTransposeArrow && marker.direction}
+			<Icon name={marker.direction === 'up' ? 'arrow-up' : 'arrow-down'} size={18} />
+		{/if}
+		<HighlightedText text={marker.text} {query} />
+	</div>
 {/snippet}
 
 {#snippet chordList(position: 'above' | 'below')}
@@ -556,6 +584,8 @@
 		/>
 	{:else if part.kind === 'capo'}
 		{@render capoDiagram(part.fret)}
+	{:else if part.kind === 'transpose'}
+		{@render transposeMarker(part)}
 	{:else}
 		<div class="bis-group">
 			<div class="bis-content">
@@ -940,7 +970,12 @@
 			</div>
 		</div>
 	</div>
-	<div class="viewer" aria-label={t($locale, 'preview')} use:preventChordOverlap={$viewerZoom}>
+	<div
+		id={`${viewerId}-viewer`}
+		class="viewer"
+		aria-label={t($locale, 'preview')}
+		use:preventChordOverlap={$viewerZoom}
+	>
 		{#if loadError}<p class="error" role="alert">{t($locale, 'previewError')}: {loadError}</p>
 		{:else if preview?.error}<p class="error" role="alert">
 				{t($locale, 'previewError')}: {preview.error}
@@ -973,9 +1008,7 @@
 							</div>
 						{/if}
 						<div
-							id={block.section === 'chorus' && !block.recalled
-								? `${viewerId}-chorus-${block.sourceIndex}`
-								: undefined}
+							id={`${viewerId}-section-${block.sourceIndex}`}
 							class="paragraph"
 							class:chorus={block.section === 'chorus'}
 							class:bridge={block.section === 'bridge'}
@@ -1027,6 +1060,8 @@
 						</div>
 					{:else if block.kind === 'capo'}
 						{@render capoDiagram(block.fret)}
+					{:else if block.kind === 'transpose'}
+						{@render transposeMarker(block)}
 					{/if}
 				{/each}
 				{@render chordList('below')}

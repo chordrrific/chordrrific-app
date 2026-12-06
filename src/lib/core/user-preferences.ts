@@ -8,6 +8,11 @@ import {
 } from './viewer-preferences.js';
 import type { ChordsMode, ChordsRows } from './viewer-preferences.js';
 import { parseMetadataTemplate } from './metadata-template.js';
+import {
+	defaultTransposeDisplayPreferences,
+	transposeMetadataNames,
+	type TransposeDisplayPreferences
+} from './transpose-presentation.js';
 import { ValidationError } from './validation.js';
 
 export const defaultBisMarkerTemplate = '%{chordrrific.bis.repeat|(x%{})|(bis)}';
@@ -15,7 +20,7 @@ export const bisMetadataNames = new Set(['chordrrific.bis.label', 'chordrrific.b
 export const accidentalModes = ['sharp', 'flat', 'directional'] as const;
 export type AccidentalMode = (typeof accidentalModes)[number];
 
-export interface UserPreferences {
+export interface UserPreferences extends TransposeDisplayPreferences {
 	defaultNotation: (typeof viewerNotations)[number];
 	accidentalMode: AccidentalMode;
 	defaultInstrument: (typeof viewerInstruments)[number];
@@ -42,6 +47,7 @@ export const defaultUserPreferences: UserPreferences = {
 	defaultChordsSize: 100,
 	defaultChordsRows: 0,
 	defaultChordsScrollGlow: true,
+	...defaultTransposeDisplayPreferences,
 	bisMarkerTemplate: defaultBisMarkerTemplate,
 	exportCollections: true,
 	exportTags: true,
@@ -105,6 +111,18 @@ export function cleanUserPreferencesPatch(
 				if (typeof input[key] !== 'boolean')
 					throw new ValidationError('defaultChordsScrollGlow must be a boolean');
 				patch.defaultChordsScrollGlow = input[key];
+				break;
+			case 'showTranspose':
+			case 'showInitialTranspose':
+			case 'showTransposeArrow':
+				if (typeof input[key] !== 'boolean') throw new ValidationError(`${key} must be a boolean`);
+				patch[key] = input[key];
+				break;
+			case 'transposeTextTemplate':
+				if (typeof input[key] !== 'string' || input[key].length > 500)
+					throw new ValidationError('Transpose text must contain at most 500 characters');
+				parseMetadataTemplate(input[key], transposeMetadataNames);
+				patch.transposeTextTemplate = input[key];
 				break;
 			case 'bisMarkerTemplate':
 				if (typeof input[key] !== 'string' || !input[key] || input[key].length > 500)

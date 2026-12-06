@@ -93,6 +93,10 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 			App.Locals['user']
 		>['defaultChordsRows'],
 		defaultChordsScrollGlow: session.user.defaultChordsScrollGlow,
+		showTranspose: session.user.showTranspose,
+		showInitialTranspose: session.user.showInitialTranspose,
+		showTransposeArrow: session.user.showTransposeArrow,
+		transposeTextTemplate: session.user.transposeTextTemplate,
 		bisMarkerTemplate: session.user.bisMarkerTemplate
 	};
 }

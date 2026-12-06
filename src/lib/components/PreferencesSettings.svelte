@@ -8,6 +8,10 @@
 	import { notifyTransient } from '#lib/client/notifications.js';
 	import { expandMetadataTemplate } from '#lib/core/metadata-template.js';
 	import {
+		transposeDisplayText,
+		transposeMetadataNames
+	} from '#lib/core/transpose-presentation.js';
+	import {
 		accidentalModes,
 		bisMetadataNames,
 		cleanUserPreferencesPatch,
@@ -35,8 +39,12 @@
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 
 	let { user } = $props<{ user: App.Locals['user'] }>();
-	type Block = 'visualization' | 'transfer';
-	const blocks: { id: Block; label: 'visualizationPreferences' | 'transferPreferences' }[] = [
+	type Block = 'profile' | 'visualization' | 'transfer';
+	const blocks: {
+		id: Block;
+		label: 'profilePreferences' | 'visualizationPreferences' | 'transferPreferences';
+	}[] = [
+		{ id: 'profile', label: 'profilePreferences' },
 		{ id: 'visualization', label: 'visualizationPreferences' },
 		{ id: 'transfer', label: 'transferPreferences' }
 	];
@@ -64,6 +72,7 @@
 		flat: 'preferFlats',
 		directional: 'directionalAccidentals'
 	} as const;
+	const timeZones = Array.from(new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]));
 
 	function fromUser(value: App.Locals['user']): UserPreferences {
 		return value
@@ -76,6 +85,10 @@
 					defaultChordsSize: value.defaultChordsSize,
 					defaultChordsRows: value.defaultChordsRows,
 					defaultChordsScrollGlow: value.defaultChordsScrollGlow,
+					showTranspose: value.showTranspose,
+					showInitialTranspose: value.showInitialTranspose,
+					showTransposeArrow: value.showTransposeArrow,
+					transposeTextTemplate: value.transposeTextTemplate,
 					bisMarkerTemplate: value.bisMarkerTemplate,
 					exportCollections: value.exportCollections,
 					exportTags: value.exportTags,
@@ -106,6 +119,10 @@
 			draft.defaultChordsSize !== saved.defaultChordsSize ||
 			draft.defaultChordsRows !== saved.defaultChordsRows ||
 			draft.defaultChordsScrollGlow !== saved.defaultChordsScrollGlow ||
+			draft.showTranspose !== saved.showTranspose ||
+			draft.showInitialTranspose !== saved.showInitialTranspose ||
+			draft.showTransposeArrow !== saved.showTransposeArrow ||
+			draft.transposeTextTemplate !== saved.transposeTextTemplate ||
 			draft.bisMarkerTemplate !== saved.bisMarkerTemplate ||
 			draft.exportCollections !== saved.exportCollections ||
 			draft.exportTags !== saved.exportTags ||
@@ -114,9 +131,9 @@
 			draft.preserveImportationDate !== saved.preserveImportationDate ||
 			draft.timeZone !== saved.timeZone
 	);
-	let activeBlock = $state<Block>('visualization');
+	let activeBlock = $state<Block>('profile');
 	let activeBlockLabel = $derived(
-		blocks.find((block) => block.id === activeBlock)?.label ?? 'visualizationPreferences'
+		blocks.find((block) => block.id === activeBlock)?.label ?? 'profilePreferences'
 	);
 	let mobileMenuOpen = $state(false);
 	let openSelect = $state<'notation' | 'instrument' | 'chorus' | 'chords' | null>(null);
@@ -137,15 +154,21 @@
 			delta: navigation.type === 'popstate' ? navigation.delta : null
 		};
 	});
-	function templateError(value: string): string | null {
+	function templateError(
+		key: 'bisMarkerTemplate' | 'transposeTextTemplate',
+		value: string
+	): string | null {
 		try {
-			cleanUserPreferencesPatch({ bisMarkerTemplate: value });
+			cleanUserPreferencesPatch({ [key]: value });
 			return null;
 		} catch (cause) {
 			return cause instanceof Error ? cause.message : String(cause);
 		}
 	}
-	let bisError = $derived(templateError(draft.bisMarkerTemplate));
+	let bisError = $derived(templateError('bisMarkerTemplate', draft.bisMarkerTemplate));
+	let transposeError = $derived(
+		templateError('transposeTextTemplate', draft.transposeTextTemplate)
+	);
 	function bisExample(repeat: number | null): string {
 		if (bisError) return '—';
 		return expandMetadataTemplate(
@@ -194,7 +217,12 @@
 		value: UserPreferences = draft,
 		successMessage: 'preferencesSaved' | 'preferencesRestored' = 'preferencesSaved'
 	): Promise<boolean> {
-		if (templateError(value.bisMarkerTemplate) || busy) return false;
+		if (
+			templateError('bisMarkerTemplate', value.bisMarkerTemplate) ||
+			templateError('transposeTextTemplate', value.transposeTextTemplate) ||
+			busy
+		)
+			return false;
 		busy = true;
 		message = '';
 		try {
@@ -331,7 +359,20 @@
 			</nav>
 			<div class="preferences-content">
 				<h2 class="preferences-mobile-section-title">{t($locale, activeBlockLabel)}</h2>
-				{#if activeBlock === 'visualization'}
+				{#if activeBlock === 'profile'}
+					<label class="preference-time-zone">
+						<span>{t($locale, 'timeZonePreference')}</span>
+						<select bind:value={draft.timeZone}>
+							<option value="local">{t($locale, 'browserTimeZone')}</option>
+							{#if draft.timeZone !== 'local' && !timeZones.includes(draft.timeZone)}
+								<option value={draft.timeZone}>{draft.timeZone}</option>
+							{/if}
+							{#each timeZones as zone (zone)}
+								<option value={zone}>{zone}</option>
+							{/each}
+						</select>
+					</label>
+				{:else if activeBlock === 'visualization'}
 					<PreferenceSelect
 						id="preference-notation"
 						label={t($locale, 'defaultNotation')}
@@ -355,6 +396,69 @@
 								/>{t($locale, accidentalLabels[mode])}
 							</label>
 						{/each}
+					</PreferenceGroup>
+					<PreferenceGroup title={t($locale, 'transposeDisplayPreferences')}>
+						<label class="choice">
+							<input type="checkbox" bind:checked={draft.showTranspose} />{t(
+								$locale,
+								'showTranspose'
+							)}
+						</label>
+						<label class="choice">
+							<input type="checkbox" bind:checked={draft.showInitialTranspose} />{t(
+								$locale,
+								'showInitialTranspose'
+							)}
+						</label>
+						<label class="choice">
+							<input type="checkbox" bind:checked={draft.showTransposeArrow} />{t(
+								$locale,
+								'showTransposeArrow'
+							)}
+						</label>
+						<label class="transpose-template-field">
+							<span>{t($locale, 'transposeTextTemplate')}</span>
+							<input
+								type="text"
+								maxlength="500"
+								spellcheck="false"
+								bind:value={draft.transposeTextTemplate}
+								aria-invalid={Boolean(transposeError)}
+							/>
+						</label>
+						{#if transposeError}<p class="error" role="alert">{transposeError}</p>{/if}
+						<details class="bis-help-details">
+							<summary>{t($locale, 'bisTemplateHelp')}</summary>
+							<div class="bis-help">
+								<div>
+									<h3>{t($locale, 'bisMetadataAvailable')}</h3>
+									<ul>
+										{#each transposeMetadataNames as name (name)}<li>
+												<code>{`%{${name}}`}</code>
+											</li>{/each}
+									</ul>
+								</div>
+								<div>
+									<h3>{t($locale, 'bisUsage')}</h3>
+									<ul>
+										{#each bisTemplateHelp[$locale].usage as item (item.syntax)}
+											<li><code>{item.syntax}</code> {item.description ?? ''}</li>
+										{/each}
+									</ul>
+									<p>{t($locale, 'transposeDefaultValueHelp')}</p>
+								</div>
+							</div>
+						</details>
+						{#if !transposeError}
+							<div class="bis-examples">
+								<span>
+									+2: <strong>{transposeDisplayText(draft.transposeTextTemplate, 'D', 2)}</strong>
+								</span>
+								<span>
+									−2: <strong>{transposeDisplayText(draft.transposeTextTemplate, 'Bb', -2)}</strong>
+								</span>
+							</div>
+						{/if}
 					</PreferenceGroup>
 					<PreferenceSelect
 						id="preference-instrument"
@@ -529,16 +633,6 @@
 							'preserveImportationDatePreference'
 						)}
 					</label>
-					<label class="choice">
-						{t($locale, 'timeZonePreference')}
-						<input type="text" list="time-zone-suggestions" bind:value={draft.timeZone} />
-					</label>
-					<datalist id="time-zone-suggestions">
-						<option value="local">{t($locale, 'browserTimeZone')}</option>
-						<option value="UTC"></option>
-						<option value="Europe/Madrid"></option>
-						<option value="America/Mexico_City"></option>
-					</datalist>
 				{/if}
 			</div>
 		</div>
@@ -552,7 +646,7 @@
 				{t($locale, 'restoreDefaults')}
 			</button>
 			<button type="button" onclick={reset}>{t($locale, 'cancel')}</button>
-			<button class="primary" type="submit" disabled={busy || Boolean(bisError)}>
+			<button class="primary" type="submit" disabled={busy || Boolean(bisError || transposeError)}>
 				{t($locale, 'save')}
 			</button>
 		</div>
@@ -564,8 +658,8 @@
 	<UnsavedChangesDialog
 		message={t($locale, 'unsavedPreferencesNavigation')}
 		{busy}
-		saveDisabled={Boolean(bisError)}
-		errors={[bisError, message].filter((error): error is string => Boolean(error))}
+		saveDisabled={Boolean(bisError || transposeError)}
+		errors={[bisError, transposeError, message].filter((error): error is string => Boolean(error))}
 		onStay={() => (pendingNavigation = null)}
 		onLeave={leaveWithoutSaving}
 		onSave={saveAndLeave}
@@ -628,6 +722,13 @@
 	.preferences-content .choice input {
 		width: auto;
 		margin: 0;
+	}
+	.preference-time-zone,
+	.transpose-template-field {
+		display: grid;
+		gap: 0.3rem;
+		max-width: 28rem;
+		font-weight: 600;
 	}
 	.bis-help-details {
 		min-width: 0;

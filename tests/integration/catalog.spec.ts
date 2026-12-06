@@ -358,6 +358,10 @@ describe('SQLite integration', () => {
 				defaultChordsMode: 'above',
 				defaultChordsSize: 150,
 				defaultChordsRows: 2,
+				showTranspose: false,
+				showInitialTranspose: true,
+				showTransposeArrow: false,
+				transposeTextTemplate: '%{transpose_up|Up|Down} %{}',
 				bisMarkerTemplate: '%{chordrrific.bis.repeat|x%{}|bis}'
 			})
 		).toMatchObject({
@@ -368,6 +372,10 @@ describe('SQLite integration', () => {
 			defaultChordsMode: 'above',
 			defaultChordsSize: 150,
 			defaultChordsRows: 2,
+			showTranspose: false,
+			showInitialTranspose: true,
+			showTransposeArrow: false,
+			transposeTextTemplate: '%{transpose_up|Up|Down} %{}',
 			bisMarkerTemplate: '%{chordrrific.bis.repeat|x%{}|bis}'
 		});
 		await expect(updateOwnPreferences(owner.id, { defaultChordsSize: 55 })).rejects.toThrow(

@@ -30,6 +30,10 @@ model User {
   defaultChordsSize Int            @default(100)
   defaultChordsRows Int            @default(0)
   defaultChordsScrollGlow Boolean @default(true)
+  showTranspose Boolean @default(true)
+  showInitialTranspose Boolean @default(false)
+  showTransposeArrow Boolean @default(true)
+  transposeTextTemplate String @default("%{transpose}")
   bisMarkerTemplate String         @default("%{chordrrific.bis.repeat|(x%{})|(bis)}")
   createdAt         DateTime       @default(now())
   sessions          Session[]

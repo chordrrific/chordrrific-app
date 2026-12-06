@@ -1,6 +1,8 @@
 import * as library from 'chordsheetjs';
 import { describe, expect, it } from 'vitest';
+import { defaultTransposeDisplayPreferences } from '#lib/core/transpose-presentation.js';
 import {
+	nextTextBlockSourceIndex,
 	renderSongPreview,
 	defaultBisDisplayConfig,
 	type PreviewBis,
@@ -43,6 +45,117 @@ function bis(section: Section): PreviewBis[] {
 }
 
 describe('song preview', () => {
+	it('shows inline transpositions at their source position with the selected text', () => {
+		const preview = renderSongPreview(
+			library,
+			'{key: C}\n{start_of_verse}\n[C]Before\n{transpose: 2}\n[C]After\n{transpose}\n[C]Again\n{end_of_verse}',
+			'symbol',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: '#' },
+			{
+				...defaultTransposeDisplayPreferences,
+				transposeTextTemplate: '%{transpose_up|Sube|Baja} %{} tonos (%{key})'
+			}
+		);
+		expect(preview.error).toBeNull();
+		expect(sections(preview)[0].parts.map((part) => part.kind)).toEqual([
+			'line',
+			'transpose',
+			'line',
+			'transpose',
+			'line'
+		]);
+		expect(sections(preview)[0].parts.filter((part) => part.kind === 'transpose')).toMatchObject([
+			{ text: 'Sube 2 tonos (D)', direction: 'up', semitones: 2 },
+			{ text: 'Baja -2 tonos (C)', direction: 'down', semitones: -2 }
+		]);
+		expect(chords(sections(preview)[0])).toEqual(['C', 'D', 'C']);
+	});
+
+	it('hides initial markers by default and can reveal or suppress them', () => {
+		const content = '{key: C}\n{transpose: 2}\n[D]Song';
+		const hidden = renderSongPreview(library, content, 'symbol', 0);
+		expect(hidden.blocks.map((block) => block.kind)).toEqual(['section']);
+		expect(chords(sections(hidden)[0])).toEqual(['E']);
+		const shown = renderSongPreview(
+			library,
+			content,
+			'symbol',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: '#' },
+			{ ...defaultTransposeDisplayPreferences, showInitialTranspose: true }
+		);
+		expect(shown.blocks[0]).toMatchObject({ kind: 'transpose', text: '2', direction: 'up' });
+		const suppressed = renderSongPreview(
+			library,
+			content,
+			'symbol',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: '#' },
+			{ ...defaultTransposeDisplayPreferences, showTranspose: false, showInitialTranspose: true }
+		);
+		expect(suppressed.blocks.map((block) => block.kind)).toEqual(['section']);
+		expect(chords(sections(suppressed)[0])).toEqual(['E']);
+	});
+
+	it('uses a directive spelling override before the user accidental preference', () => {
+		const flat = renderSongPreview(
+			library,
+			'{key: C}\n[C]Before\n{transpose: 1f}\n[C]After',
+			'symbol',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: '#', accidentalMode: 'sharp' }
+		);
+		expect(chords(sections(flat)[0])).toEqual(['C', 'Db']);
+		expect(flat.chords).toEqual([
+			{ label: 'C', symbol: 'C' },
+			{ label: 'Db', symbol: 'Db' }
+		]);
+		const sharp = renderSongPreview(
+			library,
+			'{key: C}\n[C]Before\n{transpose: -11s}\n[C]After',
+			'symbol',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: 'b', accidentalMode: 'flat' }
+		);
+		expect(chords(sections(sharp)[0])).toEqual(['C', 'C#']);
+		expect(sharp.chords).toEqual([
+			{ label: 'C', symbol: 'C' },
+			{ label: 'C#', symbol: 'C#' }
+		]);
+		const selectedTone = renderSongPreview(
+			library,
+			'{key: C}\n[C]Before\n{transpose: 1f}\n[C]After',
+			'symbol',
+			2,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: '#', accidentalMode: 'sharp' },
+			{ ...defaultTransposeDisplayPreferences, transposeTextTemplate: '%{key}' }
+		);
+		expect(sections(selectedTone)[0].parts.find((part) => part.kind === 'transpose')).toMatchObject(
+			{
+				text: 'Eb'
+			}
+		);
+		expect(chords(sections(selectedTone)[0])).toEqual(['D', 'Eb']);
+	});
 	it('renders subtitle and the artist, album and year byline', () => {
 		const preview = renderSongPreview(
 			library,
@@ -269,6 +382,39 @@ describe('song preview', () => {
 		expect(chords(sections(preview)[0])).toEqual(['1']);
 	});
 
+	it('infers the original key from the first effective chord after leading transpositions', () => {
+		const content = '{transpose: 2}\n[C]Start\n{transpose}\n[C]Later';
+		const preview = renderSongPreview(library, content, 'symbol', 0);
+		expect(preview.error).toBeNull();
+		expect(preview.originalKey).toEqual({ pitchClass: 2, minor: false });
+		expect(preview.currentKey).toEqual({ pitchClass: 2, minor: false });
+		expect(chords(sections(preview)[0])).toEqual(['D', 'C']);
+		const selected = renderSongPreview(library, content, 'symbol', 1);
+		expect(selected.originalKey).toEqual({ pitchClass: 2, minor: false });
+		expect(selected.currentKey).toEqual({ pitchClass: 3, minor: false });
+		expect(chords(sections(selected)[0])).toEqual(['D#', 'C#']);
+		const numeric = renderSongPreview(library, content, 'number', 0);
+		expect(chords(sections(numeric)[0])).toEqual(['1', '1']);
+	});
+
+	it('restores a leading transpose before inferring the first chord key', () => {
+		const preview = renderSongPreview(
+			library,
+			'{transpose: 2}\n{transpose: -1}\n{transpose}\n[C]Start',
+			'symbol',
+			0
+		);
+		expect(preview.originalKey).toEqual({ pitchClass: 2, minor: false });
+		expect(chords(sections(preview)[0])).toEqual(['D']);
+	});
+
+	it('keeps an explicit key ahead of a leading transpose', () => {
+		const preview = renderSongPreview(library, '{key: G}\n{transpose: 2}\n[C]Start', 'symbol', 0);
+		expect(preview.originalKey).toEqual({ pitchClass: 7, minor: false });
+		expect(preview.currentKey).toEqual({ pitchClass: 7, minor: false });
+		expect(chords(sections(preview)[0])).toEqual(['D']);
+	});
+
 	it('uses an explicit minor key for Nashville and Roman degrees', () => {
 		const content = '{key: Am}\n[Am7]Uno [Dm]Dos [E7]Tres';
 		const numeric = renderSongPreview(library, content, 'number', 0);
@@ -295,6 +441,51 @@ describe('song preview', () => {
 		if (original.kind !== 'section' || reference.kind !== 'chorus-label') return;
 		expect(reference.targetSourceIndex).toBe(original.sourceIndex);
 		expect(lyrics(sections(preview)[0])).toBe('Uno');
+	});
+	it('returns to the first group of consecutive plain lines after a chorus reference', () => {
+		const content =
+			'{start_of_chorus}\nEstribillo\n{end_of_chorus}\n' +
+			'{chorus}\nAhora vienen líneas\nsin environment\n\nY luego vienen\nestas otras';
+		for (const mode of ['label', 'expanded'] as const) {
+			const preview = renderSongPreview(library, content, 'symbol', 0, mode);
+			const reference = preview.blocks.find(
+				(block) => block.kind === 'chorus-label' || (block.kind === 'section' && block.recalled)
+			);
+			const plain = sections(preview).filter((section) => section.section === 'plain');
+			expect(reference).toBeDefined();
+			if (!reference || !('sourceIndex' in reference)) continue;
+			expect(plain.map(lyrics)).toEqual([
+				'Ahora vienen líneas\nsin environment',
+				'Y luego vienen\nestas otras'
+			]);
+			expect(nextTextBlockSourceIndex(preview.blocks, reference.sourceIndex)).toBe(
+				plain[0].sourceIndex
+			);
+		}
+	});
+	it('returns to the next explicit text section and ignores presentation-only blocks', () => {
+		const content =
+			'{start_of_chorus}\nEstribillo\n{end_of_chorus}\n' +
+			'{chorus}\n{comment: Nota}\n{start_of_bridge}\nPuente\n{end_of_bridge}';
+		const preview = renderSongPreview(library, content, 'symbol', 0);
+		const reference = preview.blocks.find((block) => block.kind === 'chorus-label');
+		const bridge = sections(preview).find((section) => section.section === 'bridge');
+		expect(reference?.kind).toBe('chorus-label');
+		expect(bridge).toBeDefined();
+		if (reference?.kind !== 'chorus-label' || !bridge) return;
+		expect(nextTextBlockSourceIndex(preview.blocks, reference.sourceIndex)).toBe(
+			bridge.sourceIndex
+		);
+	});
+	it('returns to the end when no text follows a chorus reference in either display mode', () => {
+		const content = '{start_of_chorus}\nEstribillo\n{end_of_chorus}\n{chorus}';
+		for (const mode of ['label', 'expanded'] as const) {
+			const preview = renderSongPreview(library, content, 'symbol', 0, mode);
+			const reference = preview.blocks.at(-1);
+			expect(reference?.kind).toBe(mode === 'label' ? 'chorus-label' : 'section');
+			if (!reference || !('sourceIndex' in reference)) continue;
+			expect(nextTextBlockSourceIndex(preview.blocks, reference.sourceIndex)).toBeNull();
+		}
 	});
 	it('keeps a section label for verses and choruses', () => {
 		const content =

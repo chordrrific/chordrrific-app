@@ -335,6 +335,9 @@ button.danger {
 .viewer {
 	--viewer-comment-background: #ecefed;
 	--viewer-comment-border: #8c9b92;
+	--viewer-transpose-background: #eef4f0;
+	--viewer-transpose-border: #b6cbbb;
+	--viewer-transpose-color: #215540;
 	--viewer-chorus-background: #f0f5f2;
 	--viewer-chorus-border: #56806c;
 	--viewer-bridge-border: #91a59a;
@@ -408,13 +411,13 @@ button.danger {
 	padding-left: 0.7rem;
 	border-left: 2px solid var(--viewer-bridge-border);
 }
-.viewer .paragraph.chorus.chorus-highlight {
+.viewer .paragraph.block-highlight {
 	outline: 2px solid transparent;
 	outline-offset: 0.25rem;
 	border-radius: 0.15rem;
-	animation: chorus-highlight 1s ease-out forwards;
+	animation: block-highlight 1s ease-out forwards;
 }
-@keyframes chorus-highlight {
+@keyframes block-highlight {
 	0%,
 	35% {
 		outline-color: #15634f;
@@ -774,6 +777,24 @@ button.danger {
 	border-radius: 0.2rem;
 	background: var(--viewer-comment-background);
 	overflow-wrap: anywhere;
+}
+.viewer .transpose-marker {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	width: max-content;
+	max-width: 100%;
+	margin: 0.3rem 0 0.8rem;
+	padding: 0.2rem 0.5rem;
+	border: 1px solid var(--viewer-transpose-border);
+	border-radius: 0.3rem;
+	background: var(--viewer-transpose-background);
+	color: var(--viewer-transpose-color);
+	font-size: 0.9em;
+	overflow-wrap: anywhere;
+}
+.viewer .transpose-marker svg {
+	flex: none;
 }
 .viewer .capo-diagram {
 	position: relative;
@@ -2243,6 +2264,9 @@ body:has(.library-shell) > div > main {
 :root[data-theme='dark'] .viewer {
 	--viewer-comment-background: #303b36;
 	--viewer-comment-border: #91a99b;
+	--viewer-transpose-background: #283c32;
+	--viewer-transpose-border: #648d73;
+	--viewer-transpose-color: #a4d5b5;
 	--viewer-chorus-background: #273b32;
 	--viewer-chorus-border: #83b99a;
 	--viewer-bridge-border: #91b9a0;

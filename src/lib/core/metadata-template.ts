@@ -90,7 +90,8 @@ export function parseMetadataTemplate(
 export function expandMetadataTemplate(
 	template: string,
 	metadata: MetadataValues,
-	allowedNames?: ReadonlySet<string>
+	allowedNames?: ReadonlySet<string>,
+	defaultValue = ''
 ): string {
 	const parts = parseMetadataTemplate(template, allowedNames);
 	function expand(nodes: readonly Part[], controllingValue = ''): string {
@@ -113,5 +114,5 @@ export function expandMetadataTemplate(
 		const matches = part.equals === null ? value.length > 0 : value === part.equals;
 		return expand(matches ? part.whenTrue : (part.whenFalse ?? []), value);
 	}
-	return expand(parts);
+	return expand(parts, defaultValue);
 }
