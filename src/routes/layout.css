@@ -432,6 +432,7 @@ button.danger {
 .viewer .row {
 	display: flex;
 	flex-wrap: wrap;
+	margin-left: -1.25em;
 	padding-top: 1.2em;
 	padding-left: 1.25em;
 	line-height: 1.4;
@@ -464,9 +465,6 @@ button.danger {
 	position: relative;
 	flex: 0 1 auto;
 	min-width: 0;
-}
-.viewer .column:first-child {
-	margin-left: -1.25em;
 }
 .viewer .column.line-start::before {
 	content: '↳';
@@ -504,10 +502,6 @@ button.danger {
 	overflow-wrap: anywhere;
 	line-height: 1.4;
 }
-.viewer .column:first-child .lyrics {
-	padding-left: 1.25em;
-	text-indent: -1.25em;
-}
 .viewer .column:first-child .lyrics::after,
 .viewer .column.line-start .lyrics::after {
 	content: '↳';
@@ -516,14 +510,8 @@ button.danger {
 	height: calc(100% - 1lh);
 	overflow: hidden;
 	color: var(--muted);
-	text-indent: 0;
-	pointer-events: none;
-}
-.viewer .column:first-child .lyrics::after {
-	left: 0;
-}
-.viewer .column.line-start .lyrics::after {
 	left: -1.25em;
+	pointer-events: none;
 }
 .viewer .bis-group {
 	display: grid;
