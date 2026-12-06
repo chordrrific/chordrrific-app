@@ -186,6 +186,87 @@ describe('song preview', () => {
 		expect(sections(preview)[0].section).toBe('bridge');
 		expect(lines(sections(preview)[0])[1].commentStyle).toBe('box');
 	});
+	it('shows starred annotations in the chord line without transposing them', () => {
+		const preview = renderSongPreview(
+			library,
+			'{transpose: 2}\n[C][*-][D][*/][E][*♭][C]\n[*Este texto sale en la línea de acordes]',
+			'symbol',
+			0
+		);
+		expect(preview.error).toBeNull();
+		const [progression, annotation] = lines(sections(preview)[0]);
+		expect(progression.hasChords).toBe(true);
+		expect(progression.segments.map((segment) => segment.chord || segment.annotation)).toEqual([
+			'D',
+			'-',
+			'E',
+			'/',
+			'F#',
+			'♭',
+			'D'
+		]);
+		expect(annotation.hasChords).toBe(true);
+		expect(annotation.segments[0].annotation).toBe('Este texto sale en la línea de acordes');
+	});
+
+	it('transposes chords in every comment style and keeps starred annotations literal', () => {
+		const preview = renderSongPreview(
+			library,
+			'{key: C}\n{transpose: 2f}\n' +
+				'{comment: Intro [E][*-][F][*/][A]}\n' +
+				'{highlight: [E]}\n{comment_italic: [E]}\n{comment_box: [E]}\n' +
+				'{start_of_verse}\n{comment: [E]}\n{end_of_verse}',
+			'symbol',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: '#', accidentalMode: 'sharp' }
+		);
+		expect(preview.error).toBeNull();
+		expect(preview.blocks.slice(0, 4).map((block) => block.kind)).toEqual([
+			'comment',
+			'comment',
+			'comment',
+			'comment'
+		]);
+		const comments = preview.blocks.filter((block) => block.kind === 'comment');
+		expect(comments[0].parts?.map((part) => part.text)).toEqual([
+			'Intro ',
+			'Gb',
+			'-',
+			'G',
+			'/',
+			'B'
+		]);
+		for (const comment of comments.slice(1)) expect(comment.parts?.[0].text).toBe('Gb');
+		expect(lines(sections(preview)[0])[0].commentParts?.[0].text).toBe('Gb');
+		expect(preview.hasChords).toBe(true);
+		expect(preview.chords.map((chord) => chord.symbol)).toContain('Gb');
+	});
+
+	it('infers the effective first chord from a comment after a leading transpose', () => {
+		const preview = renderSongPreview(library, '{transpose: 2}\n{comment: Intro [F]}', 'symbol', 0);
+		expect(preview.error).toBeNull();
+		expect(preview.originalKey).toEqual({ pitchClass: 7, minor: false });
+		expect(preview.hasChords).toBe(true);
+		const comment = preview.blocks.find((block) => block.kind === 'comment');
+		expect(comment?.kind === 'comment' ? comment.parts?.[1].text : null).toBe('G');
+		expect(preview.chords.map((chord) => chord.symbol)).toEqual(['G']);
+	});
+
+	it('hides comment chords while keeping their transposed values in the chord list', () => {
+		const preview = renderSongPreview(library, '{comment: Intro [F][*-][G]}', 'hidden', 2);
+		expect(preview.error).toBeNull();
+		const comment = preview.blocks[0];
+		expect(comment.kind === 'comment' ? comment.parts?.map((part) => part.text) : null).toEqual([
+			'Intro ',
+			'',
+			'-',
+			''
+		]);
+		expect(preview.chords.map((chord) => chord.symbol)).toEqual(['G', 'A']);
+	});
 
 	it('applies transpose only from its directive and restores the preceding state', () => {
 		const preview = renderSongPreview(

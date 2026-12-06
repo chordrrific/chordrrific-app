@@ -461,6 +461,30 @@ button.danger {
 	border: 1px solid var(--viewer-comment-border);
 	background: transparent;
 }
+.viewer .comment-content {
+	min-width: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.viewer .comment-chord {
+	color: var(--accent);
+	font-weight: 700;
+}
+.viewer .comment-chord-button {
+	display: inline;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	font: inherit;
+	font-weight: 700;
+	line-height: inherit;
+}
+.viewer .comment-chord-button:hover,
+.viewer .comment-chord-button:focus-visible {
+	background: transparent;
+	text-decoration: underline;
+}
 .viewer .column {
 	position: relative;
 	flex: 0 1 auto;

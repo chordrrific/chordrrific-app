@@ -1,4 +1,5 @@
 import type { Song } from 'chordsheetjs';
+import { chordProInlineTokens, isCommentDirective } from '#lib/core/chordpro-inline.js';
 import type { Notation } from '#lib/core/viewer-preferences.js';
 import type { AccidentalMode } from '#lib/core/user-preferences.js';
 
@@ -88,14 +89,25 @@ export function originalSongKey(library: ChordSheetLibrary, song: Song): SongKey
 	}
 	for (const line of song.lines) {
 		for (const item of line.items) {
-			if (!(item instanceof library.ChordLyricsPair) || !item.chords) continue;
-			try {
-				const chord = library.Chord.parse(item.chords);
-				if (!chord?.isChordSymbol() || !chord.root) continue;
-				const inferred = parseSongKey(chord.root.toString());
-				if (inferred) return inferred;
-			} catch {
-				// Skip annotations that cannot be interpreted as chords.
+			const values =
+				item instanceof library.ChordLyricsPair
+					? [item.chords]
+					: item instanceof library.Tag && isCommentDirective(item.name)
+						? chordProInlineTokens(item.value)
+								.filter((token) => token.kind === 'chord')
+								.map((token) => token.value)
+						: [];
+			for (const value of values) {
+				if (!value) continue;
+				try {
+					const chord = library.Chord.parse(value);
+					if (!chord?.root) continue;
+					const symbolRoot = chord.toChordSymbol('C').root?.toString() ?? '';
+					const inferred = parseSongKey(symbolRoot) ?? parseSongKey(chord.root.toString());
+					if (inferred) return inferred;
+				} catch {
+					// Skip annotations that cannot be interpreted as chords.
+				}
 			}
 		}
 	}

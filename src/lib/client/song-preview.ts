@@ -1,5 +1,6 @@
 type ChordSheetLibrary = typeof import('chordsheetjs');
 import { expandMetadataTemplate } from '#lib/core/metadata-template.js';
+import { chordProInlineTokens, isCommentDirective } from '#lib/core/chordpro-inline.js';
 import { bisMetadataNames, defaultBisMarkerTemplate } from '#lib/core/user-preferences.js';
 import {
 	defaultTransposeDisplayPreferences,
@@ -26,8 +27,15 @@ import type { ChorusMode } from '#lib/core/viewer-preferences.js';
 
 export interface PreviewSegment {
 	chord: string;
+	annotation?: string;
 	symbolChord?: string;
 	lyrics: string;
+}
+
+export interface PreviewCommentToken {
+	kind: 'text' | 'chord' | 'annotation';
+	text: string;
+	symbolChord?: string;
 }
 
 export interface PreviewLine {
@@ -35,6 +43,7 @@ export interface PreviewLine {
 	segments: PreviewSegment[];
 	hasChords: boolean;
 	commentStyle?: CommentStyle;
+	commentParts?: PreviewCommentToken[];
 	key?: SongKey | null;
 	accidental?: '#' | 'b';
 }
@@ -93,9 +102,15 @@ interface CommentBlock {
 	kind: 'comment';
 	text: string;
 	style: CommentStyle;
+	parts?: PreviewCommentToken[];
 }
 
 type SourceBlock = SectionBlock | ChorusReference | CommentBlock | PreviewCapo | PreviewTranspose;
+interface CommentChordDisplay {
+	chord: string;
+	key: SongKey | null;
+	accidental: '#' | 'b';
+}
 export type PreviewBlock =
 	| SectionBlock
 	| CommentBlock
@@ -203,6 +218,41 @@ function displayParts(
 	});
 }
 
+function displayCommentContent(
+	library: ChordSheetLibrary,
+	value: string,
+	notation: Notation,
+	offset: number,
+	key: SongKey | null,
+	accidental: '#' | 'b'
+): { parts: PreviewCommentToken[] | undefined; chords: CommentChordDisplay[] } {
+	const tokens = chordProInlineTokens(value);
+	if (tokens.every((token) => token.kind === 'text')) return { parts: undefined, chords: [] };
+	const chords: CommentChordDisplay[] = [];
+	const parts = tokens.map((token): PreviewCommentToken => {
+		if (token.kind !== 'chord') return { kind: token.kind, text: token.value };
+		try {
+			const parsed = library.Chord.parse(token.value);
+			if (parsed?.root) {
+				const transposed = parsed.transpose(offset).useAccidental(accidental).toString();
+				const symbolChord = displayViewerChord(library, transposed, 'symbol', key, {
+					accidental
+				});
+				chords.push({ chord: transposed, key, accidental });
+				return {
+					kind: 'chord',
+					text: displayViewerChord(library, transposed, notation, key, { accidental }),
+					symbolChord
+				};
+			}
+		} catch {
+			// An unrecognized bracketed value is displayed without transposition.
+		}
+		return { kind: 'annotation', text: token.value };
+	});
+	return { parts, chords };
+}
+
 function collectChordList(
 	library: ChordSheetLibrary,
 	song: import('chordsheetjs').Song,
@@ -212,7 +262,8 @@ function collectChordList(
 	chordDisplay: ReadonlyMap<
 		import('chordsheetjs').ChordLyricsPair,
 		{ key: SongKey | null; accidental: '#' | 'b' }
-	>
+	>,
+	commentChordDisplay: ReadonlyMap<import('chordsheetjs').Tag, CommentChordDisplay[]>
 ): SongPreviewChord[] {
 	const seen = new Set<string>();
 	const entries: {
@@ -221,28 +272,36 @@ function collectChordList(
 		key: SongKey | null;
 		accidental: '#' | 'b';
 	}[] = [];
+	function addChord(chord: string, display: { key: SongKey | null; accidental: '#' | 'b' }) {
+		try {
+			const parsed = library.Chord.parse(chord);
+			if (!parsed?.root) return;
+			const symbolRoot = parsed.toChordSymbol('C').root?.toString() ?? '';
+			const pitchClass =
+				parseRootPitchClass(symbolRoot) ?? parseRootPitchClass(parsed.root.toString());
+			if (pitchClass === null) return;
+			const identity = `${pitchClass}:${parsed.suffix || ''}`;
+			if (seen.has(identity)) return;
+			seen.add(identity);
+			entries.push({
+				pitchClass,
+				chord,
+				key: display.key,
+				accidental: display.accidental
+			});
+		} catch {
+			// Skip annotations that cannot be interpreted as chords.
+		}
+	}
 	for (const line of song.lines) {
 		for (const item of line.items) {
-			if (!(item instanceof library.ChordLyricsPair) || !item.chords) continue;
-			try {
-				const parsed = library.Chord.parse(item.chords);
-				if (!parsed?.root) continue;
-				const symbolRoot = parsed.toChordSymbol('C').root?.toString() ?? '';
-				const pitchClass =
-					parseRootPitchClass(symbolRoot) ?? parseRootPitchClass(parsed.root.toString());
-				if (pitchClass === null) continue;
-				const identity = `${pitchClass}:${parsed.suffix || ''}`;
-				if (seen.has(identity)) continue;
-				seen.add(identity);
-				const display = chordDisplay.get(item);
-				entries.push({
-					pitchClass,
-					chord: item.chords,
-					key: display ? display.key : key,
-					accidental: display?.accidental ?? musicDisplay.accidental
-				});
-			} catch {
-				// Skip annotations that cannot be interpreted as chords.
+			if (item instanceof library.ChordLyricsPair && item.chords) {
+				addChord(
+					item.chords,
+					chordDisplay.get(item) ?? { key, accidental: musicDisplay.accidental }
+				);
+			} else if (item instanceof library.Tag) {
+				for (const entry of commentChordDisplay.get(item) ?? []) addChord(entry.chord, entry);
 			}
 		}
 	}
@@ -284,6 +343,16 @@ function leadingTransposeOffset(
 				const transpose = parseTransposeValue(directive.value);
 				if (transpose) offsets.push(transpose.offset);
 				else offsets.pop();
+			} else if (isCommentDirective(directive.name)) {
+				for (const token of chordProInlineTokens(directive.value)) {
+					if (token.kind !== 'chord') continue;
+					try {
+						if (library.Chord.parse(token.value)?.root)
+							return offsets.reduce((total, offset) => total + offset, 0);
+					} catch {
+						// Continue until the first usable chord.
+					}
+				}
 			}
 			continue;
 		}
@@ -304,6 +373,8 @@ function leadingTransposeOffset(
 function collectBlocks(
 	library: ChordSheetLibrary,
 	song: import('chordsheetjs').Song,
+	notation: Notation,
+	globalOffset: number,
 	bisDisplay: BisDisplayConfig,
 	baseKey: SongKey | null,
 	musicDisplay: ViewerMusicConfig,
@@ -312,7 +383,8 @@ function collectBlocks(
 	chordDisplay: Map<
 		import('chordsheetjs').ChordLyricsPair,
 		{ key: SongKey | null; accidental: '#' | 'b' }
-	>
+	>,
+	commentChordDisplay: Map<import('chordsheetjs').Tag, CommentChordDisplay[]>
 ): SourceBlock[] {
 	const blocks: SourceBlock[] = [];
 	let current: SectionBlock | null = null;
@@ -493,17 +565,35 @@ function collectBlocks(
 					restoreAutomaticMetadata(directive.value),
 					metadata
 				);
+				const comment = displayCommentContent(
+					library,
+					commentText,
+					notation,
+					globalOffset + localOffset,
+					currentBaseKey ? transposeSongKey(currentBaseKey, localOffset) : null,
+					localAccidental
+				);
+				if (comment.chords.length) {
+					commentChordDisplay.set(directive, comment.chords);
+					seenChord = true;
+				}
 				if (bisStack.length > 0 || current) {
-					const comment: PreviewLine = {
+					const commentLine: PreviewLine = {
 						kind: 'line',
 						segments: [{ chord: '', lyrics: commentText }],
 						hasChords: false,
-						commentStyle
+						commentStyle,
+						...(comment.parts ? { commentParts: comment.parts } : {})
 					};
-					if (bisStack.length > 0) bisStack.at(-1)!.parts.push(comment);
-					else current?.parts.push(comment);
+					if (bisStack.length > 0) bisStack.at(-1)!.parts.push(commentLine);
+					else current?.parts.push(commentLine);
 				} else {
-					blocks.push({ kind: 'comment', text: commentText, style: commentStyle });
+					blocks.push({
+						kind: 'comment',
+						text: commentText,
+						style: commentStyle,
+						...(comment.parts ? { parts: comment.parts } : {})
+					});
 				}
 				continue;
 			}
@@ -524,6 +614,7 @@ function collectBlocks(
 				});
 				segments.push({
 					chord,
+					...(item.annotation ? { annotation: item.annotation } : {}),
 					lyrics: expandMetadataTemplate(restoreAutomaticMetadata(item.lyrics ?? ''), metadata)
 				});
 			} else if (item instanceof library.Literal) {
@@ -557,7 +648,7 @@ function collectBlocks(
 		const previewLine: PreviewLine = {
 			kind: 'line',
 			segments,
-			hasChords: segments.some((segment) => Boolean(segment.chord)),
+			hasChords: segments.some((segment) => Boolean(segment.chord || segment.annotation)),
 			key: currentBaseKey ? transposeSongKey(currentBaseKey, localOffset) : null,
 			accidental: localAccidental
 		};
@@ -689,8 +780,7 @@ export function renderSongPreview(
 				: sourceKey;
 		currentKey = originalKey ? transposeSongKey(originalKey, semitones) : null;
 		const sourceDisplayKey = sourceKey ? transposeSongKey(sourceKey, semitones) : null;
-		if (notation !== 'hidden')
-			song = song.transpose(semitones, { accidental: musicDisplay.accidental });
+		song = song.transpose(semitones, { accidental: musicDisplay.accidental });
 		const metadata = Object.fromEntries(
 			Object.entries(song.metadata.metadata).map(([name, value]) => [
 				name,
@@ -701,15 +791,19 @@ export function renderSongPreview(
 			import('chordsheetjs').ChordLyricsPair,
 			{ key: SongKey | null; accidental: '#' | 'b' }
 		>();
+		const commentChordDisplay = new Map<import('chordsheetjs').Tag, CommentChordDisplay[]>();
 		const source = collectBlocks(
 			library,
 			song,
+			notation,
+			semitones,
 			bisDisplay,
 			sourceDisplayKey,
 			musicDisplay,
 			metadata,
 			transposeDisplay,
-			chordDisplay
+			chordDisplay,
+			commentChordDisplay
 		).map((block): SourceBlock =>
 			block.kind === 'section'
 				? {
@@ -718,13 +812,15 @@ export function renderSongPreview(
 					}
 				: block
 		);
+		hasChords ||= commentChordDisplay.size > 0;
 		const chords = collectChordList(
 			library,
 			song,
 			notation,
 			currentKey,
 			musicDisplay,
-			chordDisplay
+			chordDisplay,
+			commentChordDisplay
 		);
 		hasChorusReferences = source.some((block) => block.kind === 'chorus-reference');
 		const artist = metadata.artist ?? '';

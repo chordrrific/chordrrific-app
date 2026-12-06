@@ -39,6 +39,7 @@
 	import ChordDiagramDialog from './ChordDiagramDialog.svelte';
 	import ChordList from './ChordList.svelte';
 	import HighlightedText from './HighlightedText.svelte';
+	import CommentContent from './CommentContent.svelte';
 	import Icon from './Icon.svelte';
 	import TextZoomPopover from './TextZoomPopover.svelte';
 
@@ -1056,7 +1057,11 @@
 							class:italic={block.style === 'italic'}
 							class:box={block.style === 'box'}
 						>
-							<HighlightedText text={block.text} {query} />
+							{#if block.parts}<CommentContent
+									parts={block.parts}
+									{query}
+									onChordClick={(label, symbol) => void openChordDiagram(label, symbol)}
+								/>{:else}<HighlightedText text={block.text} {query} />{/if}
 						</div>
 					{:else if block.kind === 'capo'}
 						{@render capoDiagram(block.fret)}
