@@ -78,7 +78,7 @@
 	class:drop-target={dropTarget}
 	class:drop-invalid={dropInvalid}
 	class:share-open={shareOpen}
-	data-song-id={reorderable ? song.id : undefined}
+	data-song-id={song.id}
 	use:cardClick
 >
 	{#if dropInvalid}<div class="song-drop-invalid" aria-hidden="true">

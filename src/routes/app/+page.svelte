@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import type { PageData } from './$types';
 	import { request } from '#lib/client/api.js';
 	import { collectionSongIds, shiftSelectedSongs, withSongOrder } from '#lib/client/catalog.js';
@@ -50,6 +50,7 @@
 	import ChordProEditor from '#lib/components/ChordProEditor.svelte';
 	import FacetSidebar from '#lib/components/FacetSidebar.svelte';
 	import SongCard from '#lib/components/SongCard.svelte';
+	import SongIndexMenu from '#lib/components/SongIndexMenu.svelte';
 	import ShareMenu from '#lib/components/ShareMenu.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import TextZoomPopover from '#lib/components/TextZoomPopover.svelte';
@@ -69,6 +70,7 @@
 	let modifierHeld = $state(false);
 	let selectedIds = $state<string[]>([]);
 	let sortMenuOpen = $state(false);
+	let libraryIndexOpen = $state(false);
 	let positionMenuOpen = $state(false);
 	let editorZoomOpen = $state(false);
 	let shareMenu = $state<string | null>(null);
@@ -107,6 +109,7 @@
 	let scrollElement: HTMLDivElement;
 	let dragPointer: { x: number; y: number } | null = null;
 	let scrollFrame: number | null = null;
+	let pendingLibraryIndexFrame: number | null = null;
 	let touchStart: { x: number; y: number } | null = null;
 	let gestureStart: { x: number; y: number } | null = null;
 	const newSongDraft = insertDirective('title');
@@ -276,8 +279,68 @@
 		return () => {
 			unsubscribe();
 			cancelDrag();
+			if (pendingLibraryIndexFrame !== null) cancelAnimationFrame(pendingLibraryIndexFrame);
 		};
 	});
+	function flashLibraryCard(card: HTMLElement) {
+		card.classList.remove('index-highlight');
+		void card.offsetWidth;
+		card.classList.add('index-highlight');
+	}
+	function flashAfterLibraryScroll(card: HTMLElement, destination: number) {
+		let previousPosition = scrollElement.scrollTop;
+		let moved = false;
+		let stableFrames = 0;
+		const startedAt = performance.now();
+		const checkPosition = () => {
+			pendingLibraryIndexFrame = null;
+			if (!card.isConnected) return;
+			const position = scrollElement.scrollTop;
+			if (Math.abs(position - previousPosition) < 0.1) stableFrames++;
+			else {
+				moved = true;
+				stableFrames = 0;
+			}
+			previousPosition = position;
+			const elapsed = performance.now() - startedAt;
+			if (
+				Math.abs(position - destination) < 1 ||
+				(moved && stableFrames >= 4) ||
+				(!moved && elapsed > 400) ||
+				elapsed > 3000
+			) {
+				flashLibraryCard(card);
+				return;
+			}
+			pendingLibraryIndexFrame = requestAnimationFrame(checkPosition);
+		};
+		pendingLibraryIndexFrame = requestAnimationFrame(checkPosition);
+	}
+	async function jumpToLibrarySong(song: Song) {
+		libraryIndexOpen = false;
+		if (pendingLibraryIndexFrame !== null) cancelAnimationFrame(pendingLibraryIndexFrame);
+		pendingLibraryIndexFrame = null;
+		await tick();
+		const card = [...scrollElement.querySelectorAll<HTMLElement>('.song-card')].find(
+			(item) => item.dataset.songId === song.id
+		);
+		if (!card) return;
+		const viewport = scrollElement.getBoundingClientRect();
+		const bounds = card.getBoundingClientRect();
+		const destination = Math.max(
+			0,
+			Math.min(
+				scrollElement.scrollTop + bounds.top - viewport.top - (viewport.height - bounds.height) / 2,
+				scrollElement.scrollHeight - scrollElement.clientHeight
+			)
+		);
+		if (Math.abs(destination - scrollElement.scrollTop) < 1) {
+			flashLibraryCard(card);
+			return;
+		}
+		scrollElement.scrollTo({ top: destination, behavior: 'smooth' });
+		flashAfterLibraryScroll(card, destination);
+	}
 
 	function chooseFacet(key: FacetKey, value: string | undefined, additive: boolean) {
 		filters = additive ? cycleFacet(filters, key, value, true) : selectFacet(key, value);
@@ -329,6 +392,7 @@
 	}
 	function openSong(song: Song, mode: 'view' | 'edit' = 'view') {
 		sortMenuOpen = false;
+		libraryIndexOpen = false;
 		positionMenuOpen = false;
 		editorZoomOpen = false;
 		shareMenu = null;
@@ -343,6 +407,7 @@
 	}
 	function newSong() {
 		sortMenuOpen = false;
+		libraryIndexOpen = false;
 		positionMenuOpen = false;
 		editorZoomOpen = false;
 		shareMenu = null;
@@ -453,6 +518,10 @@
 				positionMenuOpen = false;
 				return;
 			}
+			if (libraryIndexOpen) {
+				libraryIndexOpen = false;
+				return;
+			}
 			if (shareMenu) {
 				shareMenu = null;
 				return;
@@ -516,6 +585,8 @@
 	function closeMenusOutside(event: PointerEvent) {
 		if (!(event.target instanceof Element)) return;
 		if (sortMenuOpen && !event.target.closest('.library-sort-control')) sortMenuOpen = false;
+		if (libraryIndexOpen && !event.target.closest('.library-index-control'))
+			libraryIndexOpen = false;
 		if (positionMenuOpen && !event.target.closest('.song-position-control'))
 			positionMenuOpen = false;
 		if (editorZoomOpen && !event.target.closest('.editor-zoom-control')) editorZoomOpen = false;
@@ -524,6 +595,7 @@
 	function toggleShareMenu(key: string) {
 		shareMenu = shareMenu === key ? null : key;
 		sortMenuOpen = false;
+		libraryIndexOpen = false;
 		positionMenuOpen = false;
 	}
 	async function shareSongs(targets: readonly Song[]) {
@@ -931,26 +1003,48 @@
 			>
 				<Icon name="menu" />
 			</button>
-			{#if singleFilter}
-				<h1
-					class="filter-value-heading"
-					class:collection-chip={singleFilter.key === 'collection'}
-					class:tag-chip={singleFilter.key === 'tag'}
-					title={singleFilterLabel}
-				>
-					<span>{singleFilterLabel}</span>
+			<div class="library-index-control">
+				<h1 class="library-index-heading">
+					<button
+						type="button"
+						class="library-index-trigger"
+						disabled={displayedSongs.length === 0}
+						aria-haspopup="menu"
+						aria-expanded={libraryIndexOpen}
+						title={t($locale, 'chooseSong')}
+						onclick={() => {
+							libraryIndexOpen = !libraryIndexOpen;
+							if (libraryIndexOpen) {
+								sortMenuOpen = false;
+								shareMenu = null;
+							}
+						}}
+					>
+						{#if singleFilter}<span
+								class="filter-value-heading"
+								class:collection-chip={singleFilter.key === 'collection'}
+								class:tag-chip={singleFilter.key === 'tag'}
+								title={singleFilterLabel}
+							>
+								<span>{singleFilterLabel}</span>
+							</span>
+						{:else}<span class="library-index-title">{t($locale, 'songs')}</span>{/if}
+						<span class="library-index-count muted">
+							{visibleSongs.length}{#if !singleFilter && hasActiveFilters}&nbsp;({t(
+									$locale,
+									'filteredCount'
+								)}){/if}
+						</span>
+					</button>
 				</h1>
-			{:else}
-				<h1>{t($locale, 'songs')}</h1>
-			{/if}
-			<div class="library-results-summary">
-				<span class="muted">
-					{visibleSongs.length}{#if !singleFilter && hasActiveFilters}&nbsp;({t(
-							$locale,
-							'filteredCount'
-						)}){/if}
-				</span>
-				{#if hasActiveFilters}<button
+				{#if libraryIndexOpen}<SongIndexMenu
+						songs={displayedSongs}
+						onChoose={jumpToLibrarySong}
+						library
+					/>{/if}
+			</div>
+			{#if hasActiveFilters}<div class="library-results-summary">
+					<button
 						type="button"
 						class="icon-button results-clear"
 						aria-label={`${t($locale, 'clearFilters')} ${t($locale, 'filters')}`}
@@ -958,8 +1052,8 @@
 						onclick={clearAllFilters}
 					>
 						<Icon name="close" size={16} />
-					</button>{/if}
-			</div>
+					</button>
+				</div>{/if}
 			<div class="library-heading-actions">
 				<div class="library-sort-control">
 					<button
@@ -1159,22 +1253,11 @@
 						>
 							{modalIndex >= 0 ? modalIndex + 1 : '—'} / {displayedSongs.length}
 						</button>
-						{#if positionMenuOpen}<div
-								class="song-position-menu"
-								role="menu"
-								aria-label={t($locale, 'chooseSong')}
-							>
-								{#each displayedSongs as song, index (song.id)}<button
-										type="button"
-										role="menuitemradio"
-										aria-checked={song.id === modalId}
-										class:active={song.id === modalId}
-										onclick={() => goToSong(song)}
-									>
-										<span class="song-position-number">{index + 1}</span>
-										<span class="song-position-name" title={song.title}>{song.title}</span>
-									</button>{/each}
-							</div>{/if}
+						{#if positionMenuOpen}<SongIndexMenu
+								songs={displayedSongs}
+								activeId={modalId}
+								onChoose={goToSong}
+							/>{/if}
 					</div>
 					<button
 						class="icon-button"

@@ -1277,6 +1277,47 @@ body:has(.library-shell) > div > main {
 .library-results-heading h1 {
 	margin: 0;
 }
+.library-index-control {
+	position: relative;
+	z-index: 6;
+	flex: 0 1 auto;
+	min-width: 0;
+}
+.library-index-trigger {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	min-width: 0;
+	max-width: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-weight: inherit;
+	text-align: left;
+}
+.library-index-trigger:hover,
+.library-index-trigger[aria-expanded='true'] {
+	background: transparent;
+}
+.library-index-trigger:not(:disabled):hover .library-index-title {
+	text-decoration: underline;
+}
+.library-index-trigger:disabled {
+	cursor: default;
+	opacity: 1;
+}
+.library-index-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.library-index-count {
+	font-size: 1rem;
+	font-weight: 400;
+}
 .library-results-heading .filter-value-heading {
 	flex: 0 1 auto;
 	min-width: 0;
@@ -1432,6 +1473,20 @@ body:has(.library-shell) > div > main {
 }
 .song-card.selected {
 	outline: 2px solid var(--accent);
+}
+.song-card.index-highlight {
+	animation: song-card-index-highlight 1s ease-out;
+}
+@keyframes song-card-index-highlight {
+	0%,
+	35% {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	100% {
+		outline: 2px solid transparent;
+		outline-offset: 2px;
+	}
 }
 .song-card.reorderable {
 	padding-left: 2rem;
@@ -1770,6 +1825,11 @@ body:has(.library-shell) > div > main {
 	box-shadow: 0 12px 35px #0003;
 	transform: translateX(-50%);
 	overscroll-behavior: contain;
+}
+.song-position-menu.library-index-menu {
+	left: 0;
+	width: min(28rem, calc(100vw - 5rem));
+	transform: none;
 }
 .song-position-menu button {
 	display: flex;
