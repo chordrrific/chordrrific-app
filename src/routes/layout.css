@@ -378,6 +378,7 @@ button.danger {
 	width: max-content;
 	max-width: 100%;
 	margin-inline: auto;
+	padding-left: 1.25em;
 	font-size: calc(1rem * var(--viewer-zoom, 1));
 	text-align: left;
 }
@@ -401,14 +402,17 @@ button.danger {
 	margin: 0 0 1rem;
 }
 .viewer .paragraph.chorus {
+	margin-left: -1.25em;
 	padding: 0.35rem 0.65rem;
+	padding-left: calc(0.65rem + 1.25em);
 	border-left: 3px solid var(--viewer-chorus-border);
 	border-radius: 0.2rem;
 	background: var(--viewer-chorus-background);
 	scroll-margin-block-start: 1rem;
 }
 .viewer .paragraph.bridge {
-	padding-left: 0.7rem;
+	margin-left: -1.25em;
+	padding-left: calc(0.7rem + 1.25em);
 	border-left: 2px solid var(--viewer-bridge-border);
 }
 .viewer .paragraph.block-highlight {
@@ -438,7 +442,7 @@ button.danger {
 	line-height: 1.4;
 }
 .viewer .row.has-chords {
-	row-gap: 1.4em;
+	row-gap: 1.2em;
 }
 .viewer .row:not(.has-chords) {
 	padding-top: 0;
@@ -490,6 +494,11 @@ button.danger {
 	flex: 0 1 auto;
 	min-width: 0;
 }
+.viewer .column-group {
+	display: flex;
+	flex-wrap: nowrap;
+	min-width: 0;
+}
 .viewer .column.line-start::before {
 	content: '↳';
 	position: absolute;
@@ -523,7 +532,8 @@ button.danger {
 	position: relative;
 	min-height: 1.4em;
 	white-space: pre-wrap;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
+	hyphens: auto;
 	line-height: 1.4;
 }
 .viewer .column:first-child .lyrics::after,
