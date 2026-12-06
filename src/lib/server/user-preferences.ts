@@ -1,11 +1,12 @@
-import { cleanUserPreferencesPatch } from '#lib/core/user-preferences.js';
+import { cleanUserPreferencesPatch, defaultUserPreferences } from '#lib/core/user-preferences.js';
 import { db } from './db.js';
 
 export async function updateOwnPreferences(userId: string, input: Record<string, unknown>) {
 	const patch = cleanUserPreferencesPatch(input);
+	const data = { ...patch, viewerStyles: patch.viewerStyles ?? undefined };
 	const user = await db.user.update({
 		where: { id: userId },
-		data: patch,
+		data,
 		select: {
 			defaultNotation: true,
 			accidentalMode: true,
@@ -25,8 +26,9 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 			preserveCreationDate: true,
 			preserveModificationDate: true,
 			preserveImportationDate: true,
-			timeZone: true
+			timeZone: true,
+			viewerStyles: true
 		}
 	});
-	return user;
+	return { ...user, viewerStyles: user.viewerStyles ?? defaultUserPreferences.viewerStyles };
 }

@@ -14,6 +14,7 @@ import {
 	type TransposeDisplayPreferences
 } from './transpose-presentation.js';
 import { ValidationError } from './validation.js';
+import { cleanViewerStyles, defaultViewerStyles, type ViewerStyles } from './viewer-styles.js';
 
 export const defaultBisMarkerTemplate = '%{chordrrific.bis.repeat|(x%{})|(bis)}';
 export const bisMetadataNames = new Set(['chordrrific.bis.label', 'chordrrific.bis.repeat']);
@@ -36,6 +37,7 @@ export interface UserPreferences extends TransposeDisplayPreferences {
 	preserveModificationDate: boolean;
 	preserveImportationDate: boolean;
 	timeZone: string;
+	viewerStyles: ViewerStyles;
 }
 
 export const defaultUserPreferences: UserPreferences = {
@@ -54,7 +56,8 @@ export const defaultUserPreferences: UserPreferences = {
 	preserveCreationDate: true,
 	preserveModificationDate: true,
 	preserveImportationDate: true,
-	timeZone: 'local'
+	timeZone: 'local',
+	viewerStyles: defaultViewerStyles
 };
 
 export function cleanUserPreferencesPatch(
@@ -63,6 +66,9 @@ export function cleanUserPreferencesPatch(
 	const patch: Partial<UserPreferences> = {};
 	for (const key of Object.keys(input)) {
 		switch (key) {
+			case 'viewerStyles':
+				patch.viewerStyles = cleanViewerStyles(input[key]);
+				break;
 			case 'defaultNotation':
 				if (!viewerNotations.some((value) => value === input[key]))
 					throw new ValidationError('Invalid default notation');

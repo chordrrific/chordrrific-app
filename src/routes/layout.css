@@ -61,7 +61,7 @@ a:hover {
 .language-switch button {
 	border: 0;
 	background: none;
-	color: #15634f;
+	color: var(--accent);
 	padding: 0.3rem;
 }
 .language-switch {
@@ -141,7 +141,7 @@ textarea {
 	font-size: calc(0.95rem * var(--editor-zoom, 1));
 }
 .chordpro-editor .cm-editor.cm-focused {
-	outline: 2px solid #15634f;
+	outline: 2px solid var(--accent);
 	outline-offset: 1px;
 }
 .chordpro-editor .cm-scroller {
@@ -210,12 +210,12 @@ button:hover,
 	background: #eaf3ec;
 }
 button.primary {
-	background: #15634f;
-	border-color: #15634f;
-	color: #fff;
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--surface);
 }
 button.primary:hover {
-	background: #0f4d3d;
+	background: color-mix(in srgb, var(--accent) 80%, var(--ink));
 }
 button.secondary {
 	border-color: var(--accent);
@@ -226,8 +226,8 @@ button.secondary:hover {
 	background: var(--soft);
 }
 button.danger {
-	color: #a03030;
-	border-color: #e0b9b9;
+	color: var(--danger);
+	border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
 }
 .card {
 	background: #fff;
@@ -315,16 +315,16 @@ button.danger {
 	text-align: left;
 }
 .selected {
-	background: #e0f1e7;
+	background: var(--soft);
 }
 .error {
-	color: #a03030;
+	color: var(--danger);
 }
 .success {
-	color: #15634f;
+	color: var(--accent);
 }
 .muted {
-	color: #63746c;
+	color: var(--muted);
 }
 .inline-check {
 	display: flex;
@@ -366,13 +366,9 @@ button.danger {
 }
 .search-highlight {
 	border-radius: 0.15em;
-	background: #ffda69;
-	color: #302509;
+	background: var(--highlight);
+	color: var(--highlight-ink);
 	box-decoration-break: clone;
-}
-:root[data-theme='dark'] .search-highlight {
-	background: #f4c95b;
-	color: #241c08;
 }
 .viewer .chord-sheet {
 	width: max-content;
@@ -424,7 +420,7 @@ button.danger {
 @keyframes block-highlight {
 	0%,
 	35% {
-		outline-color: #15634f;
+		outline-color: var(--accent);
 	}
 	100% {
 		outline-color: transparent;
@@ -884,27 +880,33 @@ button.danger {
 
 /* Library shell */
 :root {
-	--surface: #fff;
-	--canvas: #f5f7f3;
-	--ink: #182b28;
-	--muted: #63746c;
-	--border: #dce6df;
-	--soft: #edf3ee;
-	--accent: #15634f;
-	--chip: #254b3e;
-	--chip-ink: #fff;
+	--surface: var(--theme-light-surface, #fff);
+	--canvas: var(--theme-light-canvas, #f5f7f3);
+	--ink: var(--theme-light-ink, #182b28);
+	--muted: var(--theme-light-muted, #63746c);
+	--border: var(--theme-light-border, #dce6df);
+	--soft: var(--theme-light-soft, #edf3ee);
+	--accent: var(--theme-light-accent, #15634f);
+	--chip: var(--theme-light-chip, #254b3e);
+	--chip-ink: var(--theme-light-chipInk, #fff);
+	--danger: var(--theme-light-danger, #c83035);
+	--highlight: var(--theme-light-highlight, #ffda69);
+	--highlight-ink: var(--theme-light-highlightInk, #302509);
 }
 :root[data-theme='dark'] {
 	color-scheme: dark;
-	--surface: #1d2926;
-	--canvas: #121b18;
-	--ink: #e5eee9;
-	--muted: #a9bdb3;
-	--border: #34463d;
-	--soft: #263a30;
-	--accent: #80d8ad;
-	--chip: #b9e8ca;
-	--chip-ink: #173225;
+	--surface: var(--theme-dark-surface, #1d2926);
+	--canvas: var(--theme-dark-canvas, #121b18);
+	--ink: var(--theme-dark-ink, #e5eee9);
+	--muted: var(--theme-dark-muted, #a9bdb3);
+	--border: var(--theme-dark-border, #34463d);
+	--soft: var(--theme-dark-soft, #263a30);
+	--accent: var(--theme-dark-accent, #80d8ad);
+	--chip: var(--theme-dark-chip, #b9e8ca);
+	--chip-ink: var(--theme-dark-chipInk, #173225);
+	--danger: var(--theme-dark-danger, #ff7479);
+	--highlight: var(--theme-dark-highlight, #f4c95b);
+	--highlight-ink: var(--theme-dark-highlightInk, #241c08);
 }
 :root,
 body {
@@ -978,7 +980,7 @@ button:hover,
 	background: var(--soft);
 }
 .icon-button.danger {
-	color: #b34b4b;
+	color: var(--danger);
 }
 .header-menu {
 	position: relative;
@@ -1533,7 +1535,7 @@ body:has(.library-shell) > div > main {
 	outline-offset: -2px;
 }
 .song-card.drop-invalid {
-	outline: 2px solid #c83035;
+	outline: 2px solid var(--danger);
 }
 .song-card.dragging.drop-invalid {
 	opacity: 1;
@@ -1545,16 +1547,16 @@ body:has(.library-shell) > div > main {
 	display: grid;
 	place-items: center;
 	border-radius: inherit;
-	background: rgb(200 48 53 / 16%);
-	color: #c83035;
+	background: color-mix(in srgb, var(--danger) 16%, transparent);
+	color: var(--danger);
 	pointer-events: none;
 }
 .song-drop-invalid svg {
 	filter: drop-shadow(0 1px 2px var(--surface));
 }
 :root[data-theme='dark'] .song-drop-invalid {
-	background: rgb(200 48 53 / 20%);
-	color: #ff7479;
+	background: color-mix(in srgb, var(--danger) 20%, transparent);
+	color: var(--danger);
 }
 .song-drag-handle {
 	position: absolute;
@@ -2429,8 +2431,8 @@ body:has(.library-shell) > div > main {
 	height: 1.15rem;
 	padding: 0 0.18rem;
 	border-radius: 999px;
-	background: #c83035;
-	color: #fff;
+	background: var(--danger);
+	color: var(--surface);
 	font-size: 0.65rem;
 	font-weight: 800;
 }
@@ -2530,7 +2532,7 @@ body:has(.library-shell) > div > main {
 }
 .notification-toast.error-kind,
 .notification-panel li.error-kind.unread {
-	border-left-color: #c83035;
+	border-left-color: var(--danger);
 }
 .notification-toast .icon-button {
 	width: 1.4rem;
@@ -2577,7 +2579,7 @@ body:has(.library-shell) > div > main {
 		background: var(--soft);
 	}
 	.bulk-toolbar .bulk-action.danger {
-		color: #b34b4b;
+		color: var(--danger);
 	}
 	.bulk-action-label {
 		display: none;
@@ -2700,4 +2702,276 @@ body:has(.library-shell) > div > main {
 	.facet-pin {
 		opacity: 1;
 	}
+}
+
+/* Per-user viewer styles. The values come from validated preferences. */
+:root:not([data-theme='dark']) .viewer .chord-sheet .title {
+	color: var(--song-light-title-color);
+	font-size: var(--song-light-title-size);
+	font-weight: var(--song-light-title-weight);
+	font-style: var(--song-light-title-italic);
+	background: var(--song-light-title-background);
+}
+:root:not([data-theme='dark']) .viewer .chord-sheet .subtitle {
+	color: var(--song-light-subtitle-color);
+	font-size: var(--song-light-subtitle-size);
+	font-weight: var(--song-light-subtitle-weight);
+	font-style: var(--song-light-subtitle-italic);
+	background: var(--song-light-subtitle-background);
+}
+:root:not([data-theme='dark']) .viewer .chord-sheet .byline {
+	color: var(--song-light-byline-color);
+	font-size: var(--song-light-byline-size);
+	font-weight: var(--song-light-byline-weight);
+	font-style: var(--song-light-byline-italic);
+	background: var(--song-light-byline-background);
+}
+:root:not([data-theme='dark']) .viewer .paragraph:not(.chorus):not(.bridge) .lyrics {
+	color: var(--song-light-verse-color);
+	font-size: var(--song-light-verse-size);
+	font-weight: var(--song-light-verse-weight);
+	font-style: var(--song-light-verse-italic);
+}
+:root:not([data-theme='dark']) .viewer .paragraph.chorus .lyrics {
+	color: var(--song-light-chorus-color);
+	font-size: var(--song-light-chorus-size);
+	font-weight: var(--song-light-chorus-weight);
+	font-style: var(--song-light-chorus-italic);
+}
+:root:not([data-theme='dark']) .viewer .paragraph.bridge .lyrics {
+	color: var(--song-light-bridge-color);
+	font-size: var(--song-light-bridge-size);
+	font-weight: var(--song-light-bridge-weight);
+	font-style: var(--song-light-bridge-italic);
+}
+:root:not([data-theme='dark']) .viewer .column .chord:not(.chord-annotation) {
+	color: var(--song-light-chord-color);
+	font-size: var(--song-light-chord-size);
+	font-weight: var(--song-light-chord-weight);
+	font-style: var(--song-light-chord-italic);
+	background: var(--song-light-chord-background);
+}
+:root:not([data-theme='dark']) .viewer .column .chord-annotation {
+	color: var(--song-light-annotation-color);
+	font-size: var(--song-light-annotation-size);
+	font-weight: var(--song-light-annotation-weight);
+	font-style: var(--song-light-annotation-italic);
+	background: var(--song-light-annotation-background);
+}
+:root:not([data-theme='dark']) .viewer :is(.row.comment, .song-comment):not(.italic):not(.box) {
+	color: var(--song-light-commentStandard-color);
+	font-size: var(--song-light-commentStandard-size);
+	font-weight: var(--song-light-commentStandard-weight);
+	font-style: var(--song-light-commentStandard-italic);
+	background: var(--song-light-commentStandard-background);
+}
+:root:not([data-theme='dark']) .viewer :is(.row.comment, .song-comment).italic {
+	color: var(--song-light-commentItalic-color);
+	font-size: var(--song-light-commentItalic-size);
+	font-weight: var(--song-light-commentItalic-weight);
+	font-style: var(--song-light-commentItalic-italic);
+	background: var(--song-light-commentItalic-background);
+}
+:root:not([data-theme='dark']) .viewer :is(.row.comment, .song-comment).box {
+	color: var(--song-light-commentBox-color);
+	font-size: var(--song-light-commentBox-size);
+	font-weight: var(--song-light-commentBox-weight);
+	font-style: var(--song-light-commentBox-italic);
+	background: var(--song-light-commentBox-background);
+}
+:root:not([data-theme='dark']) .viewer .bis-marker {
+	color: var(--song-light-bisText-color);
+	font-size: var(--song-light-bisText-size);
+	font-weight: var(--song-light-bisText-weight);
+	font-style: var(--song-light-bisText-italic);
+	background: var(--song-light-bisText-background);
+}
+:root:not([data-theme='dark']) .viewer .bis-label {
+	color: var(--song-light-bisComment-color);
+	font-size: var(--song-light-bisComment-size);
+	font-weight: var(--song-light-bisComment-weight);
+	font-style: var(--song-light-bisComment-italic);
+	background: var(--song-light-bisComment-background);
+}
+:root:not([data-theme='dark']) .viewer .section-label.label-verse {
+	color: var(--song-light-labelVerse-color);
+	font-size: var(--song-light-labelVerse-size);
+	font-weight: var(--song-light-labelVerse-weight);
+	font-style: var(--song-light-labelVerse-italic);
+	background: var(--song-light-labelVerse-background);
+}
+:root:not([data-theme='dark']) .viewer .section-label.label-chorus {
+	color: var(--song-light-labelChorus-color);
+	font-size: var(--song-light-labelChorus-size);
+	font-weight: var(--song-light-labelChorus-weight);
+	font-style: var(--song-light-labelChorus-italic);
+	background: var(--song-light-labelChorus-background);
+}
+:root:not([data-theme='dark']) .viewer .section-label.label-bridge {
+	color: var(--song-light-labelBridge-color);
+	font-size: var(--song-light-labelBridge-size);
+	font-weight: var(--song-light-labelBridge-weight);
+	font-style: var(--song-light-labelBridge-italic);
+	background: var(--song-light-labelBridge-background);
+}
+:root:not([data-theme='dark']) .viewer .paragraph:not(.chorus):not(.bridge) {
+	background: var(--song-light-verse-background);
+}
+:root:not([data-theme='dark']) .viewer .paragraph.chorus {
+	background: var(--song-light-chorus-background);
+}
+:root:not([data-theme='dark']) .viewer .paragraph.bridge {
+	background: var(--song-light-bridge-background);
+}
+:root:not([data-theme='dark']) .viewer .bis-bracket {
+	border-color: var(--song-light-bis-line-color);
+	border-width: var(--song-light-bis-line-width);
+	border-style: var(--song-light-bis-line-pattern);
+	border-left: 0;
+	border-radius: 0 var(--song-light-bis-line-radius) var(--song-light-bis-line-radius) 0;
+}
+:root[data-theme='dark'] .viewer .chord-sheet .title {
+	color: var(--song-dark-title-color);
+	font-size: var(--song-dark-title-size);
+	font-weight: var(--song-dark-title-weight);
+	font-style: var(--song-dark-title-italic);
+	background: var(--song-dark-title-background);
+}
+:root[data-theme='dark'] .viewer .chord-sheet .subtitle {
+	color: var(--song-dark-subtitle-color);
+	font-size: var(--song-dark-subtitle-size);
+	font-weight: var(--song-dark-subtitle-weight);
+	font-style: var(--song-dark-subtitle-italic);
+	background: var(--song-dark-subtitle-background);
+}
+:root[data-theme='dark'] .viewer .chord-sheet .byline {
+	color: var(--song-dark-byline-color);
+	font-size: var(--song-dark-byline-size);
+	font-weight: var(--song-dark-byline-weight);
+	font-style: var(--song-dark-byline-italic);
+	background: var(--song-dark-byline-background);
+}
+:root[data-theme='dark'] .viewer .paragraph:not(.chorus):not(.bridge) .lyrics {
+	color: var(--song-dark-verse-color);
+	font-size: var(--song-dark-verse-size);
+	font-weight: var(--song-dark-verse-weight);
+	font-style: var(--song-dark-verse-italic);
+}
+:root[data-theme='dark'] .viewer .paragraph.chorus .lyrics {
+	color: var(--song-dark-chorus-color);
+	font-size: var(--song-dark-chorus-size);
+	font-weight: var(--song-dark-chorus-weight);
+	font-style: var(--song-dark-chorus-italic);
+}
+:root[data-theme='dark'] .viewer .paragraph.bridge .lyrics {
+	color: var(--song-dark-bridge-color);
+	font-size: var(--song-dark-bridge-size);
+	font-weight: var(--song-dark-bridge-weight);
+	font-style: var(--song-dark-bridge-italic);
+}
+:root[data-theme='dark'] .viewer .column .chord:not(.chord-annotation) {
+	color: var(--song-dark-chord-color);
+	font-size: var(--song-dark-chord-size);
+	font-weight: var(--song-dark-chord-weight);
+	font-style: var(--song-dark-chord-italic);
+	background: var(--song-dark-chord-background);
+}
+:root[data-theme='dark'] .viewer .column .chord-annotation {
+	color: var(--song-dark-annotation-color);
+	font-size: var(--song-dark-annotation-size);
+	font-weight: var(--song-dark-annotation-weight);
+	font-style: var(--song-dark-annotation-italic);
+	background: var(--song-dark-annotation-background);
+}
+:root[data-theme='dark'] .viewer :is(.row.comment, .song-comment):not(.italic):not(.box) {
+	color: var(--song-dark-commentStandard-color);
+	font-size: var(--song-dark-commentStandard-size);
+	font-weight: var(--song-dark-commentStandard-weight);
+	font-style: var(--song-dark-commentStandard-italic);
+	background: var(--song-dark-commentStandard-background);
+}
+:root[data-theme='dark'] .viewer :is(.row.comment, .song-comment).italic {
+	color: var(--song-dark-commentItalic-color);
+	font-size: var(--song-dark-commentItalic-size);
+	font-weight: var(--song-dark-commentItalic-weight);
+	font-style: var(--song-dark-commentItalic-italic);
+	background: var(--song-dark-commentItalic-background);
+}
+:root[data-theme='dark'] .viewer :is(.row.comment, .song-comment).box {
+	color: var(--song-dark-commentBox-color);
+	font-size: var(--song-dark-commentBox-size);
+	font-weight: var(--song-dark-commentBox-weight);
+	font-style: var(--song-dark-commentBox-italic);
+	background: var(--song-dark-commentBox-background);
+}
+:root[data-theme='dark'] .viewer .bis-marker {
+	color: var(--song-dark-bisText-color);
+	font-size: var(--song-dark-bisText-size);
+	font-weight: var(--song-dark-bisText-weight);
+	font-style: var(--song-dark-bisText-italic);
+	background: var(--song-dark-bisText-background);
+}
+:root[data-theme='dark'] .viewer .bis-label {
+	color: var(--song-dark-bisComment-color);
+	font-size: var(--song-dark-bisComment-size);
+	font-weight: var(--song-dark-bisComment-weight);
+	font-style: var(--song-dark-bisComment-italic);
+	background: var(--song-dark-bisComment-background);
+}
+:root[data-theme='dark'] .viewer .section-label.label-verse {
+	color: var(--song-dark-labelVerse-color);
+	font-size: var(--song-dark-labelVerse-size);
+	font-weight: var(--song-dark-labelVerse-weight);
+	font-style: var(--song-dark-labelVerse-italic);
+	background: var(--song-dark-labelVerse-background);
+}
+:root[data-theme='dark'] .viewer .section-label.label-chorus {
+	color: var(--song-dark-labelChorus-color);
+	font-size: var(--song-dark-labelChorus-size);
+	font-weight: var(--song-dark-labelChorus-weight);
+	font-style: var(--song-dark-labelChorus-italic);
+	background: var(--song-dark-labelChorus-background);
+}
+:root[data-theme='dark'] .viewer .section-label.label-bridge {
+	color: var(--song-dark-labelBridge-color);
+	font-size: var(--song-dark-labelBridge-size);
+	font-weight: var(--song-dark-labelBridge-weight);
+	font-style: var(--song-dark-labelBridge-italic);
+	background: var(--song-dark-labelBridge-background);
+}
+:root[data-theme='dark'] .viewer .paragraph:not(.chorus):not(.bridge) {
+	background: var(--song-dark-verse-background);
+}
+:root[data-theme='dark'] .viewer .paragraph.chorus {
+	background: var(--song-dark-chorus-background);
+}
+:root[data-theme='dark'] .viewer .paragraph.bridge {
+	background: var(--song-dark-bridge-background);
+}
+:root[data-theme='dark'] .viewer .bis-bracket {
+	border-color: var(--song-dark-bis-line-color);
+	border-width: var(--song-dark-bis-line-width);
+	border-style: var(--song-dark-bis-line-pattern);
+	border-left: 0;
+	border-radius: 0 var(--song-dark-bis-line-radius) var(--song-dark-bis-line-radius) 0;
+}
+:root:not([data-theme='dark']) .viewer .chorus-reference {
+	background: var(--song-light-labelChorus-background);
+	font-size: var(--song-light-labelChorus-size);
+	font-weight: var(--song-light-labelChorus-weight);
+	font-style: var(--song-light-labelChorus-italic);
+}
+:root:not([data-theme='dark']) .viewer .chorus-reference a,
+:root:not([data-theme='dark']) .viewer .chorus-reference .section-label-suffix {
+	color: var(--song-light-labelChorus-color);
+}
+:root[data-theme='dark'] .viewer .chorus-reference {
+	background: var(--song-dark-labelChorus-background);
+	font-size: var(--song-dark-labelChorus-size);
+	font-weight: var(--song-dark-labelChorus-weight);
+	font-style: var(--song-dark-labelChorus-italic);
+}
+:root[data-theme='dark'] .viewer .chorus-reference a,
+:root[data-theme='dark'] .viewer .chorus-reference .section-label-suffix {
+	color: var(--song-dark-labelChorus-color);
 }

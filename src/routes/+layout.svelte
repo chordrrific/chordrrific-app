@@ -12,6 +12,7 @@
 	import { refreshCatalog } from '#lib/client/catalog-state.js';
 	import { chordProFileAccept } from '#lib/client/song-import.js';
 	import { importSongsWithReport } from '#lib/client/song-import-flow.js';
+	import { defaultViewerStyles, themePaletteVariables } from '#lib/core/viewer-styles.js';
 	import './layout.css';
 
 	let { data, children } = $props();
@@ -39,6 +40,13 @@
 	});
 	$effect(() => {
 		if (typeof window !== 'undefined') void initializeNotifications(data.user?.id ?? null);
+	});
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		for (const [name, color] of themePaletteVariables(
+			data.user?.viewerStyles ?? defaultViewerStyles
+		))
+			document.documentElement.style.setProperty(name, color);
 	});
 	function toggleTheme() {
 		dark = !dark;

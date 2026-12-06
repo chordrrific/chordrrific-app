@@ -5,6 +5,7 @@
 	import type { ChordDiagramShape } from '#lib/client/chord-diagram-types.js';
 	import { generalToneOffset } from '#lib/client/viewer-defaults.js';
 	import { defaultUserPreferences, type UserPreferences } from '#lib/core/user-preferences.js';
+	import { viewerStyleVariables } from '#lib/core/viewer-styles.js';
 	import { initViewerZoom, setViewerZoom, viewerZoom } from '#lib/client/viewer-zoom.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Song } from '#lib/client/types.js';
@@ -974,6 +975,7 @@
 	<div
 		id={`${viewerId}-viewer`}
 		class="viewer"
+		style={viewerStyleVariables(preferences.viewerStyles)}
 		aria-label={t($locale, 'preview')}
 		use:preventChordOverlap={$viewerZoom}
 	>
@@ -1004,7 +1006,12 @@
 							)}
 						{/if}
 						{#if block.label && !block.recalled}
-							<div class="section-label">
+							<div
+								class="section-label"
+								class:label-verse={block.section === 'verse' || block.section === 'plain'}
+								class:label-chorus={block.section === 'chorus'}
+								class:label-bridge={block.section === 'bridge'}
+							>
 								<HighlightedText text={block.label} {query} />
 							</div>
 						{/if}

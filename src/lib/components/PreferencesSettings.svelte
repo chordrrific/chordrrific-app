@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { beforeNavigate, goto, refreshAll } from '$app/navigation';
 	import { request } from '#lib/client/api.js';
 	import { bisTemplateHelp } from '#lib/client/bis-template-help.js';
@@ -19,6 +20,15 @@
 		type UserPreferences
 	} from '#lib/core/user-preferences.js';
 	import {
+		cloneViewerStyles,
+		defaultViewerStyles,
+		type ThemeColorKey,
+		type ViewerLineStyle,
+		type ViewerStyleKey,
+		type ViewerTextStyle,
+		type ViewerTheme
+	} from '#lib/core/viewer-styles.js';
+	import {
 		chorusModes,
 		chordsModes,
 		chordsSizeRange,
@@ -37,17 +47,85 @@
 	import PreferenceGroup from './PreferenceGroup.svelte';
 	import ChordList from './ChordList.svelte';
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
+	import ViewerStyleControl from './ViewerStyleControl.svelte';
 
 	let { user } = $props<{ user: App.Locals['user'] }>();
-	type Block = 'profile' | 'visualization' | 'transfer';
+	type Block = 'profile' | 'visualization' | 'styles' | 'transfer';
 	const blocks: {
 		id: Block;
-		label: 'profilePreferences' | 'visualizationPreferences' | 'transferPreferences';
+		label:
+			| 'profilePreferences'
+			| 'visualizationPreferences'
+			| 'stylesPreferences'
+			| 'transferPreferences';
 	}[] = [
 		{ id: 'profile', label: 'profilePreferences' },
 		{ id: 'visualization', label: 'visualizationPreferences' },
+		{ id: 'styles', label: 'stylesPreferences' },
 		{ id: 'transfer', label: 'transferPreferences' }
 	];
+	const styleGroups = [
+		{
+			title: 'styleMetadataGroup',
+			items: [
+				{ key: 'title', label: 'styleTitle' },
+				{ key: 'subtitle', label: 'styleSubtitle' },
+				{ key: 'byline', label: 'styleByline' }
+			]
+		},
+		{
+			title: 'styleBlocksGroup',
+			items: [
+				{ key: 'verse', label: 'styleVerse' },
+				{ key: 'chorus', label: 'styleChorus' },
+				{ key: 'bridge', label: 'styleBridge' }
+			]
+		},
+		{
+			title: 'styleChordsGroup',
+			items: [
+				{ key: 'chord', label: 'styleChord' },
+				{ key: 'annotation', label: 'styleAnnotation' }
+			]
+		},
+		{
+			title: 'styleCommentsGroup',
+			items: [
+				{ key: 'commentStandard', label: 'styleCommentStandard' },
+				{ key: 'commentItalic', label: 'styleCommentItalic' },
+				{ key: 'commentBox', label: 'styleCommentBox' }
+			]
+		},
+		{
+			title: 'styleBisGroup',
+			items: [
+				{ key: 'bisText', label: 'styleBisText' },
+				{ key: 'bisComment', label: 'styleBisComment' }
+			]
+		},
+		{
+			title: 'styleLabelsGroup',
+			items: [
+				{ key: 'labelVerse', label: 'styleLabelVerse' },
+				{ key: 'labelChorus', label: 'styleLabelChorus' },
+				{ key: 'labelBridge', label: 'styleLabelBridge' }
+			]
+		}
+	] as const;
+	const themeColorFields = [
+		{ key: 'accent', label: 'styleThemeAccent' },
+		{ key: 'ink', label: 'styleThemeInk' },
+		{ key: 'muted', label: 'styleThemeMuted' },
+		{ key: 'canvas', label: 'styleThemeCanvas' },
+		{ key: 'surface', label: 'styleThemeSurface' },
+		{ key: 'soft', label: 'styleThemeSoft' },
+		{ key: 'border', label: 'styleThemeBorder' },
+		{ key: 'chip', label: 'styleThemeChip' },
+		{ key: 'chipInk', label: 'styleThemeChipInk' },
+		{ key: 'danger', label: 'styleThemeDanger' },
+		{ key: 'highlight', label: 'styleThemeHighlight' },
+		{ key: 'highlightInk', label: 'styleThemeHighlightInk' }
+	] as const satisfies readonly { key: ThemeColorKey; label: string }[];
 	const notationLabels = {
 		symbol: 'letters',
 		solfege: 'solfege',
@@ -95,9 +173,10 @@
 					preserveCreationDate: value.preserveCreationDate,
 					preserveModificationDate: value.preserveModificationDate,
 					preserveImportationDate: value.preserveImportationDate,
-					timeZone: value.timeZone
+					timeZone: value.timeZone,
+					viewerStyles: cloneViewerStyles(value.viewerStyles ?? defaultViewerStyles)
 				}
-			: { ...defaultUserPreferences };
+			: { ...defaultUserPreferences, viewerStyles: cloneViewerStyles(defaultViewerStyles) };
 	}
 
 	let draft = $state<UserPreferences>({ ...defaultUserPreferences });
@@ -129,9 +208,49 @@
 			draft.preserveCreationDate !== saved.preserveCreationDate ||
 			draft.preserveModificationDate !== saved.preserveModificationDate ||
 			draft.preserveImportationDate !== saved.preserveImportationDate ||
-			draft.timeZone !== saved.timeZone
+			draft.timeZone !== saved.timeZone ||
+			JSON.stringify(draft.viewerStyles) !== JSON.stringify(saved.viewerStyles)
 	);
 	let activeBlock = $state<Block>('profile');
+	let styleTheme = $state<ViewerTheme>('light');
+	onMount(() => {
+		const root = document.documentElement;
+		const syncTheme = () => (styleTheme = root.dataset.theme === 'dark' ? 'dark' : 'light');
+		syncTheme();
+		const observer = new MutationObserver(syncTheme);
+		observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+		return () => observer.disconnect();
+	});
+	function updateTextStyle(key: ViewerStyleKey, value: ViewerTextStyle) {
+		const otherTheme: ViewerTheme = styleTheme === 'light' ? 'dark' : 'light';
+		const previous = draft.viewerStyles[styleTheme][key];
+		const other = draft.viewerStyles[otherTheme][key];
+		draft.viewerStyles[styleTheme][key] = value;
+		draft.viewerStyles[otherTheme][key] = {
+			...other,
+			size: value.size,
+			weight: value.weight,
+			italic: value.italic,
+			background:
+				Boolean(value.background) === Boolean(previous.background)
+					? other.background
+					: value.background
+						? other.background || (otherTheme === 'dark' ? '#263a30' : '#e8ece9')
+						: ''
+		};
+	}
+	function updateBisLine(patch: Partial<ViewerLineStyle>) {
+		const otherTheme: ViewerTheme = styleTheme === 'light' ? 'dark' : 'light';
+		const current = draft.viewerStyles[styleTheme].bisLine;
+		const other = draft.viewerStyles[otherTheme].bisLine;
+		draft.viewerStyles[styleTheme].bisLine = { ...current, ...patch };
+		draft.viewerStyles[otherTheme].bisLine = {
+			...other,
+			width: patch.width ?? other.width,
+			pattern: patch.pattern ?? other.pattern,
+			shape: patch.shape ?? other.shape
+		};
+	}
 	let activeBlockLabel = $derived(
 		blocks.find((block) => block.id === activeBlock)?.label ?? 'profilePreferences'
 	);
@@ -208,7 +327,7 @@
 		return shape ? previewChords.map(() => [shape]) : [];
 	});
 	function reset() {
-		draft = { ...saved };
+		draft = { ...saved, viewerStyles: cloneViewerStyles(saved.viewerStyles) };
 		message = '';
 		mobileMenuOpen = false;
 		openSelect = null;
@@ -227,8 +346,8 @@
 		message = '';
 		try {
 			const updated = await request<UserPreferences>('/api/auth/preferences', 'PATCH', value);
-			draft = updated;
-			saved = { ...updated };
+			draft = { ...updated, viewerStyles: cloneViewerStyles(updated.viewerStyles) };
+			saved = { ...updated, viewerStyles: cloneViewerStyles(updated.viewerStyles) };
 			await refreshAll();
 			notifyTransient('success', t($locale, successMessage));
 			return true;
@@ -249,7 +368,10 @@
 			!(await confirmAction(t($locale, 'confirmRestorePreferences'), { destructive: true }))
 		)
 			return;
-		await persist({ ...defaultUserPreferences }, 'preferencesRestored');
+		await persist(
+			{ ...defaultUserPreferences, viewerStyles: cloneViewerStyles(defaultViewerStyles) },
+			'preferencesRestored'
+		);
 	}
 	async function continueNavigation() {
 		const target = pendingNavigation;
@@ -358,7 +480,9 @@
 				{/each}
 			</nav>
 			<div class="preferences-content">
-				<h2 class="preferences-mobile-section-title">{t($locale, activeBlockLabel)}</h2>
+				{#if activeBlock !== 'styles'}
+					<h2 class="preferences-mobile-section-title">{t($locale, activeBlockLabel)}</h2>
+				{/if}
 				{#if activeBlock === 'profile'}
 					<label class="preference-time-zone">
 						<span>{t($locale, 'timeZonePreference')}</span>
@@ -602,6 +726,103 @@
 							<span>repeat=3: <strong>{bisExample(3)}</strong></span>
 						</div>
 					</PreferenceGroup>
+				{:else if activeBlock === 'styles'}
+					<h2 class="styles-heading">
+						{t($locale, 'stylesPreferences')} - {t(
+							$locale,
+							styleTheme === 'dark' ? 'styleDark' : 'styleLight'
+						)}
+					</h2>
+					<details class="style-group" open>
+						<summary>{t($locale, 'styleThemeColorsGroup')}</summary>
+						<div class="theme-color-fields">
+							{#each themeColorFields as field (field.key)}
+								<label>
+									<span>{t($locale, field.label)}</span>
+									<input
+										type="color"
+										value={draft.viewerStyles[styleTheme].palette[field.key]}
+										oninput={(event) =>
+											(draft.viewerStyles[styleTheme].palette[field.key] =
+												event.currentTarget.value)}
+									/>
+									<output>{draft.viewerStyles[styleTheme].palette[field.key]}</output>
+								</label>
+							{/each}
+						</div>
+					</details>
+					{#each styleGroups as group (group.title)}
+						<details class="style-group" open>
+							<summary>{t($locale, group.title)}</summary>
+							<div class="style-group-content">
+								{#each group.items as item (item.key)}
+									<ViewerStyleControl
+										label={t($locale, item.label)}
+										value={draft.viewerStyles[styleTheme][item.key]}
+										theme={styleTheme}
+										onChange={(value) => updateTextStyle(item.key, value)}
+									/>
+								{/each}
+								{#if group.title === 'styleBisGroup'}
+									<fieldset class="bis-line-fields">
+										<legend>{t($locale, 'styleBisLine')}</legend>
+										<label>
+											{t($locale, 'styleColor')}
+											<input
+												type="color"
+												value={draft.viewerStyles[styleTheme].bisLine.color}
+												oninput={(event) => updateBisLine({ color: event.currentTarget.value })}
+											/>
+										</label>
+										<label>
+											{t($locale, 'styleWeight')}
+											<input
+												type="number"
+												min="1"
+												max="8"
+												step="1"
+												value={draft.viewerStyles[styleTheme].bisLine.width}
+												oninput={(event) =>
+													updateBisLine({ width: Number(event.currentTarget.value) })}
+											/>px
+										</label>
+										<label>
+											{t($locale, 'styleLinePattern')}
+											<select
+												value={draft.viewerStyles[styleTheme].bisLine.pattern}
+												onchange={(event) =>
+													updateBisLine({
+														pattern: event.currentTarget.value as ViewerLineStyle['pattern']
+													})}
+											>
+												<option value="solid">{t($locale, 'styleSolid')}</option><option
+													value="dashed"
+												>
+													{t($locale, 'styleDashed')}
+												</option><option value="dotted">{t($locale, 'styleDotted')}</option>
+											</select>
+										</label>
+										<label>
+											{t($locale, 'styleLineShape')}
+											<select
+												value={draft.viewerStyles[styleTheme].bisLine.shape}
+												onchange={(event) =>
+													updateBisLine({
+														shape: event.currentTarget.value as ViewerLineStyle['shape']
+													})}
+											>
+												<option value="rounded">{t($locale, 'styleRounded')}</option><option
+													value="square"
+												>
+													{t($locale, 'styleSquare')}
+												</option>
+											</select>
+										</label>
+									</fieldset>
+								{/if}
+							</div>
+						</details>
+					{/each}
 				{:else}
 					<label class="choice">
 						<input type="checkbox" role="switch" bind:checked={draft.exportCollections} />{t(
@@ -667,6 +888,83 @@
 {/if}
 
 <style>
+	.theme-color-fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+		gap: 0.6rem 1rem;
+		padding: 0 0.75rem 0.75rem;
+	}
+	.theme-color-fields label {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.25rem 0.6rem;
+		font-size: 0.9rem;
+		font-weight: 500;
+	}
+	.theme-color-fields span {
+		min-width: 0;
+	}
+	.theme-color-fields input[type='color'] {
+		grid-row: span 2;
+		grid-column: 2;
+		width: 3rem;
+		height: 2.4rem;
+		padding: 0.15rem;
+	}
+	.theme-color-fields output {
+		color: var(--muted);
+		font-size: 0.8rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.styles-heading {
+		margin: 0;
+	}
+	.style-group {
+		min-width: 0;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+	}
+	.style-group summary {
+		padding: 0.65rem;
+		cursor: pointer;
+		font-weight: 700;
+	}
+	.style-group-content {
+		display: grid;
+		gap: 0.7rem;
+		padding: 0 0.65rem 0.7rem;
+	}
+	.bis-line-fields {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 0.7rem 1rem;
+		min-width: 0;
+		padding: 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+	}
+	.bis-line-fields legend {
+		font-weight: 700;
+	}
+	.bis-line-fields label {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		font-size: 0.85rem;
+	}
+	.bis-line-fields input[type='number'] {
+		width: 4rem;
+	}
+	.bis-line-fields input[type='color'] {
+		width: 2.5rem;
+		height: 2rem;
+		padding: 0.15rem;
+	}
+	.bis-line-fields select {
+		width: auto;
+	}
 	.preferences-card {
 		width: 100%;
 		margin-top: 1.5rem;
@@ -796,12 +1094,12 @@
 	}
 	.restore-preferences {
 		margin-right: auto;
-		border-color: color-mix(in srgb, #c83035 40%, var(--border));
-		background: color-mix(in srgb, #c83035 8%, var(--surface));
-		color: color-mix(in srgb, #b4222a 65%, var(--ink));
+		border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+		background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+		color: var(--danger);
 	}
 	.restore-preferences:hover {
-		background: color-mix(in srgb, #c83035 15%, var(--surface));
+		background: color-mix(in srgb, var(--danger) 15%, var(--surface));
 	}
 	.preferences-mobile-navigation {
 		display: none;

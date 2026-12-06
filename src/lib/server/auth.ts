@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { error, type RequestEvent } from '@sveltejs/kit';
+import { cleanViewerStyles, defaultViewerStyles } from '#lib/core/viewer-styles.js';
 import { db } from './db';
 
 const cookieName = 'chordrrific_session';
@@ -97,7 +98,10 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		showInitialTranspose: session.user.showInitialTranspose,
 		showTransposeArrow: session.user.showTransposeArrow,
 		transposeTextTemplate: session.user.transposeTextTemplate,
-		bisMarkerTemplate: session.user.bisMarkerTemplate
+		bisMarkerTemplate: session.user.bisMarkerTemplate,
+		viewerStyles: session.user.viewerStyles
+			? cleanViewerStyles(session.user.viewerStyles)
+			: defaultViewerStyles
 	};
 }
 
