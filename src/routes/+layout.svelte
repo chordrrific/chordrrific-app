@@ -6,6 +6,7 @@
 	import { request } from '#lib/client/api.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import NotificationCenter from '#lib/components/NotificationCenter.svelte';
+	import ToastStack from '#lib/components/ToastStack.svelte';
 	import ConfirmationDialog from '#lib/components/ConfirmationDialog.svelte';
 	import { confirmation, resolveConfirmation } from '#lib/client/confirmation.js';
 	import { initializeNotifications } from '#lib/client/notifications.js';
@@ -251,6 +252,7 @@
 	onchange={importSelected}
 />
 <main>{@render children()}</main>
+<ToastStack />
 {#if $confirmation}<ConfirmationDialog
 		request={$confirmation}
 		onResolve={resolveConfirmation}

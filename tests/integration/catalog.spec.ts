@@ -27,12 +27,106 @@ import { classifySongs } from '../../src/lib/server/classification';
 import { updateOwnPreferences } from '../../src/lib/server/user-preferences';
 import { defaultUserPreferences } from '../../src/lib/core/user-preferences';
 import { prepareImportedChordPro } from '../../src/lib/core/song-import';
+import {
+	createTemplate,
+	deleteTemplate,
+	listTemplates,
+	updateTemplate
+} from '../../src/lib/server/song-templates';
 
 afterAll(async () => {
 	await db.$disconnect();
 });
 
 describe('SQLite integration', () => {
+	it('keeps personal templates private and restricts global changes to administrators', async () => {
+		const first = await createUser({
+			email: 'template-first@example.com',
+			password: 'long-test-password-template'
+		});
+		const second = await createUser({
+			email: 'template-second@example.com',
+			password: 'long-test-password-template'
+		});
+		const member = { id: first.id, isAdmin: false };
+		const other = { id: second.id, isAdmin: false };
+		const admin = { id: first.id, isAdmin: true };
+		const personal = await createTemplate(member, 'user', {
+			content: '{title: Personal}\n{artist: Someone}'
+		});
+		const global = await createTemplate(admin, 'global', {
+			content: '{title: Shared}\n{subtitle: Example}'
+		});
+		expect((await listTemplates(first.id)).map((item) => item.title)).toEqual([
+			'Personal',
+			'Shared'
+		]);
+		expect((await listTemplates(second.id)).map((item) => item.title)).toEqual(['Shared']);
+		await expect(
+			createTemplate(member, 'global', { content: '{title: Forbidden}' })
+		).rejects.toThrow();
+		await expect(
+			updateTemplate(other, personal.id, { content: '{title: Stolen}' })
+		).rejects.toThrow();
+		await expect(deleteTemplate(other, personal.id)).rejects.toThrow();
+		await expect(
+			updateTemplate(other, global.id, { content: '{title: Stolen}' })
+		).rejects.toThrow();
+		await expect(deleteTemplate(member, global.id)).rejects.toThrow();
+		await updateTemplate(admin, global.id, { content: '{title: Updated}\n[C]Line' });
+		expect((await listTemplates(second.id))[0].content).toBe('{title: Updated}\n[C]Line');
+		await deleteTemplate(admin, global.id);
+		await deleteUser(first.id);
+		await deleteUser(second.id);
+	});
+	it('keeps template titles unique within each group', async () => {
+		const first = await createUser({
+			email: 'template-unique-first@example.com',
+			password: 'long-test-password-template'
+		});
+		const second = await createUser({
+			email: 'template-unique-second@example.com',
+			password: 'long-test-password-template'
+		});
+		const admin = { id: first.id, isAdmin: true };
+		const member = { id: first.id, isAdmin: false };
+		const other = { id: second.id, isAdmin: false };
+		const shared = { content: '{title: Shared}' };
+		const global = await createTemplate(admin, 'global', shared);
+		const personal = await createTemplate(member, 'user', shared);
+		await createTemplate(other, 'user', shared);
+		await expect(createTemplate(admin, 'global', shared)).rejects.toMatchObject({ status: 409 });
+		const namedLikeEmpty = await createTemplate(admin, 'global', {
+			content: '{title: Plantilla Vacía}'
+		});
+		await createTemplate(member, 'user', { content: '{title: Plantilla Vacía}' });
+		await expect(
+			createTemplate(admin, 'global', { content: '{title: Plantilla Vacía}' })
+		).rejects.toMatchObject({ status: 409 });
+		await expect(
+			updateTemplate(admin, global.id, { content: '{title: Blank Template}' })
+		).resolves.toMatchObject({ title: 'Blank Template' });
+		await expect(
+			createTemplate(admin, 'global', { content: '{title: Blank Template}' })
+		).rejects.toMatchObject({ status: 409 });
+		await expect(createTemplate(member, 'user', shared)).rejects.toMatchObject({ status: 409 });
+		const another = await createTemplate(member, 'user', { content: '{title: Another}' });
+		await expect(updateTemplate(member, another.id, shared)).rejects.toMatchObject({ status: 409 });
+		await expect(
+			updateTemplate(member, personal.id, { content: '{title: Shared}\n[C]Line' })
+		).resolves.toMatchObject({
+			title: 'Shared'
+		});
+		await expect(
+			updateTemplate(admin, global.id, { content: '{title: Shared}\n[G]Line' })
+		).resolves.toMatchObject({
+			title: 'Shared'
+		});
+		await deleteTemplate(admin, global.id);
+		await deleteTemplate(admin, namedLikeEmpty.id);
+		await deleteUser(first.id);
+		await deleteUser(second.id);
+	});
 	it('keeps the order from the Spanish sample ChordPro file in a new collection', async () => {
 		const owner = await createUser({
 			email: 'sample-order@example.com',

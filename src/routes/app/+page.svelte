@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import type { PageData } from './$types';
-	import { request } from '#lib/client/api.js';
+	import { ApiError, request } from '#lib/client/api.js';
 	import { collectionSongIds, shiftSelectedSongs, withSongOrder } from '#lib/client/catalog.js';
 	import { catalogRevision } from '#lib/client/catalog-state.js';
 	import {
@@ -45,7 +45,7 @@
 	import { hasTitleDirective, titleFromChordPro } from '#lib/core/song-title.js';
 	import type { SongViewerPins, SongViewerPinUpdate } from '#lib/core/viewer-preferences.js';
 	import { defaultUserPreferences } from '#lib/core/user-preferences.js';
-	import type { Collection, Song } from '#lib/client/types.js';
+	import type { Collection, Song, SongTemplate } from '#lib/client/types.js';
 	import SongViewer from '#lib/components/SongViewer.svelte';
 	import ChordProEditor from '#lib/components/ChordProEditor.svelte';
 	import FacetSidebar from '#lib/components/FacetSidebar.svelte';
@@ -81,6 +81,13 @@
 	let modalOpen = $state(false);
 	let modalId = $state<string | null>(null);
 	let creating = $state(false);
+	let templatePickerOpen = $state(false);
+	let globalTemplatesOpen = $state(true);
+	let userTemplatesOpen = $state(true);
+	let templates = $state<SongTemplate[]>([]);
+	let templateEditing = $state(false);
+	let templateId = $state<string | null>(null);
+	let templateScope = $state<'global' | 'user'>('user');
 	let modalMode = $state<'view' | 'edit'>('view');
 	let content = $state('');
 	let savedContent = $state('');
@@ -406,19 +413,78 @@
 		pendingExit = null;
 	}
 	function newSong() {
+		globalTemplatesOpen = true;
+		userTemplatesOpen = true;
+		templatePickerOpen = true;
+		void loadTemplates();
+	}
+	function closeTemplatePicker() {
+		templatePickerOpen = false;
+	}
+	async function loadTemplates() {
+		try {
+			templates = await request<SongTemplate[]>('/api/templates');
+		} catch (cause) {
+			void notify(
+				'error',
+				t($locale, 'error'),
+				cause instanceof Error ? cause.message : String(cause)
+			);
+		}
+	}
+	function startSongFromTemplate(template?: SongTemplate) {
 		sortMenuOpen = false;
 		libraryIndexOpen = false;
 		positionMenuOpen = false;
 		editorZoomOpen = false;
 		shareMenu = null;
+		templatePickerOpen = false;
+		templateEditing = false;
+		templateId = null;
 		modalId = null;
 		creating = true;
 		modalMode = 'edit';
-		content = newSongDraft.text;
+		content = template?.content ?? newSongDraft.text;
 		savedContent = content;
 		modalOpen = true;
 		pendingSongId = null;
 		pendingExit = null;
+	}
+	function editTemplate(scope: 'global' | 'user', template?: SongTemplate) {
+		if (scope === 'global' && !data.user?.isAdmin) return;
+		templateScope = scope;
+		templateId = template?.id ?? null;
+		templateEditing = true;
+		templatePickerOpen = false;
+		modalId = null;
+		creating = true;
+		modalMode = 'edit';
+		content = template?.content ?? newSongDraft.text;
+		savedContent = content;
+		modalOpen = true;
+		pendingExit = null;
+	}
+	function createTemplate(scope: 'global' | 'user') {
+		if (scope === 'global') globalTemplatesOpen = true;
+		else userTemplatesOpen = true;
+		editTemplate(scope);
+	}
+	async function deleteTemplateItem(template: SongTemplate) {
+		if (!(await confirmAction(t($locale, 'confirmDeleteTemplate'), { destructive: true }))) return;
+		busy = true;
+		try {
+			await request(`/api/templates/${template.id}`, 'DELETE');
+			await loadTemplates();
+			notifyTransient('success', t($locale, 'deleted'));
+		} catch (cause) {
+			void notify(
+				'error',
+				t($locale, 'error'),
+				cause instanceof Error ? cause.message : String(cause)
+			);
+		} finally {
+			busy = false;
+		}
 	}
 	function forceCloseSong() {
 		modalOpen = false;
@@ -430,10 +496,17 @@
 		savedContent = '';
 		pendingSongId = null;
 		pendingExit = null;
+		templateEditing = false;
+		templateId = null;
 	}
 	function finishLeavingEditor(action: 'close' | 'view') {
 		pendingExit = null;
 		content = savedContent;
+		if (templateEditing) {
+			forceCloseSong();
+			templatePickerOpen = true;
+			return;
+		}
 		if (action === 'close') forceCloseSong();
 		else modalMode = 'view';
 	}
@@ -534,6 +607,7 @@
 				if (!busy) classificationOpen = false;
 			} else if (modalOpen)
 				requestLeaveEditor(modalMode === 'edit' && !creating ? 'view' : 'close');
+			else if (templatePickerOpen) templatePickerOpen = false;
 			else if (sortMenuOpen) sortMenuOpen = false;
 			else sidebarOpen = false;
 			return;
@@ -770,8 +844,37 @@
 			busy = false;
 		}
 	}
+	async function persistTemplate() {
+		busy = true;
+		try {
+			if (!hasTitleDirective(content)) throw new Error(t($locale, 'titleDirectiveRequired'));
+			titleFromChordPro(content);
+			await request(
+				templateId ? `/api/templates/${templateId}` : '/api/templates',
+				templateId ? 'PATCH' : 'POST',
+				{ content, scope: templateScope }
+			);
+			forceCloseSong();
+			templatePickerOpen = true;
+			await loadTemplates();
+			notifyTransient('success', t($locale, 'saved'));
+		} catch (cause) {
+			void notify(
+				'error',
+				t($locale, 'error'),
+				cause instanceof ApiError && cause.status === 409
+					? t($locale, 'duplicateTemplateName')
+					: cause instanceof Error
+						? cause.message
+						: String(cause)
+			);
+		} finally {
+			busy = false;
+		}
+	}
 	async function saveSong(event: SubmitEvent) {
 		event.preventDefault();
+		if (templateEditing) return persistTemplate();
 		if (await persistSong()) modalMode = 'view';
 	}
 	async function updateViewerPins(patch: SongViewerPinUpdate): Promise<boolean> {
@@ -791,6 +894,10 @@
 		}
 	}
 	async function saveAndLeaveEditor() {
+		if (templateEditing) {
+			await persistTemplate();
+			return;
+		}
 		const target = pendingSongId;
 		const exit = pendingExit;
 		if ((!target && !exit) || busy || !(await persistSong())) return;
@@ -1202,6 +1309,142 @@
 	</section>
 </div>
 
+{#if templatePickerOpen}
+	<button
+		type="button"
+		class="dialog-scrim template-picker-scrim"
+		tabindex="-1"
+		aria-label={t($locale, 'close')}
+		onclick={closeTemplatePicker}
+	></button>
+	<div
+		class="template-dialog"
+		role="dialog"
+		aria-modal="true"
+		aria-label={t($locale, 'selectTemplate')}
+		tabindex="-1"
+		use:focusOnMount
+	>
+		<div class="song-dialog-header">
+			<strong>{t($locale, 'selectTemplate')}</strong>
+			<button class="icon-button" onclick={closeTemplatePicker} aria-label={t($locale, 'close')}>
+				<Icon name="close" />
+			</button>
+		</div>
+		<div class="template-dialog-content">
+			<div class="template-list">
+				<section class="template-section">
+					<div class="template-section-header">
+						<button
+							class="template-section-toggle"
+							aria-expanded={globalTemplatesOpen}
+							aria-controls="global-templates-panel"
+							onclick={() => (globalTemplatesOpen = !globalTemplatesOpen)}
+						>
+							<Icon name="chevron" size={18} />
+							{t($locale, 'globalTemplates')}
+						</button>
+						{#if data.user?.isAdmin}<button
+								class="primary new-song-button"
+								onclick={() => createTemplate('global')}
+								aria-label={t($locale, 'newGlobalTemplate')}
+								title={t($locale, 'newGlobalTemplate')}
+							>
+								<Icon name="plus" size={20} />
+							</button>{/if}
+					</div>
+					<div id="global-templates-panel" hidden={!globalTemplatesOpen}>
+						<div class="template-row template-row-empty">
+							<button
+								class="template-title template-title-empty"
+								onclick={() => startSongFromTemplate()}
+							>
+								{t($locale, 'emptyTemplate')}
+							</button>
+						</div>
+						{#each templates.filter((template) => template.ownerId === null) as template (template.id)}
+							<div class="template-row">
+								<button class="template-title" onclick={() => startSongFromTemplate(template)}>
+									{template.title}
+								</button>
+								{#if data.user?.isAdmin}
+									<button
+										class="icon-button"
+										onclick={() => editTemplate('global', template)}
+										aria-label={`${t($locale, 'edit')}: ${template.title}`}
+										title={t($locale, 'edit')}
+									>
+										<Icon name="edit" />
+									</button>
+									<button
+										class="icon-button danger"
+										disabled={busy}
+										onclick={() => deleteTemplateItem(template)}
+										aria-label={`${t($locale, 'delete')}: ${template.title}`}
+										title={t($locale, 'delete')}
+									>
+										<Icon name="trash" />
+									</button>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				</section>
+				<section class="template-section">
+					<div class="template-section-header">
+						<button
+							class="template-section-toggle"
+							aria-expanded={userTemplatesOpen}
+							aria-controls="user-templates-panel"
+							onclick={() => (userTemplatesOpen = !userTemplatesOpen)}
+						>
+							<Icon name="chevron" size={18} />
+							{t($locale, 'userTemplates')}
+						</button>
+						<button
+							class="primary new-song-button"
+							onclick={() => createTemplate('user')}
+							aria-label={t($locale, 'newUserTemplate')}
+							title={t($locale, 'newUserTemplate')}
+						>
+							<Icon name="plus" size={20} />
+						</button>
+					</div>
+					<div id="user-templates-panel" hidden={!userTemplatesOpen}>
+						{#each templates.filter((template) => template.ownerId === data.user?.id) as template (template.id)}
+							<div class="template-row">
+								<button class="template-title" onclick={() => startSongFromTemplate(template)}>
+									{template.title}
+								</button>
+								<button
+									class="icon-button"
+									onclick={() => editTemplate('user', template)}
+									aria-label={`${t($locale, 'edit')}: ${template.title}`}
+									title={t($locale, 'edit')}
+								>
+									<Icon name="edit" />
+								</button>
+								<button
+									class="icon-button danger"
+									disabled={busy}
+									onclick={() => deleteTemplateItem(template)}
+									aria-label={`${t($locale, 'delete')}: ${template.title}`}
+									title={t($locale, 'delete')}
+								>
+									<Icon name="trash" />
+								</button>
+							</div>
+						{/each}
+					</div>
+				</section>
+			</div>
+			<div class="actions template-actions">
+				<button onclick={closeTemplatePicker}>{t($locale, 'cancel')}</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
 {#if modalOpen}
 	<div class="dialog-scrim"></div>
 	<div
@@ -1210,7 +1453,11 @@
 		tabindex="-1"
 		use:focusOnMount
 		aria-modal="true"
-		aria-label={creating ? t($locale, 'newSong') : (modalSong?.title ?? t($locale, 'songs'))}
+		aria-label={templateEditing
+			? t($locale, templateId ? 'editTemplate' : 'newTemplate')
+			: creating
+				? t($locale, 'newSong')
+				: (modalSong?.title ?? t($locale, 'songs'))}
 		ontouchstart={(event) => {
 			const touch = event.touches[0];
 			if (touch) gestureBegin(touch.clientX, touch.clientY, event.target);
@@ -1230,7 +1477,12 @@
 		<div class="song-dialog-header">
 			<div class="song-dialog-title">
 				{#if creating}
-					<strong>{t($locale, 'newSong')}</strong>
+					<strong>
+						{t(
+							$locale,
+							templateEditing ? (templateId ? 'editTemplate' : 'newTemplate') : 'newSong'
+						)}
+					</strong>
 				{:else}
 					<button
 						class="icon-button"

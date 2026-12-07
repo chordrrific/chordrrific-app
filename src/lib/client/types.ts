@@ -38,3 +38,10 @@ export interface Song extends SongViewerPins {
 	tags: { tagId: string; tag: Tag }[];
 	collections: { collectionId: string; collection: Collection }[];
 }
+
+export interface SongTemplate {
+	id: string;
+	ownerId: string | null;
+	title: string;
+	content: string;
+}

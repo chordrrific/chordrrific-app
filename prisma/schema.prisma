@@ -39,6 +39,7 @@ model User {
   createdAt         DateTime       @default(now())
   sessions          Session[]
   songs             Song[]
+  templates         SongTemplate[]
   collections       Collection[]
   tags              Tag[]
   notifications     Notification[]
@@ -132,6 +133,19 @@ model Song {
   tags             SongTag[]
 
   @@index([ownerId, title])
+}
+
+model SongTemplate {
+  id        String   @id @default(cuid())
+  ownerId   String?
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  owner     User?    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  // A partial SQLite index in the migration also covers global templates, whose ownerId is NULL.
+  @@unique([ownerId, title])
 }
 
 model Collection {
