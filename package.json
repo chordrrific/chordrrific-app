@@ -19,7 +19,7 @@
 		"lint": "eslint .",
 		"test:unit": "vitest run src",
 		"test:coverage": "vitest run src --coverage",
-		"test:integration": "node scripts/test-integration.mjs",
+		"test:integration": "npm run db:generate && node scripts/test-integration.mjs",
 		"test": "npm run test:unit && npm run test:integration",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",

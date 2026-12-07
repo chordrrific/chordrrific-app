@@ -346,9 +346,10 @@ describe('SQLite integration', () => {
 			email: 'display-preference-other@example.com',
 			password: 'long-test-password-preference'
 		});
-		expect(await db.user.findUniqueOrThrow({ where: { id: owner.id } })).toMatchObject(
-			defaultUserPreferences
-		);
+		expect(await db.user.findUniqueOrThrow({ where: { id: owner.id } })).toMatchObject({
+			...defaultUserPreferences,
+			viewerStyles: null
+		});
 		expect(
 			await updateOwnPreferences(owner.id, {
 				defaultNotation: 'roman',
@@ -384,9 +385,10 @@ describe('SQLite integration', () => {
 		await expect(updateOwnPreferences(owner.id, { defaultChordsRows: 6 })).rejects.toThrow(
 			'Invalid default chords rows'
 		);
-		expect(await db.user.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject(
-			defaultUserPreferences
-		);
+		expect(await db.user.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject({
+			...defaultUserPreferences,
+			viewerStyles: null
+		});
 		await expect(
 			updateOwnPreferences(owner.id, { bisMarkerTemplate: '%{unknown}' })
 		).rejects.toThrow('Unsupported metadata');
