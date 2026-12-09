@@ -20,6 +20,7 @@
 	} from '#lib/client/assistant-song.js';
 	import AssistantTextDialog from './AssistantTextDialog.svelte';
 	import AssistantBlockTagDialog from './AssistantBlockTagDialog.svelte';
+	import AssistantMetadataTextInput from './AssistantMetadataTextInput.svelte';
 	import Icon from './Icon.svelte';
 	import NumericValueControl from './NumericValueControl.svelte';
 	import { locale, t } from '#lib/client/i18n.js';
@@ -127,6 +128,7 @@
 					body: 'Cuerpo',
 					name: 'Nombre',
 					value: 'Valor',
+					clear: 'Limpiar',
 					addMeta: '＋ Añadir meta',
 					changeType: 'Cambiar tipo de elemento',
 					wrapText: 'Envolver texto',
@@ -148,6 +150,7 @@
 					body: 'Body',
 					name: 'Name',
 					value: 'Value',
+					clear: 'Clear',
 					addMeta: '＋ Add meta',
 					changeType: 'Change element type',
 					wrapText: 'Wrap text',
@@ -724,11 +727,12 @@
 		{#if metadataOpen}
 			<div class="assistant-metadata">
 				{#each metadataFields as field (field)}
-					<label>
-						<span>{t($locale, field)}</span>
+					<div class="assistant-metadata-field">
+						<label for={`assistant-metadata-${field}`}>{t($locale, field)}</label>
 						{#if field === 'capo'}
 							<div class="assistant-range">
 								<input
+									id={`assistant-metadata-${field}`}
 									type="range"
 									min="0"
 									max="24"
@@ -740,50 +744,43 @@
 									}}
 								/><output>{song.metadata.capo || 0}</output>
 							</div>
-						{:else if field === 'year'}
-							<input
-								type="text"
-								inputmode="numeric"
-								pattern="[0-9]{4}"
-								maxlength="4"
-								value={song.metadata.year}
-								oninput={(event) => {
-									song.metadata.year = event.currentTarget.value;
-									changed();
-								}}
-							/>
 						{:else}
-							<input
-								type="text"
+							<AssistantMetadataTextInput
+								id={`assistant-metadata-${field}`}
+								label={t($locale, field)}
+								clearLabel={ui.clear}
 								value={song.metadata[field]}
-								oninput={(event) => {
-									song.metadata[field] = event.currentTarget.value;
+								inputmode={field === 'year' ? 'numeric' : undefined}
+								pattern={field === 'year' ? '[0-9]{4}' : undefined}
+								maxlength={field === 'year' ? 4 : undefined}
+								onChange={(value) => {
+									song.metadata[field] = value;
 									changed();
 								}}
 							/>
 						{/if}
-					</label>
+					</div>
 				{/each}
 				<div class="assistant-meta-list">
 					<strong>Meta</strong>
 					{#each song.meta as item, index (item.id)}
 						<div class="assistant-meta-row">
-							<input
-								type="text"
+							<AssistantMetadataTextInput
 								placeholder={ui.name}
-								aria-label={`${ui.name} meta`}
+								label={`${ui.name} meta`}
+								clearLabel={ui.clear}
 								value={item.name}
-								oninput={(event) => {
-									item.name = event.currentTarget.value;
+								onChange={(value) => {
+									item.name = value;
 									changed();
 								}}
-							/><input
-								type="text"
+							/><AssistantMetadataTextInput
 								placeholder={ui.value}
-								aria-label={`${ui.value} meta`}
+								label={`${ui.value} meta`}
+								clearLabel={ui.clear}
 								value={item.value}
-								oninput={(event) => {
-									item.value = event.currentTarget.value;
+								onChange={(value) => {
+									item.value = value;
 									changed();
 								}}
 							/><button
@@ -915,16 +912,16 @@
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
 		gap: 0.7rem;
 	}
-	.assistant-metadata label {
+	.assistant-metadata-field {
 		display: grid;
 		gap: 0.25rem;
 		min-width: 0;
 	}
-	.assistant-metadata label span {
+	.assistant-metadata-field > label {
 		font-size: 0.85em;
 		font-weight: 600;
 	}
-	.assistant-metadata input,
+	.assistant-range input,
 	.assistant-node input {
 		min-width: 0;
 		width: 100%;

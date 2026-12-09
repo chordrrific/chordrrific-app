@@ -299,6 +299,16 @@ export function parseAssistantSong(content: string): AssistantSong {
 			continue;
 		}
 		if (inHeader && !line.trim()) continue;
+		if (
+			inHeader &&
+			directive &&
+			!opening[directive.name] &&
+			!closing[directive.name] &&
+			!['chorus', 'comment', 'comment_italic', 'comment_box', 'transpose'].includes(directive.name)
+		) {
+			song.body.push(plainNode('manual', { name: directive.rawName, raw: line }));
+			continue;
+		}
 		inHeader = false;
 		if (!directive) {
 			if (

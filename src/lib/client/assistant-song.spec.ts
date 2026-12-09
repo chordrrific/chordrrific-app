@@ -160,6 +160,56 @@ describe('assistant ChordPro conversion', () => {
 			'{x_chordrrific_start_of_bis repeat="2" label="Todos"}'
 		);
 	});
+	it('reads and writes metadata around other header directives', () => {
+		const source = [
+			'{t: Canción}',
+			'{tag: Pop}',
+			'{artist: Ada}',
+			'{meta: ocasión Fiesta}',
+			'{st: En directo}',
+			'{sorttitle: Cancion}',
+			'{sortartist: Ada, Bea}',
+			'{composer: Compositora}',
+			'{lyricist: Letrista}',
+			'{album: Concierto}',
+			'{year: 2026}',
+			'{key: C}',
+			'{copyright: © 2026 Ada}',
+			'{capo: 2}',
+			'',
+			'{start_of_verse}',
+			'[C]Hola',
+			'{end_of_verse}'
+		].join('\n');
+		const song = parseAssistantSong(source);
+		expect(song.metadata).toEqual({
+			title: 'Canción',
+			subtitle: 'En directo',
+			sorttitle: 'Cancion',
+			artist: 'Ada',
+			sortartist: 'Ada, Bea',
+			composer: 'Compositora',
+			lyricist: 'Letrista',
+			album: 'Concierto',
+			year: '2026',
+			key: 'C',
+			copyright: '© 2026 Ada',
+			capo: '2'
+		});
+		expect(song.meta[0]).toMatchObject({ name: 'ocasión', value: 'Fiesta' });
+		expect(song.body.map((node) => node.kind)).toEqual(['manual', 'verse']);
+
+		song.metadata.artist = 'Bea';
+		song.metadata.year = '';
+		song.meta[0].value = 'Concierto';
+		const saved = serializeAssistantSong(song);
+		expect(saved).toContain('{artist: Bea}');
+		expect(saved).not.toContain('{year:');
+		expect(saved).toContain('{tag: Pop}');
+		const reopened = parseAssistantSong(saved);
+		expect(reopened.metadata).toEqual(song.metadata);
+		expect(reopened.meta[0]).toMatchObject({ name: 'ocasión', value: 'Concierto' });
+	});
 
 	it('escapes directive-like text transparently and combines adjacent transpositions', () => {
 		const song = parseAssistantSong('{title: Prueba}\n\n\\{sov} [C]Hola');
