@@ -158,6 +158,19 @@ textarea {
 	position: relative;
 	padding-left: 1.25em;
 }
+.chordpro-editor .cm-chordpro-wrap-indicators {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	overflow: hidden;
+	pointer-events: none;
+	user-select: none;
+}
+.chordpro-editor .cm-chordpro-wrap-indicator {
+	position: absolute;
+	color: var(--muted);
+	line-height: 1;
+}
 .chordpro-editor textarea {
 	box-sizing: border-box;
 	width: 100%;
@@ -2109,6 +2122,10 @@ button.dialog-scrim.template-picker-scrim {
 	border-radius: 0.65rem;
 	background: var(--surface);
 	box-shadow: 0 12px 35px #0003;
+}
+.assistant-zoom-control .viewer-zoom-popover {
+	/* Align with the dialog edge, past the close button and header padding. */
+	right: -3.75rem;
 }
 .viewer-zoom-popover input[type='range'] {
 	width: 100%;

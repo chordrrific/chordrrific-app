@@ -9,6 +9,7 @@
 		defaultChordCompletionConfig,
 		type ChordCompletionConfig
 	} from '#lib/client/chord-completion.js';
+	import type { Notation } from '#lib/core/viewer-preferences.js';
 
 	let {
 		value,
@@ -19,6 +20,8 @@
 		zoom = 100,
 		chordCompletionConfig = defaultChordCompletionConfig,
 		chordOnly = false,
+		chordPreviewNotation = 'hidden',
+		chordPreviewSongKey = '',
 		interactionMode = 'text',
 		onChordTap,
 		onTokenDrag,
@@ -35,6 +38,8 @@
 		zoom?: number;
 		chordCompletionConfig?: ChordCompletionConfig;
 		chordOnly?: boolean;
+		chordPreviewNotation?: Notation;
+		chordPreviewSongKey?: string;
 		interactionMode?: AssistantTextInteractionMode;
 		onChordTap?: (position: number) => void;
 		onTokenDrag?: (state: AssistantTokenDragState | null) => void;
@@ -63,6 +68,7 @@
 						initialCursor,
 						autoFocus,
 						chordOnly,
+						chordPreview: { notation: chordPreviewNotation, songKey: chordPreviewSongKey },
 						interactionMode,
 						onChordTap,
 						onTokenDrag,
@@ -88,6 +94,7 @@
 		controller?.setValue(value);
 		controller?.setLabel(label);
 		controller?.setChordCompletionConfig(chordCompletionConfig);
+		controller?.setChordPreview(chordPreviewNotation, chordPreviewSongKey);
 		controller?.setInteractionMode(interactionMode);
 	});
 	function focusFallback(node: HTMLTextAreaElement) {

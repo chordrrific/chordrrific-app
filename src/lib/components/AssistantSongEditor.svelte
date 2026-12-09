@@ -7,6 +7,7 @@
 		assistantTextWrapperKinds,
 		canReplaceAssistantNode,
 		canWrapAssistantText,
+		duplicateAssistantNode,
 		metadataFields,
 		newAssistantNode,
 		parseAssistantSong,
@@ -31,6 +32,7 @@
 		onValidationChange,
 		validationIssues = [],
 		zoom = 100,
+		onZoomChange,
 		notation = 'solfege',
 		majorChordExtensions = ['6', '7', 'maj7', '9', 'add9', 'sus4'],
 		minorChordExtensions = ['m6', 'm7', 'm9', 'm11', 'm7b5', 'madd9'],
@@ -46,6 +48,7 @@
 		onValidationChange?: (issues: AssistantValidationIssue[]) => void;
 		validationIssues?: AssistantValidationIssue[];
 		zoom?: number;
+		onZoomChange: (value: number) => void;
 		notation?: Notation;
 		majorChordExtensions?: string[];
 		minorChordExtensions?: string[];
@@ -124,6 +127,8 @@
 					label: 'Etiqueta',
 					repeat: 'Repeticiones',
 					delete: 'Eliminar',
+					duplicate: 'Duplicar',
+					actions: 'Acciones',
 					metadata: 'Metadatos',
 					body: 'Cuerpo',
 					name: 'Nombre',
@@ -146,6 +151,8 @@
 					label: 'Label',
 					repeat: 'Repeats',
 					delete: 'Delete',
+					duplicate: 'Duplicate',
+					actions: 'Actions',
 					metadata: 'Metadata',
 					body: 'Body',
 					name: 'Name',
@@ -227,6 +234,10 @@
 	function remove(list: AssistantNode[], index: number) {
 		list.splice(index, 1);
 		changed();
+	}
+	function duplicate(list: AssistantNode[], index: number) {
+		if (duplicateAssistantNode(song, list, index)) changed();
+		typeMenu = null;
 	}
 	const slotKey = (parentId: string | null, index: number) => `${parentId ?? 'root'}:${index}`;
 	function slotAtPoint(x: number, y: number): HTMLElement | null {
@@ -449,6 +460,13 @@
 	{/if}
 {/snippet}
 
+{#snippet duplicateMenuAction(list: AssistantNode[], index: number, hasOtherActions: boolean)}
+	<button type="button" class="assistant-duplicate-action" onclick={() => duplicate(list, index)}>
+		<Icon name="duplicate" size={18} />{ui.duplicate}
+	</button>
+	{#if hasOtherActions}<div class="assistant-menu-separator" role="separator"></div>{/if}
+{/snippet}
+
 {#snippet renderNodes(
 	list: AssistantNode[],
 	parent: AssistantKind | null,
@@ -499,12 +517,12 @@
 					>
 						{#if node.kind === 'text'}
 							<div class="assistant-type-control assistant-text-icon">
-								{#if assistantTextWrapperKinds.some( (kind) => canWrapAssistantText(node, kind, parent, bisDepth) )}
+								{#if parent !== 'comment'}
 									<button
 										type="button"
 										class="assistant-node-title"
-										title={ui.wrapText}
-										aria-label={ui.wrapText}
+										title={ui.actions}
+										aria-label={ui.actions}
 										aria-expanded={typeMenu === node.id}
 										onclick={() => {
 											typeMenu = typeMenu === node.id ? null : node.id;
@@ -514,6 +532,13 @@
 										<Icon name="document" size={18} />
 									</button>
 									{#if typeMenu === node.id}<div class="assistant-add-menu assistant-type-menu">
+											{@render duplicateMenuAction(
+												list,
+												index,
+												assistantTextWrapperKinds.some((kind) =>
+													canWrapAssistantText(node, kind, parent, bisDepth)
+												)
+											)}
 											{#each assistantTextWrapperKinds as kind (kind)}
 												{#if canWrapAssistantText(node, kind, parent, bisDepth)}
 													<button
@@ -529,38 +554,54 @@
 										<Icon name="document" size={18} />
 									</span>{/if}
 							</div>
-						{:else if node.kind === 'manual'}
-							<strong class="assistant-node-title">{`{${node.name}}`}</strong>
-						{:else if Object.entries(labels).some(([kind]) => kind !== node.kind && canReplaceAssistantNode(node, kind as AssistantKind, parent, bisDepth, list))}
+						{:else}
 							<div class="assistant-type-control">
 								<button
 									type="button"
 									class="assistant-node-title"
-									title={ui.changeType}
-									aria-label={`${ui.changeType}: ${labels[node.kind]}`}
+									title={ui.actions}
+									aria-label={`${ui.actions}: ${labels[node.kind]}`}
 									aria-expanded={typeMenu === node.id}
 									onclick={() => {
 										typeMenu = typeMenu === node.id ? null : node.id;
 										addMenu = null;
 									}}
 								>
-									{labels[node.kind]}
+									{node.kind === 'manual' ? `{${node.name}}` : labels[node.kind]}
 								</button>
 								{#if typeMenu === node.id}<div class="assistant-add-menu assistant-type-menu">
-										{#each Object.entries(labels) as [kind, label] (kind)}
-											{#if kind !== node.kind && canReplaceAssistantNode(node, kind as AssistantKind, parent, bisDepth, list)}
-												<button
-													type="button"
-													onclick={() =>
-														changeType(list, index, kind as AssistantKind, parent, bisDepth)}
-												>
-													{label}
-												</button>
-											{/if}
-										{/each}
+										{@render duplicateMenuAction(
+											list,
+											index,
+											node.kind !== 'manual' &&
+												Object.entries(labels).some(
+													([kind]) =>
+														kind !== node.kind &&
+														canReplaceAssistantNode(
+															node,
+															kind as AssistantKind,
+															parent,
+															bisDepth,
+															list
+														)
+												)
+										)}
+										{#if node.kind !== 'manual'}
+											{#each Object.entries(labels) as [kind, label] (kind)}
+												{#if kind !== node.kind && canReplaceAssistantNode(node, kind as AssistantKind, parent, bisDepth, list)}
+													<button
+														type="button"
+														onclick={() =>
+															changeType(list, index, kind as AssistantKind, parent, bisDepth)}
+													>
+														{label}
+													</button>
+												{/if}
+											{/each}
+										{/if}
 									</div>{/if}
 							</div>
-						{:else}<strong class="assistant-node-title">{labels[node.kind]}</strong>{/if}
+						{/if}
 						{#if assistantLabelKind(node.kind)}
 							<button
 								type="button"
@@ -832,6 +873,7 @@
 	<AssistantTextDialog
 		value={editing.text ?? ''}
 		{zoom}
+		{onZoomChange}
 		{notation}
 		{majorChordExtensions}
 		{minorChordExtensions}
@@ -1039,6 +1081,16 @@
 		background: var(--soft);
 		color: var(--accent);
 	}
+	.assistant-add-menu button.assistant-duplicate-action {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+	}
+	.assistant-menu-separator {
+		height: 1px;
+		margin: 0.3rem 0.4rem;
+		background: var(--border);
+	}
 	.assistant-node {
 		position: relative;
 		min-width: 0;
@@ -1136,11 +1188,6 @@
 	}
 	.assistant-label-trigger:hover {
 		outline: 1px solid var(--accent);
-	}
-	.assistant-node-head strong {
-		min-width: 0;
-		color: var(--ink);
-		overflow-wrap: anywhere;
 	}
 	.assistant-node-head input {
 		flex: 1;

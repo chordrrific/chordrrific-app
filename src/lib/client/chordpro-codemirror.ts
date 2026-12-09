@@ -15,6 +15,10 @@ import {
 	type ViewUpdate
 } from '@codemirror/view';
 import { minimalSetup } from 'codemirror';
+import * as chordSheetLibrary from 'chordsheetjs';
+import type { Notation } from '#lib/core/viewer-preferences.js';
+import { assistantChordPreviews } from './assistant-chord-preview.js';
+import { chordProWrapIndicators } from './chordpro-wrap-indicators.js';
 import {
 	chordCompletionContext,
 	chordReplacement,
@@ -57,6 +61,7 @@ export interface ChordProEditorController {
 	setValue(value: string): void;
 	setLabel(label: string): void;
 	setChordCompletionConfig(config: ChordCompletionConfig): void;
+	setChordPreview(notation: Notation, songKey: string): void;
 	insert(text: string, cursorOffset?: number): void;
 	moveCursor(direction: -1 | 1, unit: 'character' | 'word'): void;
 	setInteractionMode(mode: AssistantTextInteractionMode): void;
@@ -76,6 +81,7 @@ export interface ChordProEditorOptions {
 	onChordTap?: (position: number) => void;
 	onTokenDrag?: (state: AssistantTokenDragState | null) => void;
 	getTrashZone?: () => HTMLElement | undefined;
+	chordPreview?: { notation: Notation; songKey: string };
 }
 
 const hoveredDirective = StateEffect.define<number | null>();
@@ -200,27 +206,6 @@ const highlighting = ViewPlugin.fromClass(
 	}
 );
 
-const assistantTokenHighlight = ViewPlugin.fromClass(
-	class {
-		decorations: DecorationSet;
-		constructor(view: EditorView) {
-			this.decorations = this.scan(view);
-		}
-		scan(view: EditorView): DecorationSet {
-			return Decoration.set(
-				assistantInlineTokens(view.state.doc.toString()).map((token) =>
-					Decoration.mark({ class: 'cm-assistant-token' }).range(token.from, token.to)
-				),
-				true
-			);
-		}
-		update(update: ViewUpdate) {
-			if (update.docChanged) this.decorations = this.scan(update.view);
-		}
-	},
-	{ decorations: (plugin) => plugin.decorations }
-);
-
 export function createChordProEditor(
 	host: HTMLElement,
 	initialValue: string,
@@ -233,8 +218,47 @@ export function createChordProEditor(
 	let forceDirectives = false;
 	let pendingTab: { openingFrom: number; target: number } | null = null;
 	let currentChordConfig = chordConfig;
+	let previewNotation = options.chordPreview?.notation ?? 'hidden';
+	let previewSongKey = options.chordPreview?.songKey ?? '';
 	let interactionMode = options.interactionMode ?? 'text';
 	const interactionCompartment = new Compartment();
+	const previewChanged = StateEffect.define<void>();
+	const assistantTokenHighlight = ViewPlugin.fromClass(
+		class {
+			decorations: DecorationSet;
+			constructor(view: EditorView) {
+				this.decorations = this.scan(view);
+			}
+			scan(view: EditorView): DecorationSet {
+				const content = view.state.doc.toString();
+				const previews = new Map(
+					assistantChordPreviews(content, previewNotation, previewSongKey, chordSheetLibrary).map(
+						(preview) => [preview.from, preview.label]
+					)
+				);
+				return Decoration.set(
+					assistantInlineTokens(content).map((token) => {
+						const label = previews.get(token.from);
+						return Decoration.mark({
+							class: label ? 'cm-assistant-token cm-assistant-chord-preview' : 'cm-assistant-token',
+							...(label ? { attributes: { 'data-chord-preview': label } } : {})
+						}).range(token.from, token.to);
+					}),
+					true
+				);
+			}
+			update(update: ViewUpdate) {
+				if (
+					update.docChanged ||
+					update.transactions.some((transaction) =>
+						transaction.effects.some((effect) => effect.is(previewChanged))
+					)
+				)
+					this.decorations = this.scan(update.view);
+			}
+		},
+		{ decorations: (plugin) => plugin.decorations }
+	);
 	let activePointer:
 		| { id: number; mode: 'chord'; position: number }
 		| {
@@ -452,6 +476,7 @@ export function createChordProEditor(
 				),
 				autocompletion({ override: [completionSource], activateOnTyping: true }),
 				...(options.chordOnly ? [assistantTokenHighlight] : [highlighting]),
+				chordProWrapIndicators,
 				EditorView.updateListener.of((update) => {
 					if (update.docChanged) {
 						if (pendingTab)
@@ -640,6 +665,12 @@ export function createChordProEditor(
 		},
 		setChordCompletionConfig(config) {
 			currentChordConfig = config;
+		},
+		setChordPreview(notation, songKey) {
+			if (previewNotation === notation && previewSongKey === songKey) return;
+			previewNotation = notation;
+			previewSongKey = songKey;
+			if (options.chordOnly) view.dispatch({ effects: previewChanged.of(undefined) });
 		},
 		insert(text, cursorOffset = text.length) {
 			const selection = view.state.selection.main;

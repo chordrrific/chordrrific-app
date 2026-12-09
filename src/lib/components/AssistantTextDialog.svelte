@@ -5,6 +5,7 @@
 	import AppDialog from './AppDialog.svelte';
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 	import Icon from './Icon.svelte';
+	import TextZoomPopover from './TextZoomPopover.svelte';
 	import type {
 		AssistantTextInteractionMode,
 		AssistantTokenDragState,
@@ -14,7 +15,7 @@
 		defaultChordCompletionConfig,
 		type ChordCompletionConfig
 	} from '#lib/client/chord-completion.js';
-	import { locale } from '#lib/client/i18n.js';
+	import { locale, t } from '#lib/client/i18n.js';
 	import type { Notation } from '#lib/core/viewer-preferences.js';
 	import {
 		defaultMajorChordExtensions,
@@ -25,6 +26,7 @@
 		onSave,
 		onCancel,
 		zoom = 100,
+		onZoomChange,
 		notation = 'solfege',
 		songKey = '',
 		singleLine = false,
@@ -36,6 +38,7 @@
 		onSave: (value: string) => void;
 		onCancel: () => void;
 		zoom?: number;
+		onZoomChange: (value: number) => void;
 		notation?: Notation;
 		songKey?: string;
 		singleLine?: boolean;
@@ -50,6 +53,7 @@
 	let controller = $state.raw<ChordProEditorController | null>(null);
 	let mode = $state<AssistantTextInteractionMode>('text');
 	let pickerOpen = $state(false);
+	let zoomOpen = $state(false);
 	let pickerPosition = $state(0);
 	let drag = $state<AssistantTokenDragState | null>(null);
 	let dropZone: HTMLDivElement;
@@ -164,7 +168,30 @@
 			[]
 		</button>
 	</div>
+	<div class="viewer-menu-control assistant-zoom-control">
+		<button
+			type="button"
+			class="viewer-control-button"
+			aria-label={`${t($locale, 'zoom')}: ${zoom}%`}
+			title={`${t($locale, 'zoom')}: ${zoom}%`}
+			aria-expanded={zoomOpen}
+			onclick={() => (zoomOpen = !zoomOpen)}
+		>
+			<Icon name="search" size={20} />
+		</button>
+		{#if zoomOpen}<TextZoomPopover value={zoom} onChange={onZoomChange} />{/if}
+	</div>
 {/snippet}
+
+<svelte:window
+	onpointerdown={(event) => {
+		if (
+			zoomOpen &&
+			!(event.target instanceof Element && event.target.closest('.assistant-zoom-control'))
+		)
+			zoomOpen = false;
+	}}
+/>
 
 <AppDialog
 	title={ui.text}
@@ -247,6 +274,8 @@
 				{zoom}
 				chordCompletionConfig={chordConfig}
 				chordOnly
+				chordPreviewNotation={notation}
+				chordPreviewSongKey={songKey}
 				autoFocus
 				interactionMode={mode}
 				onChordTap={openPicker}
@@ -355,7 +384,7 @@
 		gap: 0.2rem;
 	}
 	.assistant-text-tools button {
-		min-width: 2.05rem;
+		min-width: 3rem;
 		height: 2.1rem;
 		padding: 0.2rem;
 		font-size: 0.95rem;
@@ -405,6 +434,25 @@
 	.assistant-text-dialog :global(.cm-assistant-token) {
 		border-radius: 0.2rem;
 		background: color-mix(in srgb, var(--accent) 12%, transparent);
+	}
+	.assistant-text-dialog :global(.cm-assistant-chord-preview) {
+		position: relative;
+		display: inline-block;
+		padding-top: 1.15em;
+		white-space: nowrap;
+	}
+	.assistant-text-dialog :global(.cm-assistant-chord-preview::before) {
+		content: attr(data-chord-preview);
+		position: absolute;
+		top: 0;
+		left: 0;
+		max-width: 100%;
+		font-size: 0.82em;
+		line-height: 1.2;
+		font-weight: 700;
+		color: var(--accent);
+		pointer-events: none;
+		user-select: none;
 	}
 	.assistant-text-dialog :global(.cm-assistant-caret) {
 		position: absolute;

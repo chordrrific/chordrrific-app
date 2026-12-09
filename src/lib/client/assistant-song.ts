@@ -191,6 +191,30 @@ let nextId = 0;
 export function assistantId(): string {
 	return `assistant-${++nextId}`;
 }
+function copyAssistantNode(node: AssistantNode): AssistantNode {
+	return {
+		...node,
+		id: assistantId(),
+		...(node.children ? { children: node.children.map(copyAssistantNode) } : {})
+	};
+}
+export function duplicateAssistantNode(
+	song: AssistantSong,
+	siblings: AssistantNode[],
+	index: number
+): AssistantNode | null {
+	const original = siblings[index];
+	if (!original) return null;
+	const copy = copyAssistantNode(original);
+	if (copy.kind === 'text') copy.breakBefore = true;
+	siblings.splice(index + 1, 0, copy);
+	const headerIndex = song.metadataOrder.findIndex(
+		(item) => item.kind === 'manual' && item.id === original.id
+	);
+	if (headerIndex >= 0)
+		song.metadataOrder.splice(headerIndex + 1, 0, { kind: 'manual', id: copy.id });
+	return copy;
+}
 export function emptyAssistantSong(): AssistantSong {
 	return {
 		metadata: Object.fromEntries(metadataFields.map((name) => [name, ''])) as Record<

@@ -3,6 +3,7 @@ import {
 	assistantSongLabels,
 	canReplaceAssistantNode,
 	canWrapAssistantText,
+	duplicateAssistantNode,
 	newAssistantNode,
 	normalizeSongForSave,
 	parseAssistantSong,
@@ -13,6 +14,49 @@ import {
 } from './assistant-song.js';
 
 describe('assistant ChordPro conversion', () => {
+	it('duplicates a body subtree directly after its source with independent IDs and children', () => {
+		const song = parseAssistantSong('{title: Prueba}');
+		const verse = newAssistantNode('verse');
+		verse.label = 'Final';
+		const bis = newAssistantNode('bis');
+		bis.repeat = '3';
+		bis.children![0].text = '[C]Hola';
+		verse.children = [bis];
+		song.body.push(verse);
+
+		const copy = duplicateAssistantNode(song, song.body, 0);
+		expect(song.body).toEqual([verse, copy]);
+		expect(copy).toMatchObject({
+			kind: 'verse',
+			label: 'Final',
+			children: [{ kind: 'bis', repeat: '3' }]
+		});
+		expect(copy?.id).not.toBe(verse.id);
+		expect(copy?.children?.[0].id).not.toBe(bis.id);
+		expect(copy?.children?.[0].children?.[0].id).not.toBe(bis.children?.[0].id);
+		bis.children![0].text = 'Cambiado';
+		expect(copy?.children?.[0].children?.[0].text).toBe('[C]Hola');
+		expect(duplicateAssistantNode(song, song.body, 99)).toBeNull();
+	});
+	it('keeps duplicated Text as a separate sibling after a ChordPro round-trip', () => {
+		const song = parseAssistantSong('{title: Prueba}\n\n{start_of_verse}\nHola\n{end_of_verse}');
+		const verse = song.body[0];
+		const copy = duplicateAssistantNode(song, verse.children!, 0);
+		expect(copy?.breakBefore).toBe(true);
+		expect(verse.children?.map((node) => node.text)).toEqual(['Hola', 'Hola']);
+		const reparsed = parseAssistantSong(serializeAssistantSong(song));
+		expect(reparsed.body[0].children?.map((node) => node.text)).toEqual(['Hola', 'Hola']);
+	});
+	it('keeps duplicate manual header directives beside their source', () => {
+		const song = parseAssistantSong('{title: Uno}\n{title: Dos}\n\nHola');
+		const manual = song.body.findIndex((node) => node.kind === 'manual');
+		duplicateAssistantNode(song, song.body, manual);
+		expect(serializeAssistantSong(song).split('\n').slice(0, 3)).toEqual([
+			'{title: Uno}',
+			'{title: Dos}',
+			'{title: Dos}'
+		]);
+	});
 	it('creates an editable Text child in each new container block', () => {
 		for (const kind of ['chorus', 'verse', 'bridge', 'comment', 'bis'] as const) {
 			const node = newAssistantNode(kind);

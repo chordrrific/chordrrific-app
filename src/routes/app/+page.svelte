@@ -108,6 +108,8 @@
 	let editorVersion = $state(0);
 	let assistantMetadataOpen = $state(true);
 	let assistantBodyOpen = $state(true);
+	const assistantMetadataStorageKey = 'chordrrific-assistant-metadata-open';
+	const assistantBodyStorageKey = 'chordrrific-assistant-body-open';
 	let assistantScrollTop = $state(0);
 	let textScrollTop = $state(0);
 	let textViewVisited = $state(false);
@@ -299,6 +301,8 @@
 	}
 	onMount(() => {
 		initEditorZoom();
+		assistantMetadataOpen = localStorage.getItem(assistantMetadataStorageKey) !== 'false';
+		assistantBodyOpen = localStorage.getItem(assistantBodyStorageKey) !== 'false';
 		const savedSort = localStorage.getItem('chordrrific-song-sort');
 		if (isSongSortKey(savedSort)) preferredSort = savedSort;
 		const savedDirection = localStorage.getItem('chordrrific-song-sort-direction');
@@ -427,8 +431,6 @@
 		touchStart = null;
 	}
 	function resetEditorViewState() {
-		assistantMetadataOpen = true;
-		assistantBodyOpen = true;
 		assistantScrollTop = 0;
 		textScrollTop = 0;
 		textViewVisited = false;
@@ -1705,6 +1707,7 @@
 								class:active={editorMode === 'assistant'}
 								onclick={() => {
 									if (editorMode !== 'assistant') {
+										editorZoomOpen = false;
 										editorMode = 'assistant';
 										editorVersion++;
 									}
@@ -1730,21 +1733,21 @@
 								{t($locale, 'textMode')}
 							</button>
 						</div>
-						<div class="viewer-menu-control editor-zoom-control">
-							<button
-								type="button"
-								class="viewer-control-button"
-								aria-label={`${t($locale, 'zoom')}: ${$editorZoom}%`}
-								title={`${t($locale, 'zoom')}: ${$editorZoom}%`}
-								aria-expanded={editorZoomOpen}
-								onclick={() => (editorZoomOpen = !editorZoomOpen)}
-							>
-								<Icon name="search" size={20} />
-							</button>
-							{#if editorZoomOpen}
-								<TextZoomPopover value={$editorZoom} onChange={setEditorZoom} />
-							{/if}
-						</div>
+						{#if editorMode === 'text'}<div class="viewer-menu-control editor-zoom-control">
+								<button
+									type="button"
+									class="viewer-control-button"
+									aria-label={`${t($locale, 'zoom')}: ${$editorZoom}%`}
+									title={`${t($locale, 'zoom')}: ${$editorZoom}%`}
+									aria-expanded={editorZoomOpen}
+									onclick={() => (editorZoomOpen = !editorZoomOpen)}
+								>
+									<Icon name="search" size={20} />
+								</button>
+								{#if editorZoomOpen}
+									<TextZoomPopover value={$editorZoom} onChange={setEditorZoom} />
+								{/if}
+							</div>{/if}
 					</div>
 					{#if editorMode === 'text'}<ChordProEditor
 							value={content}
@@ -1759,12 +1762,15 @@
 					{:else}{#key editorVersion}<AssistantSongEditor
 								value={content}
 								zoom={$editorZoom}
+								onZoomChange={setEditorZoom}
 								initialMetadataOpen={assistantMetadataOpen}
 								initialBodyOpen={assistantBodyOpen}
 								initialScrollTop={assistantScrollTop}
 								onAccordionChange={(metadataOpen, bodyOpen) => {
 									assistantMetadataOpen = metadataOpen;
 									assistantBodyOpen = bodyOpen;
+									localStorage.setItem(assistantMetadataStorageKey, String(metadataOpen));
+									localStorage.setItem(assistantBodyStorageKey, String(bodyOpen));
 								}}
 								onScroll={(scrollTop) => (assistantScrollTop = scrollTop)}
 								notation={currentNotation}

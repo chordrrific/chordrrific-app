@@ -97,11 +97,17 @@
 	}
 	.app-dialog-header-actions {
 		display: flex;
+		flex: 1;
 		align-items: center;
+		justify-content: space-between;
 		gap: 0.25rem;
+		min-width: 0;
 	}
 	.app-dialog-header > .icon-button {
 		margin-left: auto;
+	}
+	.app-dialog-header-actions + .icon-button {
+		margin-left: 0;
 	}
 	.app-dialog-content {
 		padding: 1rem;

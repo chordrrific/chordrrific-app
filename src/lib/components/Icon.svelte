@@ -37,7 +37,8 @@
 			| 'chorus'
 			| 'chord'
 			| 'box'
-			| 'document';
+			| 'document'
+			| 'duplicate';
 		size?: number;
 	}>();
 </script>
@@ -150,6 +151,9 @@
 			d="M6 8h12M6 16h12"
 		/>
 	{:else if name === 'document'}<path d="M6 2h9l4 4v16H6zM15 2v5h4M9 11h7M9 15h7M9 19h5" />
+	{:else if name === 'duplicate'}<path
+			d="M8 3H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M10 6h8l3 3v12H10V6ZM18 6v3h3M3 13h11m-3-3 3 3-3 3M16 13h2M16 17h2"
+		/>
 	{:else if name === 'chord'}<path
 			d="M5 4v15M8 4v15M11 4v15M14 4v15M17 4v15M20 4v15M4 4h17M4 9h17M4 14h17M4 19h17"
 		/><circle cx="8" cy="11.5" r="1.35" fill="currentColor" stroke="none" /><circle
