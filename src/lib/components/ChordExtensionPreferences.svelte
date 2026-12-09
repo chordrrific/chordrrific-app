@@ -93,7 +93,9 @@
 	.chord-extension-section {
 		min-width: 0;
 	}
-	.chord-extension-section + .chord-extension-section { margin-top: 0; }
+	.chord-extension-section + .chord-extension-section {
+		margin-top: 0;
+	}
 	.extension-row {
 		min-width: 0;
 	}
