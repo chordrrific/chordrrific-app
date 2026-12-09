@@ -36,10 +36,12 @@ import {
 	type DirectiveToken
 } from './chordpro-language.js';
 import {
+	assistantCursorTarget,
 	assistantInlineTokens,
 	assistantInsertionPoint,
 	assistantTokenAt,
 	moveAssistantInlineToken,
+	moveSelectedAssistantInlineToken,
 	type AssistantInlineToken
 } from './assistant-inline-tokens.js';
 
@@ -694,42 +696,28 @@ export function createChordProEditor(
 			drawAssistantCaret();
 		},
 		moveCursor(direction, unit) {
-			const head = view.state.selection.main.head;
+			const selection = view.state.selection.main;
 			const doc = view.state.doc.toString();
-			let next = head + direction;
-			if (unit === 'word') {
-				const open = doc.lastIndexOf('[', head);
-				const close = open < 0 ? -1 : doc.indexOf(']', open);
-				const insideChord = open >= 0 && close >= head && !doc.slice(open, close).includes('\n');
-				if (insideChord && (direction > 0 || head > open)) next = direction < 0 ? open : close + 1;
-				else if (direction < 0) {
-					let cursor = head;
-					while (cursor > 0 && /\s/.test(doc[cursor - 1])) cursor--;
-					if (doc[cursor - 1] === ']') {
-						const start = doc.lastIndexOf('[', cursor - 1);
-						next = start >= 0 && !doc.slice(start, cursor).includes('\n') ? start : cursor - 1;
-					} else if (cursor > 0 && /\w/.test(doc[cursor - 1])) {
-						while (cursor > 0 && /\w/.test(doc[cursor - 1])) cursor--;
-						next = cursor;
-					} else next = cursor - 1;
-				} else {
-					let cursor = head;
-					while (cursor < doc.length && /\s/.test(doc[cursor])) cursor++;
-					if (doc[cursor] === '[') {
-						const end = doc.indexOf(']', cursor + 1);
-						next = end >= 0 && !doc.slice(cursor, end).includes('\n') ? end + 1 : cursor + 1;
-					} else if (cursor < doc.length && /\w/.test(doc[cursor])) {
-						while (cursor < doc.length && /\w/.test(doc[cursor])) cursor++;
-						next = cursor;
-					} else next = cursor + 1;
-				}
+			const moved =
+				interactionMode === 'select' && !selection.empty
+					? moveSelectedAssistantInlineToken(doc, selection, direction, unit)
+					: null;
+			if (moved) {
+				if (moved.text !== doc)
+					view.dispatch({
+						changes: { from: 0, to: doc.length, insert: moved.text },
+						selection: { anchor: moved.from, head: moved.to }
+					});
+			} else {
+				const next = assistantCursorTarget(
+					doc,
+					selection.head,
+					direction,
+					unit,
+					interactionMode !== 'text'
+				);
+				view.dispatch({ selection: { anchor: next } });
 			}
-			if (interactionMode !== 'text') {
-				const token = assistantTokenAt(doc, next);
-				if (token && next > token.from && next < token.to)
-					next = direction < 0 ? token.from : token.to;
-			}
-			view.dispatch({ selection: { anchor: Math.max(0, Math.min(doc.length, next)) } });
 			view.focus();
 			drawAssistantCaret();
 		},

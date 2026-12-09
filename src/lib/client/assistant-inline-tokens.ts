@@ -25,6 +25,67 @@ export function assistantInsertionPoint(text: string, position: number): number 
 	return inside ? (at - inside.from <= inside.to - at ? inside.from : inside.to) : at;
 }
 
+export function assistantCursorTarget(
+	text: string,
+	position: number,
+	direction: -1 | 1,
+	unit: 'character' | 'word',
+	protectTokens: boolean
+): number {
+	const head = Math.max(0, Math.min(text.length, position));
+	let next = head + direction;
+	if (unit === 'word') {
+		const open = text.lastIndexOf('[', head);
+		const close = open < 0 ? -1 : text.indexOf(']', open);
+		const insideToken = open >= 0 && close >= head && !text.slice(open, close).includes('\n');
+		if (insideToken && (direction > 0 || head > open)) next = direction < 0 ? open : close + 1;
+		else if (direction < 0) {
+			let cursor = head;
+			while (cursor > 0 && /\s/.test(text[cursor - 1])) cursor--;
+			if (text[cursor - 1] === ']') {
+				const start = text.lastIndexOf('[', cursor - 1);
+				next = start >= 0 && !text.slice(start, cursor).includes('\n') ? start : cursor - 1;
+			} else if (cursor > 0 && /\w/.test(text[cursor - 1])) {
+				while (cursor > 0 && /\w/.test(text[cursor - 1])) cursor--;
+				next = cursor;
+			} else next = cursor - 1;
+		} else {
+			let cursor = head;
+			while (cursor < text.length && /\s/.test(text[cursor])) cursor++;
+			if (text[cursor] === '[') {
+				const end = text.indexOf(']', cursor + 1);
+				next = end >= 0 && !text.slice(cursor, end).includes('\n') ? end + 1 : cursor + 1;
+			} else if (cursor < text.length && /\w/.test(text[cursor])) {
+				while (cursor < text.length && /\w/.test(text[cursor])) cursor++;
+				next = cursor;
+			} else next = cursor + 1;
+		}
+	}
+	if (protectTokens) {
+		const token = assistantTokenAt(text, next);
+		if (token && next > token.from && next < token.to) next = direction < 0 ? token.from : token.to;
+	}
+	return Math.max(0, Math.min(text.length, next));
+}
+
+export function moveSelectedAssistantInlineToken(
+	text: string,
+	selection: { from: number; to: number },
+	direction: -1 | 1,
+	unit: 'character' | 'word'
+): { text: string; from: number; to: number } | null {
+	const token = assistantInlineTokens(text).find(
+		(candidate) => candidate.from === selection.from && candidate.to === selection.to
+	);
+	if (!token) return null;
+	const edge = direction < 0 ? token.from : token.to;
+	return moveAssistantInlineToken(
+		text,
+		token,
+		assistantCursorTarget(text, edge, direction, unit, true)
+	);
+}
+
 export function moveAssistantInlineToken(
 	text: string,
 	token: AssistantInlineToken,
