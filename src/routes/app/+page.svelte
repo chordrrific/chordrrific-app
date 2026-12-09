@@ -594,12 +594,24 @@
 		}
 		openSong(song, modalMode);
 	}
+	function dialogLayerOpen() {
+		return document.querySelector('[data-dialog-layer]') !== null;
+	}
 	function navigateSong(delta: number) {
+		if (dialogLayerOpen()) return;
 		const song = displayedSongs[modalIndex + delta];
 		if (song) goToSong(song);
 	}
 	function gestureBegin(x: number, y: number, target: EventTarget | null) {
-		if (creating || pendingSongId || pendingExit || !(target instanceof Element)) return;
+		gestureStart = null;
+		if (
+			dialogLayerOpen() ||
+			creating ||
+			pendingSongId ||
+			pendingExit ||
+			!(target instanceof Element)
+		)
+			return;
 		if (
 			target.closest(
 				'button, a, input, textarea, select, .chordpro-editor, [contenteditable="true"], .chord-diagram-dialog'
@@ -613,10 +625,16 @@
 		const dx = x - gestureStart.x;
 		const dy = y - gestureStart.y;
 		gestureStart = null;
+		if (dialogLayerOpen()) return;
 		if (Math.abs(dx) >= 80 && Math.abs(dy) <= 65) navigateSong(dx > 0 ? -1 : 1);
 	}
 	function keydown(event: KeyboardEvent) {
-		if (event.target instanceof Element && event.target.closest('[data-dialog-layer]')) return;
+		// Chord mode blurs its editor, so the event can target the page while a dialog is open.
+		if (
+			dialogLayerOpen() ||
+			(event.target instanceof Element && event.target.closest('[data-dialog-layer]'))
+		)
+			return;
 		if (event.ctrlKey || event.metaKey) modifierHeld = true;
 		if (event.key === 'Escape') {
 			if (drag) {
