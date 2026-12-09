@@ -1,0 +1,384 @@
+import { cleanSongContent, ValidationError } from './validation.js';
+
+const aliases: Record<string, string> = {
+	ns: 'new_song',
+	t: 'title',
+	st: 'subtitle',
+	c: 'comment',
+	ci: 'comment_italic',
+	cb: 'comment_box',
+	soc: 'start_of_chorus',
+	eoc: 'end_of_chorus',
+	sov: 'start_of_verse',
+	eov: 'end_of_verse',
+	sob: 'start_of_bridge',
+	eob: 'end_of_bridge',
+	sot: 'start_of_tab',
+	eot: 'end_of_tab',
+	sog: 'start_of_grid',
+	eog: 'end_of_grid',
+	cf: 'chordfont',
+	cs: 'chordsize',
+	tf: 'textfont',
+	ts: 'textsize',
+	np: 'new_page',
+	npp: 'new_physical_page',
+	colb: 'column_break',
+	g: 'grid',
+	ng: 'no_grid',
+	col: 'columns',
+	highlight: 'comment'
+};
+const metadata = new Set([
+	'title',
+	'sorttitle',
+	'subtitle',
+	'artist',
+	'sortartist',
+	'composer',
+	'lyricist',
+	'arranger',
+	'copyright',
+	'album',
+	'year',
+	'key',
+	'time',
+	'tempo',
+	'duration',
+	'tag',
+	'meta'
+]);
+const valueDirectives = new Set([
+	...metadata,
+	'capo',
+	'chordfont',
+	'chordsize',
+	'textfont',
+	'textsize',
+	'image',
+	'pagetype',
+	'diagrams',
+	'titles',
+	'columns'
+]);
+const rawEnvironments = new Set(['tab', 'abc', 'ly', 'svg', 'textblock']);
+const sectionEnvironments = new Set(['chorus', 'verse', 'bridge']);
+export interface DirectiveSpan {
+	start: number;
+	end: number;
+	name: string;
+	value: string;
+	closed: boolean;
+}
+
+export function scanChordProLine(line: string): DirectiveSpan[] {
+	const spans: DirectiveSpan[] = [];
+	for (let start = 0; start < line.length; start++) {
+		if (line[start] !== '{' || (start > 0 && /[\\%]/.test(line[start - 1]))) continue;
+		const name = /^([A-Za-z_][\w-]*)/.exec(line.slice(start + 1));
+		if (!name) continue;
+		const canonical = aliases[name[0].toLowerCase()] ?? name[0].toLowerCase();
+		const comment = ['comment', 'comment_italic', 'comment_box'].includes(canonical);
+		const firstClose = line.indexOf('}', start + name[0].length + 1);
+		const lastClose = line.trimEnd().lastIndexOf('}');
+		if (comment && lastClose >= 0 && !/\{[A-Za-z_]/.test(line.slice(firstClose + 1))) {
+			spans.push({
+				start,
+				end: lastClose + 1,
+				name: name[0],
+				value: line.slice(start + name[0].length + 1, lastClose),
+				closed: true
+			});
+			start = lastClose;
+			continue;
+		}
+		let depth = 1;
+		let end = start + name[0].length + 1;
+		for (; end < line.length; end++) {
+			if (line[end] === '{' && (line[end - 1] !== '\\' || comment)) depth++;
+			else if (line[end] === '}' && line[end - 1] !== '\\' && --depth === 0) break;
+		}
+		const closed = depth === 0;
+		spans.push({
+			start,
+			end: closed ? end + 1 : line.length,
+			name: name[0],
+			value: line.slice(start + name[0].length + 1, closed ? end : line.length),
+			closed
+		});
+		start = closed ? end : line.length;
+	}
+	return spans;
+}
+
+function nameOf(name: string): string {
+	return aliases[name.toLowerCase()] ?? name.toLowerCase();
+}
+
+function identity(name: string): { kind: 'start' | 'end'; name: string } | null {
+	if (name === 'x_chordrrific_start_of_bis') return { kind: 'start', name: 'bis' };
+	if (name === 'x_chordrrific_end_of_bis') return { kind: 'end', name: 'bis' };
+	const match = /^(start|end)_of_([\w]+)(?:-[\w!]+)?$/.exec(name);
+	return match ? { kind: match[1] as 'start' | 'end', name: match[2] } : null;
+}
+
+function directive(line: string): { name: string; value: string } | null {
+	const trimmed = line.trim();
+	const spans = scanChordProLine(trimmed);
+	const match =
+		spans.length === 1 && spans[0].start === 0 && spans[0].end === trimmed.length ? spans[0] : null;
+	return match?.closed
+		? { name: nameOf(match.name), value: match.value.replace(/^\s*:\s*|^\s+/, '').trim() }
+		: null;
+}
+
+function fail(line: number, message: string): never {
+	throw new ValidationError(`Line ${line}: ${message}`);
+}
+
+/** Validate before changing a single character. Raw ChordPro environments are opaque. */
+export function validateChordPro(content: string): void {
+	cleanSongContent(content);
+	const lines = content.replace(/\r\n?/g, '\n').split('\n');
+	const stack: { name: string; line: number; hasContent: boolean; hasText: boolean }[] = [];
+	let raw: string | null = null;
+	let title = false;
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index];
+		const number = index + 1;
+		if (line.trimStart().startsWith('#')) continue;
+		const tokens = scanChordProLine(line);
+		if (raw) {
+			const end = directive(line);
+			if (end?.name === `end_of_${raw}`) {
+				stack.pop();
+				raw = null;
+			} else if (line.trim()) {
+				for (const item of stack) {
+					item.hasContent = true;
+					item.hasText = true;
+				}
+			}
+			continue;
+		}
+		for (const token of tokens) {
+			if (!token.closed) fail(number, `Incomplete directive {${token.name}}`);
+			const name = nameOf(token.name);
+			const value = token.value.replace(/^\s*:\s*|^\s+/, '').trim();
+			if (valueDirectives.has(name) && !value) fail(number, `Missing value for {${name}}`);
+			if (name === 'title' && value) {
+				if (value.length > 160) fail(number, 'Title must contain at most 160 characters');
+				title = true;
+			}
+			const env = identity(name);
+			if (!env) {
+				if (!metadata.has(name)) for (const item of stack) item.hasContent = true;
+				continue;
+			}
+			if (env.kind === 'end') {
+				if (stack.at(-1)?.name !== env.name) fail(number, `Unmatched {${name}}`);
+				const closed = stack.pop()!;
+				if (sectionEnvironments.has(closed.name) && !closed.hasContent)
+					fail(closed.line, `Empty {start_of_${closed.name}}`);
+				if (closed.name === 'bis' && !closed.hasText) fail(closed.line, 'Empty bis');
+				continue;
+			}
+			if (env.name === 'chorus' && stack.some((entry) => entry.name === 'chorus'))
+				fail(number, 'A chorus cannot contain another chorus');
+			if (env.name === 'bis' && stack.filter((entry) => entry.name === 'bis').length >= 2)
+				fail(number, 'Bis nesting cannot exceed two levels');
+			if (
+				sectionEnvironments.has(env.name) &&
+				stack.some((entry) => sectionEnvironments.has(entry.name))
+			)
+				fail(number, `Nested {${name}}`);
+			for (const item of stack) item.hasContent = true;
+			stack.push({ name: env.name, line: number, hasContent: false, hasText: false });
+			if (rawEnvironments.has(env.name)) raw = env.name;
+		}
+		const literal = tokens.reduceRight(
+			(result, token) => result.slice(0, token.start) + result.slice(token.end),
+			line
+		);
+		if (literal.trim())
+			for (const item of stack) {
+				item.hasContent = true;
+				item.hasText = true;
+			}
+	}
+	if (stack.length) fail(stack.at(-1)!.line, `Unclosed {start_of_${stack.at(-1)!.name}}`);
+	if (!title) fail(1, 'Add a {title: ...} directive');
+}
+
+function canonicalize(line: string): string {
+	let result = '';
+	let cursor = 0;
+	for (const token of scanChordProLine(line)) {
+		result += line.slice(cursor, token.start);
+		const name = nameOf(token.name);
+		if (name !== 'new_song') {
+			let value = token.value.replace(/^\s*:\s*|^\s+/, '').trim();
+			if (['comment', 'comment_italic', 'comment_box'].includes(name))
+				value = value.replaceAll('\\{', '{');
+			result +=
+				value && !identity(name)
+					? `{${name}: ${value}}`
+					: value
+						? `{${name} ${value}}`
+						: `{${name}}`;
+		}
+		cursor = token.end;
+	}
+	return result + line.slice(cursor);
+}
+
+function foldControls(lines: string[]): string[] {
+	const result: string[] = [];
+	let raw: string | null = null;
+	for (let index = 0; index < lines.length;) {
+		if (raw) {
+			result.push(lines[index]);
+			if (directive(lines[index])?.name === `end_of_${raw}`) raw = null;
+			index++;
+			continue;
+		}
+		const first = directive(lines[index]);
+		const env = identity(first?.name ?? '');
+		if (env?.kind === 'start' && rawEnvironments.has(env.name)) raw = env.name;
+		if (first?.name !== 'capo' && first?.name !== 'transpose') {
+			result.push(lines[index++]);
+			continue;
+		}
+		let end = index + 1;
+		while (end < lines.length) {
+			let next = end;
+			while (lines[next] === '' || lines[next]?.trimStart().startsWith('#')) next++;
+			if (directive(lines[next] ?? '')?.name !== first.name) break;
+			end = next + 1;
+		}
+		const group = lines.slice(index, end).filter((line) => directive(line)?.name === first.name);
+		const comments = lines.slice(index, end).filter((line) => line.trimStart().startsWith('#'));
+		if (group.length === 1) {
+			result.push(lines[index]);
+			index++;
+			continue;
+		}
+		if (first.name === 'capo') {
+			result.push(group.at(-1)!);
+		} else {
+			const active: { offset: number; suffix: string }[] = [];
+			let unmatchedResets = 0;
+			let combinable = true;
+			for (const line of group) {
+				const value = directive(line)!.value;
+				if (!value) {
+					if (active.length) active.pop();
+					else unmatchedResets++;
+					continue;
+				}
+				const match = /^([+-]?\d+)([fs])?$/i.exec(value);
+				if (!match) {
+					combinable = false;
+					break;
+				}
+				active.push({ offset: Number(match[1]), suffix: match[2]?.toLowerCase() ?? '' });
+			}
+			if (!combinable) {
+				result.push(...lines.slice(index, end));
+				index = end;
+				continue;
+			}
+			for (let reset = 0; reset < unmatchedResets; reset++) result.push('{transpose}');
+			if (active.length) {
+				const total = active.reduce((sum, item) => sum + item.offset, 0);
+				result.push(`{transpose: ${total}${active.at(-1)!.suffix}}`);
+			}
+		}
+		result.push(...comments);
+		index = end;
+	}
+	return result;
+}
+
+/** One canonical representation for the editor and every save path. */
+export function formatChordPro(content: string): string {
+	validateChordPro(content);
+	const source = content.replace(/\r\n?/g, '\n');
+	const isolated: string[] = [];
+	let raw: string | null = null;
+	for (const original of source.split('\n')) {
+		if (original.trimStart().startsWith('#')) {
+			isolated.push(original);
+			continue;
+		}
+		if (raw) {
+			isolated.push(original);
+			if (directive(original)?.name === `end_of_${raw}`) raw = null;
+			continue;
+		}
+		const line = canonicalize(original);
+		const pieces: string[] = [];
+		let cursor = 0;
+		for (const token of scanChordProLine(line)) {
+			const before = line.slice(cursor, token.start).trimEnd();
+			if (before) pieces.push(before);
+			pieces.push(line.slice(token.start, token.end));
+			cursor = token.end;
+		}
+		const after = line.slice(cursor).trimEnd();
+		if (after || !pieces.length) pieces.push(after);
+		for (const piece of pieces) {
+			isolated.push(piece);
+			const env = identity(directive(piece)?.name ?? '');
+			if (env?.kind === 'start' && rawEnvironments.has(env.name)) raw = env.name;
+		}
+	}
+	const header: string[] = [];
+	const body: string[] = [];
+	let rawBody: string | null = null;
+	for (const line of isolated) {
+		if (rawBody) {
+			body.push(line);
+			if (directive(line)?.name === `end_of_${rawBody}`) rawBody = null;
+			continue;
+		}
+		const info = directive(line);
+		const env = identity(info?.name ?? '');
+		if (info && metadata.has(info.name)) header.push(line.trim());
+		else body.push(line);
+		if (env?.kind === 'start' && rawEnvironments.has(env.name)) rawBody = env.name;
+	}
+	// Controls preceding the first lyric or section belong after all metadata.
+	const leading: string[] = [];
+	while (body.length) {
+		const info = directive(body[0]);
+		if (body[0] === '' || info?.name === 'capo' || info?.name === 'transpose')
+			leading.push(body.shift()!);
+		else break;
+	}
+	const combined = foldControls([...header, ...leading, ...body]);
+	const result: string[] = [];
+	let rawLayout: string | null = null;
+	for (let index = 0; index < combined.length; index++) {
+		const line = combined[index];
+		if (rawLayout) {
+			result.push(line);
+			if (directive(line)?.name === `end_of_${rawLayout}`) {
+				rawLayout = null;
+				if (combined.slice(index + 1).some((next) => next.trim())) result.push('');
+			}
+			continue;
+		}
+		const env = identity(directive(line)?.name ?? '');
+		const custom = line.startsWith('{x_');
+		if (env?.kind === 'start' && !custom && result.length && result.at(-1) !== '') result.push('');
+		if (line === '' && result.at(-1) === '') continue;
+		result.push(line);
+		if (env?.kind === 'start' && rawEnvironments.has(env.name)) rawLayout = env.name;
+		if (env?.kind === 'end' && !custom && combined.slice(index + 1).some((next) => next.trim()))
+			result.push('');
+	}
+	while (result[0] === '') result.shift();
+	while (result.at(-1) === '') result.pop();
+	return result.join('\n');
+}

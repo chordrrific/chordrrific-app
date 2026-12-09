@@ -1,17 +1,20 @@
 <script lang="ts">
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Song } from '#lib/client/types.js';
+	import { displaySongTitle } from '#lib/core/song-title.js';
 
 	let {
 		songs,
 		activeId,
 		onChoose,
-		library = false
+		library = false,
+		metadataSeparator = ' / '
 	} = $props<{
 		songs: readonly Song[];
 		activeId?: string | null;
 		onChoose: (song: Song) => void;
 		library?: boolean;
+		metadataSeparator?: string;
 	}>();
 </script>
 
@@ -29,6 +32,8 @@
 			onclick={() => onChoose(song)}
 		>
 			<span class="song-position-number">{index + 1}</span>
-			<span class="song-position-name" title={song.title}>{song.title}</span>
+			<span class="song-position-name" title={displaySongTitle(song, metadataSeparator)}>
+				{displaySongTitle(song, metadataSeparator)}
+			</span>
 		</button>{/each}
 </div>

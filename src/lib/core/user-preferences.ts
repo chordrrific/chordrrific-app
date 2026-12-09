@@ -31,6 +31,7 @@ export const chordPickerOrders = ['accidentals-first', 'quality-first'] as const
 export type ChordPickerOrder = (typeof chordPickerOrders)[number];
 
 export interface UserPreferences extends TransposeDisplayPreferences {
+	metadataSeparator: string;
 	majorChordExtensions: string[];
 	minorChordExtensions: string[];
 	chordPickerOrder: ChordPickerOrder;
@@ -54,6 +55,7 @@ export interface UserPreferences extends TransposeDisplayPreferences {
 }
 
 export const defaultUserPreferences: UserPreferences = {
+	metadataSeparator: ' / ',
 	majorChordExtensions: defaultMajorChordExtensions,
 	minorChordExtensions: defaultMinorChordExtensions,
 	chordPickerOrder: 'accidentals-first',
@@ -83,6 +85,13 @@ export function cleanUserPreferencesPatch(
 	const patch: Partial<UserPreferences> = {};
 	for (const key of Object.keys(input)) {
 		switch (key) {
+			case 'metadataSeparator':
+				if (typeof input[key] !== 'string' || input[key].length > 100 || /[\r\n]/.test(input[key]))
+					throw new ValidationError(
+						'Metadata separator must contain at most 100 characters on one line'
+					);
+				patch.metadataSeparator = input[key];
+				break;
 			case 'majorChordExtensions':
 				patch.majorChordExtensions = cleanChordExtensions(input[key], false);
 				break;

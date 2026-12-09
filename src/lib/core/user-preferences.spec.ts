@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { cleanUserPreferencesPatch, defaultUserPreferences } from './user-preferences.js';
 
 describe('user preferences', () => {
+	it('accepts an empty metadata separator and rejects line breaks', () => {
+		expect(defaultUserPreferences.metadataSeparator).toBe(' / ');
+		expect(cleanUserPreferencesPatch({ metadataSeparator: '' })).toEqual({ metadataSeparator: '' });
+		expect(() => cleanUserPreferencesPatch({ metadataSeparator: '\n' })).toThrow();
+	});
 	it('accepts zero to six standard chord extensions per quality', () => {
 		expect(defaultUserPreferences.majorChordExtensions).toEqual([
 			'6',

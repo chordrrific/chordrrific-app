@@ -177,6 +177,7 @@
 					showInitialTranspose: value.showInitialTranspose,
 					showTransposeArrow: value.showTransposeArrow,
 					transposeTextTemplate: value.transposeTextTemplate,
+					metadataSeparator: value.metadataSeparator,
 					bisMarkerTemplate: value.bisMarkerTemplate,
 					exportCollections: value.exportCollections,
 					exportTags: value.exportTags,
@@ -216,6 +217,7 @@
 			draft.showInitialTranspose !== saved.showInitialTranspose ||
 			draft.showTransposeArrow !== saved.showTransposeArrow ||
 			draft.transposeTextTemplate !== saved.transposeTextTemplate ||
+			draft.metadataSeparator !== saved.metadataSeparator ||
 			draft.bisMarkerTemplate !== saved.bisMarkerTemplate ||
 			draft.exportCollections !== saved.exportCollections ||
 			draft.exportTags !== saved.exportTags ||
@@ -563,6 +565,14 @@
 						{/each}
 					</PreferenceGroup>
 				{:else if activeBlock === 'visualization'}
+					<PreferenceGroup title={t($locale, 'metadataSeparator')}>
+						<input
+							type="text"
+							maxlength="100"
+							bind:value={draft.metadataSeparator}
+							aria-label={t($locale, 'metadataSeparator')}
+						/>
+					</PreferenceGroup>
 					<PreferenceGroup title={t($locale, 'copyrightPosition')}>
 						<label class="choice">
 							<input

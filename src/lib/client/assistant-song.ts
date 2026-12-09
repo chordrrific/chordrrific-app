@@ -1,3 +1,5 @@
+import { formatChordPro } from '#lib/core/chordpro-format.js';
+
 export const metadataFields = [
 	'title',
 	'sorttitle',
@@ -28,6 +30,7 @@ export type AssistantKind =
 export interface AssistantNode {
 	id: string;
 	kind: AssistantKind;
+	breakBefore?: boolean;
 	text?: string;
 	label?: string;
 	value?: string;
@@ -40,6 +43,11 @@ export interface AssistantNode {
 export interface AssistantSong {
 	metadata: Record<MetadataField, string>;
 	meta: { id: string; name: string; value: string }[];
+	metadataOrder: (
+		| { kind: 'field'; name: MetadataField }
+		| { kind: 'meta'; id: string }
+		| { kind: 'manual'; id: string }
+	)[];
 	body: AssistantNode[];
 }
 
@@ -190,6 +198,7 @@ export function emptyAssistantSong(): AssistantSong {
 			string
 		>,
 		meta: [],
+		metadataOrder: [],
 		body: []
 	};
 }
@@ -274,28 +283,44 @@ export function parseAssistantSong(content: string): AssistantSong {
 	const lines = content.replace(/\r\n?/g, '\n').split('\n');
 	let section: AssistantNode | null = null;
 	const bisStack: AssistantNode[] = [];
+	const textBreaks = new WeakSet<AssistantNode[]>();
 	let inHeader = true;
 	const target = () => bisStack.at(-1)?.children ?? section?.children ?? song.body;
 	function addText(line: string) {
 		const list = target();
-		if (!line && list === song.body && list.at(-1)?.kind !== 'text') return;
+		if (!line.trim()) {
+			if (list.at(-1)?.kind === 'text') textBreaks.add(list);
+			return;
+		}
 		const last = list.at(-1);
-		if (last?.kind === 'text') last.text = `${last.text ?? ''}\n${unescapeText(line)}`;
-		else list.push(plainNode('text', { text: unescapeText(line) }));
+		if (last?.kind === 'text' && !textBreaks.has(list))
+			last.text = `${last.text ?? ''}\n${unescapeText(line)}`;
+		else
+			list.push(plainNode('text', { text: unescapeText(line), breakBefore: textBreaks.has(list) }));
+		textBreaks.delete(list);
 	}
 	for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
 		const line = lines[lineIndex];
 		const directive = directiveLine(line);
 		if (inHeader && directive && (metadataFields as readonly string[]).includes(directive.name)) {
 			const key = directive.name as MetadataField;
-			if (!song.metadata[key]) song.metadata[key] = directive.value;
-			else song.body.push(plainNode('manual', { name: directive.rawName, raw: line }));
+			if (!song.metadataOrder.some((item) => item.kind === 'field' && item.name === key)) {
+				song.metadata[key] = directive.value;
+				song.metadataOrder.push({ kind: 'field', name: key });
+			} else {
+				const node = plainNode('manual', { name: directive.rawName, raw: line });
+				song.body.push(node);
+				song.metadataOrder.push({ kind: 'manual', id: node.id });
+			}
 			continue;
 		}
 		if (inHeader && directive?.name === 'meta') {
 			const match = /^([\p{L}\p{N}_.-]+)(?:\s+|:\s*)(.*)$/u.exec(directive.value);
-			if (match) song.meta.push({ id: assistantId(), name: match[1], value: match[2] });
-			else song.body.push(plainNode('manual', { name: 'meta', raw: line }));
+			if (match) {
+				const id = assistantId();
+				song.meta.push({ id, name: match[1], value: match[2] });
+				song.metadataOrder.push({ kind: 'meta', id });
+			} else song.body.push(plainNode('manual', { name: 'meta', raw: line }));
 			continue;
 		}
 		if (inHeader && !line.trim()) continue;
@@ -396,19 +421,12 @@ function serializeNodes(nodes: AssistantNode[], depth = 0, separateBlocks = fals
 			continue;
 		}
 		if (node.kind === 'text') {
+			if (node.breakBefore && result.length && result.at(-1) !== '') result.push('');
 			result.push(escapeText(node.text ?? ''));
 			continue;
 		}
 		if (node.kind === 'transpose') {
-			let value = node.value?.trim() ?? '';
-			while (
-				value &&
-				/^[-+]?\d+$/.test(value) &&
-				nodes[index + 1]?.kind === 'transpose' &&
-				/^[-+]?\d+$/.test(nodes[index + 1].value?.trim() ?? '')
-			) {
-				value = String(Number(value) + Number(nodes[++index].value));
-			}
+			const value = node.value?.trim() ?? '';
 			result.push(value ? `{transpose: ${value}}` : '{transpose}');
 			continue;
 		}
@@ -427,7 +445,7 @@ function serializeNodes(nodes: AssistantNode[], depth = 0, separateBlocks = fals
 					: node.style === 'italic'
 						? 'comment_italic'
 						: 'comment';
-			result.push(`{${name}: ${escapeText(node.children?.[0]?.text ?? '')}}`);
+			result.push(`{${name}: ${node.children?.[0]?.text ?? ''}}`);
 			continue;
 		}
 		if (node.kind === 'bis') {
@@ -452,11 +470,37 @@ function serializeNodes(nodes: AssistantNode[], depth = 0, separateBlocks = fals
 }
 export function serializeAssistantSong(song: AssistantSong): string {
 	const lines: string[] = [];
+	const fields = new Set<MetadataField>();
+	const metas = new Set<string>();
+	const manuals = new Set<string>();
+	for (const item of song.metadataOrder) {
+		if (item.kind === 'field') {
+			fields.add(item.name);
+			const value = song.metadata[item.name].trim();
+			if (value) lines.push(`{${item.name}: ${value}}`);
+		} else if (item.kind === 'meta') {
+			metas.add(item.id);
+			const value = song.meta.find((meta) => meta.id === item.id);
+			if (value?.name.trim()) lines.push(`{meta: ${value.name.trim()} ${value.value}}`);
+		} else {
+			const value = song.body.find((node) => node.id === item.id);
+			if (value) {
+				manuals.add(item.id);
+				lines.push(value.raw ?? '');
+			}
+		}
+	}
 	for (const field of metadataFields)
-		if (song.metadata[field].trim()) lines.push(`{${field}: ${song.metadata[field].trim()}}`);
+		if (!fields.has(field) && song.metadata[field].trim())
+			lines.push(`{${field}: ${song.metadata[field].trim()}}`);
 	for (const item of song.meta)
-		if (item.name.trim()) lines.push(`{meta: ${item.name.trim()} ${item.value}}`);
-	const body = serializeNodes(song.body, 0, true);
+		if (!metas.has(item.id) && item.name.trim())
+			lines.push(`{meta: ${item.name.trim()} ${item.value}}`);
+	const body = serializeNodes(
+		song.body.filter((node) => !manuals.has(node.id)),
+		0,
+		true
+	);
 	if (lines.length && body.length) lines.push('');
 	lines.push(...body);
 	return lines
@@ -466,28 +510,5 @@ export function serializeAssistantSong(song: AssistantSong): string {
 }
 
 export function normalizeSongForSave(content: string): string {
-	const lines = content.replace(/\r\n?/g, '\n').split('\n');
-	const normalized = lines.map((line) => {
-		if (/^\s*\{(?:new_song|ns)(?:\s*[: ]\s*[^{}]*)?\}\s*$/i.test(line)) return '';
-		return line
-			.replace(/(?<!\\)\{(?:new_song|ns)(?:\s*[: ]\s*[^{}]*)?\}/gi, '')
-			.replace(/(?<!\\)\{([A-Za-z_][\w-]*)(?=\s|:|\})/g, (match, name: string) => {
-				const canonical = aliases[name.toLowerCase()] ?? name;
-				return `{${canonical}`;
-			});
-	});
-	const combined: string[] = [];
-	const numericTranspose = /^\s*\{transpose\s*:\s*([+-]?\d+)\}\s*$/i;
-	for (const line of normalized) {
-		const current = numericTranspose.exec(line);
-		const previous = numericTranspose.exec(combined.at(-1) ?? '');
-		if (current && previous)
-			combined[combined.length - 1] = `{transpose: ${Number(current[1]) + Number(previous[1])}}`;
-		else combined.push(line);
-	}
-	return combined
-		.join('\n')
-		.replace(/\n{3,}/g, '\n\n')
-		.replace(/^\n+/, '')
-		.trimEnd();
+	return formatChordPro(content);
 }

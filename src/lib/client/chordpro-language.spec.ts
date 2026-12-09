@@ -120,11 +120,14 @@ describe('ChordPro editor language', () => {
 	});
 
 	it('does not treat embedded SVG markup as ChordPro directives', () => {
-		const source = '{start_of_svg}\n<svg>{title: Not a song}</svg>\n{end_of_svg}';
+		const source = '{title: Real}\n{start_of_svg}\n<svg>{title: Not a song}</svg>\n{end_of_svg}';
 		expect(scanDirectives(source).map((token) => token.name)).toEqual([
+			'title',
 			'start_of_svg',
 			'end_of_svg'
 		]);
-		expect(formatChordPro(source)).toBe(source);
+		expect(formatChordPro(source)).toBe(
+			'{title: Real}\n\n{start_of_svg}\n<svg>{title: Not a song}</svg>\n{end_of_svg}'
+		);
 	});
 });

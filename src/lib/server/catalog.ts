@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { cleanIds, cleanSongContent, cleanText } from '#lib/core/validation.js';
 import { titleFromChordPro } from '#lib/core/song-title.js';
+import { formatChordPro } from '#lib/core/chordpro-format.js';
 import { stripTransferMetadata, utcSeconds } from '#lib/core/song-transfer-metadata.js';
 import { cleanSongViewerPins } from '#lib/core/viewer-preferences.js';
 import type { Prisma } from './generated/prisma/client';
@@ -88,7 +89,9 @@ export async function getSong(ownerId: string, id: string) {
 }
 
 export function createSong(ownerId: string, input: Record<string, unknown>) {
-	const content = cleanSongContent(stripTransferMetadata(cleanSongContent(input.content)).content);
+	const content = formatChordPro(
+		cleanSongContent(stripTransferMetadata(cleanSongContent(input.content)).content)
+	);
 	const title = titleFromChordPro(content);
 	const now = new Date(utcSeconds(new Date()));
 	return db.$transaction((tx) =>
@@ -101,7 +104,9 @@ export async function updateSong(ownerId: string, id: string, input: Record<stri
 	const content =
 		input.content === undefined
 			? undefined
-			: cleanSongContent(stripTransferMetadata(cleanSongContent(input.content)).content);
+			: formatChordPro(
+					cleanSongContent(stripTransferMetadata(cleanSongContent(input.content)).content)
+				);
 	const title = content === undefined ? undefined : titleFromChordPro(content);
 	const pins = cleanSongViewerPins(input);
 	return db.$transaction(async (tx) => {

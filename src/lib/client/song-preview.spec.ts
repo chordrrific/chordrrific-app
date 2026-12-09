@@ -45,6 +45,40 @@ function bis(section: Section): PreviewBis[] {
 }
 
 describe('song preview', () => {
+	it('shows directive-shaped text in a comment literally', () => {
+		const preview = renderSongPreview(
+			library,
+			'{title: T}\n{comment: {title: Literal}}',
+			'symbol',
+			0
+		);
+		expect(preview.blocks[0]).toMatchObject({ kind: 'comment', text: '{title: Literal}' });
+	});
+	it('joins repeated metadata with the configured separator', () => {
+		const source = '{title: Uno}\n{artist: Ana}\n{title: Dos}\n{artist: Bea}\n[C]Hola';
+		const preview = renderSongPreview(
+			library,
+			source,
+			'symbol',
+			0,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			{
+				...defaultTransposeDisplayPreferences,
+				metadataSeparator: ' + '
+			}
+		);
+		expect(preview.title).toBe('Uno + Dos');
+		expect(preview.byline).toBe('Ana + Bea');
+		expect(
+			renderSongPreview(library, source, 'symbol', 0, undefined, undefined, undefined, undefined, {
+				...defaultTransposeDisplayPreferences,
+				metadataSeparator: ''
+			}).title
+		).toBe('UnoDos');
+	});
 	it('shows inline transpositions at their source position with the selected text', () => {
 		const preview = renderSongPreview(
 			library,

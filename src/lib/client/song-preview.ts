@@ -758,7 +758,9 @@ export function renderSongPreview(
 	bisDisplay: BisDisplayConfig = defaultBisDisplayConfig,
 	referenceModes: Readonly<Record<number, ChorusMode>> = {},
 	musicDisplay: ViewerMusicConfig = defaultViewerMusicConfig,
-	transposeDisplay: TransposeDisplayPreferences = defaultTransposeDisplayPreferences
+	transposeDisplay: TransposeDisplayPreferences & {
+		metadataSeparator?: string;
+	} = defaultTransposeDisplayPreferences
 ): SongPreview {
 	let hasKey = false;
 	let hasChords = false;
@@ -785,7 +787,9 @@ export function renderSongPreview(
 		const metadata = Object.fromEntries(
 			Object.entries(song.metadata.metadata).map(([name, value]) => [
 				name,
-				restoreAutomaticMetadata(Array.isArray(value) ? value[0] : value)
+				(Array.isArray(value) ? value : [value])
+					.map((part) => restoreAutomaticMetadata(part))
+					.join(transposeDisplay.metadataSeparator ?? ' / ')
 			])
 		) as Record<string, string>;
 		const chordDisplay = new Map<

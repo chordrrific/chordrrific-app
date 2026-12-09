@@ -1,3 +1,5 @@
+export { formatChordPro } from '#lib/core/chordpro-format.js';
+
 export interface DirectiveDefinition {
 	name: string;
 	aliases?: readonly string[];
@@ -418,50 +420,4 @@ export function wrapEnvironment(
 	const closing =
 		identity.name === 'x_chordrrific_bis' ? 'x_chordrrific_end_of_bis' : `end_of_${identity.name}`;
 	return { from: start, to: end, text: `{${name}}\n${content.slice(start, end)}\n{${closing}}` };
-}
-
-export function formatChordPro(content: string): string {
-	const source = content.replace(/\r\n/g, '\n');
-	const tokens = scanDirectives(source).filter((token) => token.closed);
-	let isolated = '';
-	let offset = 0;
-	const tokenPositions = new Map<number, DirectiveToken>();
-	for (const token of tokens) {
-		isolated += source.slice(offset, token.from);
-		if (isolated.slice(isolated.lastIndexOf('\n') + 1).trim()) {
-			isolated = isolated.replace(/[ \t]+$/, '');
-			isolated += '\n';
-		}
-		tokenPositions.set(isolated.length, token);
-		isolated += source.slice(token.from, token.to);
-		if (token.to < source.length && source[token.to] !== '\n') isolated += '\n';
-		offset = token.to;
-	}
-	isolated += source.slice(offset);
-	const lines = isolated.split('\n');
-	const hasFollowingText = new Array<boolean>(lines.length);
-	let followingText = false;
-	for (let index = lines.length - 1; index >= 0; index -= 1) {
-		hasFollowingText[index] = followingText;
-		if (lines[index].trim()) followingText = true;
-	}
-	const result: string[] = [];
-	let lineStart = 0;
-	let hasPreviousText = false;
-	for (let index = 0; index < lines.length; index += 1) {
-		const line = lines[index];
-		const directive = tokenPositions.get(lineStart + line.indexOf('{'));
-		const identity = directive ? environmentIdentity(directive.name) : null;
-		const custom = directive?.name.startsWith('x_') ?? false;
-		if (identity?.kind === 'start' && !custom && hasPreviousText && result.at(-1)?.trim())
-			result.push('');
-		result.push(line);
-		if (line.trim()) hasPreviousText = true;
-		if (identity?.kind === 'end' && !custom && hasFollowingText[index] && lines[index + 1]?.trim())
-			result.push('');
-		lineStart += line.length + 1;
-	}
-	while (result[0] === '') result.shift();
-	while (result.at(-1) === '') result.pop();
-	return result.join('\n');
 }

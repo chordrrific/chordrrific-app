@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { songMetadata } from '#lib/core/song-metadata.js';
+	import { displaySongTitle } from '#lib/core/song-title.js';
 	import { displayAuthorFacet, type FacetKey } from '#lib/client/library.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Song } from '#lib/client/types.js';
@@ -8,6 +9,7 @@
 	import ShareMenu from './ShareMenu.svelte';
 	let {
 		song,
+		metadataSeparator = ' / ',
 		query = '',
 		number,
 		selected,
@@ -30,6 +32,7 @@
 		onFilter
 	} = $props<{
 		song: Song;
+		metadataSeparator?: string;
 		query?: string;
 		number: number;
 		selected: boolean;
@@ -53,6 +56,7 @@
 	}>();
 	let metadata = $derived(songMetadata(song.content));
 	let author = $derived(displayAuthorFacet(metadata));
+	let displayTitle = $derived(displaySongTitle(song, metadataSeparator));
 
 	function openFromCard(event: MouseEvent) {
 		if (
@@ -97,7 +101,7 @@
 			}}
 			aria-label={reorderMultiple
 				? t($locale, 'reorderSongs')
-				: `${t($locale, 'reorderSong')}: ${song.title}`}
+				: `${t($locale, 'reorderSong')}: ${displayTitle}`}
 			title={t($locale, reorderMultiple ? 'reorderSongs' : 'reorderSong')}
 		>
 			<Icon name="grip" size={20} />
@@ -107,7 +111,7 @@
 		class="song-select-toggle"
 		class:selected
 		onclick={onSelect}
-		aria-label={`${t($locale, selected ? 'removeFromSelection' : 'addToSelection')}: ${song.title}`}
+		aria-label={`${t($locale, selected ? 'removeFromSelection' : 'addToSelection')}: ${displayTitle}`}
 		aria-pressed={selected}
 	>
 		{#if selected}<Icon name="check" size={16} />{/if}
@@ -117,9 +121,9 @@
 			type="button"
 			class="song-card-title song-card-title-button"
 			onclick={onOpen}
-			aria-label={`${t($locale, 'view')}: ${song.title}`}
+			aria-label={`${t($locale, 'view')}: ${displayTitle}`}
 		>
-			<HighlightedText text={song.title} {query} />
+			<HighlightedText text={displayTitle} {query} />
 		</button>
 		{#if author}<button
 				type="button"
@@ -176,7 +180,7 @@
 				type="button"
 				class="icon-button"
 				onclick={onOpen}
-				aria-label={`${t($locale, 'view')}: ${song.title}`}
+				aria-label={`${t($locale, 'view')}: ${displayTitle}`}
 				title={t($locale, 'view')}
 			>
 				<Icon name="eye" size={18} />
@@ -185,7 +189,7 @@
 				type="button"
 				class="icon-button"
 				onclick={onEdit}
-				aria-label={`${t($locale, 'edit')}: ${song.title}`}
+				aria-label={`${t($locale, 'edit')}: ${displayTitle}`}
 				title={t($locale, 'edit')}
 			>
 				<Icon name="edit" size={18} />
@@ -194,17 +198,22 @@
 				type="button"
 				class="icon-button"
 				onclick={onClassify}
-				aria-label={`${t($locale, 'classify')}: ${song.title}`}
+				aria-label={`${t($locale, 'classify')}: ${displayTitle}`}
 				title={t($locale, 'classify')}
 			>
 				<Icon name="tag" size={18} />
 			</button>
-			<ShareMenu open={shareOpen} title={song.title} onToggle={onShareToggle} onSelect={onShare} />
+			<ShareMenu
+				open={shareOpen}
+				title={displayTitle}
+				onToggle={onShareToggle}
+				onSelect={onShare}
+			/>
 			<button
 				type="button"
 				class="icon-button danger"
 				onclick={onDelete}
-				aria-label={`${t($locale, 'delete')}: ${song.title}`}
+				aria-label={`${t($locale, 'delete')}: ${displayTitle}`}
 				title={t($locale, 'delete')}
 			>
 				<Icon name="trash" size={18} />

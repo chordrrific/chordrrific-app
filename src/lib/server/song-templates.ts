@@ -1,12 +1,13 @@
 import { error } from '@sveltejs/kit';
 import { cleanSongContent } from '#lib/core/validation.js';
 import { titleFromChordPro } from '#lib/core/song-title.js';
+import { formatChordPro } from '#lib/core/chordpro-format.js';
 import { db } from './db.js';
 
 type Scope = 'global' | 'user';
 
 function templateContent(input: Record<string, unknown>) {
-	const content = cleanSongContent(input.content);
+	const content = formatChordPro(cleanSongContent(input.content));
 	return { content, title: titleFromChordPro(content) };
 }
 

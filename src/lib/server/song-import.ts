@@ -1,5 +1,6 @@
 import { cleanSongContent, ValidationError } from '#lib/core/validation.js';
 import { titleFromChordPro } from '#lib/core/song-title.js';
+import { formatChordPro } from '#lib/core/chordpro-format.js';
 import { cleanSharedCollection, type SharedCollection } from '#lib/core/song-sharing.js';
 import {
 	stripTransferMetadata,
@@ -24,7 +25,7 @@ function cleanPreparedSong(value: unknown): PreparedSong {
 	}
 	const input = value as Record<string, unknown>;
 	const source = stripTransferMetadata(cleanSongContent(input.content));
-	const content = cleanSongContent(source.content);
+	const content = formatChordPro(cleanSongContent(source.content));
 	const title = titleFromChordPro(content);
 	const tags = source.tags.map((name) => {
 		const tag = cleanText(name, 'Tag', 60);

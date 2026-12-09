@@ -35,6 +35,7 @@ model User {
   showInitialTranspose Boolean @default(false)
   showTransposeArrow Boolean @default(true)
   transposeTextTemplate String @default("%{transpose}")
+  metadataSeparator String @default(" / ")
   bisMarkerTemplate String         @default("%{chordrrific.bis.repeat|(x%{})|(bis)}")
   viewerStyles      Json?
   majorChordExtensions Json?

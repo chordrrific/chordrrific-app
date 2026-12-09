@@ -115,6 +115,7 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		showInitialTranspose: session.user.showInitialTranspose,
 		showTransposeArrow: session.user.showTransposeArrow,
 		transposeTextTemplate: session.user.transposeTextTemplate,
+		metadataSeparator: session.user.metadataSeparator,
 		bisMarkerTemplate: session.user.bisMarkerTemplate,
 		viewerStyles: session.user.viewerStyles
 			? cleanViewerStyles(session.user.viewerStyles)

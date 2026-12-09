@@ -49,7 +49,7 @@
 		removeMembershipName,
 		type MembershipDraft
 	} from '#lib/client/membership-draft.js';
-	import { hasTitleDirective, titleFromChordPro } from '#lib/core/song-title.js';
+	import { displaySongTitle, hasTitleDirective, titleFromChordPro } from '#lib/core/song-title.js';
 	import type { SongViewerPins, SongViewerPinUpdate } from '#lib/core/viewer-preferences.js';
 	import { defaultUserPreferences } from '#lib/core/user-preferences.js';
 	import type { Collection, Song, SongTemplate } from '#lib/client/types.js';
@@ -881,17 +881,28 @@
 		void notify('error', t($locale, 'error'), messages.join(' '));
 		return false;
 	}
+	function formatEditorContent() {
+		try {
+			content = formatChordPro(content);
+		} catch (cause) {
+			void notify(
+				'error',
+				t($locale, 'error'),
+				cause instanceof Error ? cause.message : String(cause)
+			);
+		}
+	}
 	async function persistSong(): Promise<boolean> {
 		if (!validateBeforeSave()) return false;
 		busy = true;
 		try {
-			content = normalizeSongForSave(content);
-			if (!hasTitleDirective(content)) throw new Error(t($locale, 'titleDirectiveRequired'));
-			titleFromChordPro(content);
+			const formatted = normalizeSongForSave(content);
+			if (!hasTitleDirective(formatted)) throw new Error(t($locale, 'titleDirectiveRequired'));
+			titleFromChordPro(formatted);
 			const song = await request<Song>(
 				creating ? '/api/songs' : `/api/songs/${modalId}`,
 				creating ? 'POST' : 'PATCH',
-				{ content }
+				{ content: formatted }
 			);
 			await loadCatalog();
 			modalId = song.id;
@@ -915,13 +926,13 @@
 		if (!validateBeforeSave()) return;
 		busy = true;
 		try {
-			content = normalizeSongForSave(content);
-			if (!hasTitleDirective(content)) throw new Error(t($locale, 'titleDirectiveRequired'));
-			titleFromChordPro(content);
+			const formatted = normalizeSongForSave(content);
+			if (!hasTitleDirective(formatted)) throw new Error(t($locale, 'titleDirectiveRequired'));
+			titleFromChordPro(formatted);
 			await request(
 				templateId ? `/api/templates/${templateId}` : '/api/templates',
 				templateId ? 'PATCH' : 'POST',
-				{ content, scope: templateScope }
+				{ content: formatted, scope: templateScope }
 			);
 			forceCloseSong();
 			templatePickerOpen = true;
@@ -1215,6 +1226,8 @@
 				</h1>
 				{#if libraryIndexOpen}<SongIndexMenu
 						songs={displayedSongs}
+						metadataSeparator={data.user?.metadataSeparator ??
+							defaultUserPreferences.metadataSeparator}
 						onChoose={jumpToLibrarySong}
 						library
 					/>{/if}
@@ -1347,6 +1360,8 @@
 			{#if visibleSongs.length}<div class="song-grid">
 					{#each displayedSongs as song, index (song.id)}<SongCard
 							{song}
+							metadataSeparator={data.user?.metadataSeparator ??
+								defaultUserPreferences.metadataSeparator}
 							query={search}
 							number={index + 1}
 							selected={selectedIds.includes(song.id)}
@@ -1569,13 +1584,20 @@
 							aria-label={`${t($locale, 'chooseSong')}: ${modalIndex >= 0 ? modalIndex + 1 : '—'} / ${displayedSongs.length}`}
 							aria-haspopup="menu"
 							aria-expanded={positionMenuOpen}
-							title={modalSong?.title}
+							title={modalSong
+								? displaySongTitle(
+										modalSong,
+										data.user?.metadataSeparator ?? defaultUserPreferences.metadataSeparator
+									)
+								: undefined}
 							onclick={() => (positionMenuOpen = !positionMenuOpen)}
 						>
 							{modalIndex >= 0 ? modalIndex + 1 : '—'} / {displayedSongs.length}
 						</button>
 						{#if positionMenuOpen}<SongIndexMenu
 								songs={displayedSongs}
+								metadataSeparator={data.user?.metadataSeparator ??
+									defaultUserPreferences.metadataSeparator}
 								activeId={modalId}
 								onChoose={goToSong}
 							/>{/if}
@@ -1608,14 +1630,17 @@
 						</button><ShareMenu
 							variant="viewer"
 							open={shareMenu === 'viewer'}
-							title={modalSong.title}
+							title={displaySongTitle(
+								modalSong,
+								data.user?.metadataSeparator ?? defaultUserPreferences.metadataSeparator
+							)}
 							onToggle={() => toggleShareMenu('viewer')}
 							onSelect={() => modalSong && void shareSongs([modalSong])}
 						/>{/if}<button
 						class="icon-button danger"
 						disabled={busy || !modalSong}
 						onclick={() => modalSong && void deleteSongs([modalSong.id])}
-						aria-label={`${t($locale, 'delete')}: ${modalSong?.title ?? ''}`}
+						aria-label={`${t($locale, 'delete')}: ${modalSong ? displaySongTitle(modalSong, data.user?.metadataSeparator ?? defaultUserPreferences.metadataSeparator) : ''}`}
 						title={t($locale, 'delete')}
 					>
 						<Icon name="trash" />
@@ -1728,7 +1753,7 @@
 						{#if editorMode === 'text'}<button
 								type="button"
 								class="secondary"
-								onclick={() => (content = formatChordPro(content))}
+								onclick={formatEditorContent}
 							>
 								{t($locale, 'formatSong')}
 							</button>{/if}

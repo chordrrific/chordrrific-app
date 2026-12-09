@@ -124,13 +124,38 @@ describe('assistant ChordPro conversion', () => {
 		expect(validateAssistantSong(parseAssistantSong(source)).map((issue) => issue.code)).toEqual([
 			'emptySection',
 			'emptyBis',
-			'emptyText'
+			'emptySection'
 		]);
 		expect(
 			validateAssistantSong(
 				parseAssistantSong('{title: Prueba}\n\n{start_of_verse}\nHola\n{end_of_verse}')
 			)
 		).toEqual([]);
+	});
+	it('keeps text blocks separate only when a blank line divides them', () => {
+		const separated = parseAssistantSong('{title: Prueba}\n\nUno\n\nDos');
+		expect(separated.body.map((node) => node.text)).toEqual(['Uno', 'Dos']);
+		expect(serializeAssistantSong(separated)).toBe('{title: Prueba}\n\nUno\n\nDos');
+		expect(parseAssistantSong('{title: Prueba}\n\nUno\nDos').body.map((node) => node.text)).toEqual(
+			['Uno\nDos']
+		);
+	});
+	it('retains the relative order of repeated header metadata', () => {
+		const source = '{artist: Uno}\n{title: Primera}\n{artist: Dos}\n{title: Segunda}\n\n[C]Hola';
+		expect(serializeAssistantSong(parseAssistantSong(source))).toBe(source);
+	});
+	it('does not escape directive-shaped text inside a comment', () => {
+		const source = '{title: T}\n\n{comment: {title: Literal}}';
+		expect(serializeAssistantSong(parseAssistantSong(source))).toBe(source);
+		expect(
+			serializeAssistantSong(parseAssistantSong('{title: T}\n\n{comment: \\{title: Literal}}'))
+		).toBe(source);
+	});
+	it('keeps individual transposes until the shared save formatter resolves resets', () => {
+		const source = '{title: T}\n{transpose: 2}\n{transpose: 3}\n{transpose}';
+		const assistantContent = serializeAssistantSong(parseAssistantSong(source));
+		expect(assistantContent).toContain('{transpose: 2}\n\n{transpose: 3}\n\n{transpose}');
+		expect(normalizeSongForSave(assistantContent)).toBe('{title: T}\n\n{transpose: 2}');
 	});
 	it('keeps metadata, nested bis, text, body key/capo and manual directives', () => {
 		const source = [
@@ -211,12 +236,14 @@ describe('assistant ChordPro conversion', () => {
 		expect(reopened.meta[0]).toMatchObject({ name: 'ocasión', value: 'Concierto' });
 	});
 
-	it('escapes directive-like text transparently and combines adjacent transpositions', () => {
+	it('escapes directive-like text transparently and defers transpose merging until save', () => {
 		const song = parseAssistantSong('{title: Prueba}\n\n\\{sov} [C]Hola');
 		expect(song.body[0].text).toBe('{sov} [C]Hola');
 		song.body.push({ ...newAssistantNode('transpose'), value: '2' });
 		song.body.push({ ...newAssistantNode('transpose'), value: '-3' });
-		expect(serializeAssistantSong(song)).toContain('\\{sov} [C]Hola\n\n{transpose: -1}');
+		const serialized = serializeAssistantSong(song);
+		expect(serialized).toContain('\\{sov} [C]Hola\n\n{transpose: 2}\n\n{transpose: -3}');
+		expect(normalizeSongForSave(serialized)).toContain('{transpose: -1}');
 	});
 	it('separates top-level blocks without adding empty Text elements on round-trip', () => {
 		const song = parseAssistantSong('{title: Prueba}\n\n{start_of_verse}\n[C]Uno\n{end_of_verse}');
@@ -243,10 +270,10 @@ describe('assistant ChordPro conversion', () => {
 		expect(
 			normalizeSongForSave('{ns}\n{t: Una}\n{sov}\n{c: Hola}\n{highlight: Más}\n{eov}\n{custom: X}')
 		).toBe(
-			'{title: Una}\n{start_of_verse}\n{comment: Hola}\n{comment: Más}\n{end_of_verse}\n{custom: X}'
+			'{title: Una}\n\n{start_of_verse}\n{comment: Hola}\n{comment: Más}\n{end_of_verse}\n\n{custom: X}'
 		);
 		expect(normalizeSongForSave('{title: Una}\n{transpose: 2}\n{transpose: -3}\n{transpose}')).toBe(
-			'{title: Una}\n{transpose: -1}\n{transpose}'
+			'{title: Una}\n{transpose: 2}'
 		);
 		expect(normalizeSongForSave('{title: Una}\n{new_song toc="false"}\n[C]Hola')).toBe(
 			'{title: Una}\n\n[C]Hola'
