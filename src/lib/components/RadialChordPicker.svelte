@@ -45,6 +45,8 @@
 	let stage = $state(0);
 	let dragging = $state(false);
 	let pointerId = -1;
+	// An opening pointerup can produce a click on the newly shown backdrop.
+	let backdropPointerId: number | null = null;
 	let svg: SVGSVGElement;
 	let noteCenter = $derived(note === null ? -90 : -90 + (note * 360) / 7);
 	let accidentalOffset = $derived(accidental === 'b' ? -60 : accidental === '#' ? 60 : 0);
@@ -220,9 +222,17 @@
 		event.preventDefault();
 		onCancel();
 	}}
-	onclick={(event) => {
-		if (event.target === event.currentTarget) onCancel();
+	onpointerdown={(event) => {
+		backdropPointerId = event.target === event.currentTarget ? event.pointerId : null;
 	}}
+	onpointerup={(event) => {
+		if (event.target !== event.currentTarget) backdropPointerId = null;
+	}}
+	onclick={(event) => {
+		if (event.target === event.currentTarget && backdropPointerId !== null) onCancel();
+		backdropPointerId = null;
+	}}
+	onpointercancel={() => (backdropPointerId = null)}
 >
 	<svg
 		bind:this={svg}
