@@ -15,6 +15,12 @@ export function shortcutCommand(
 export function keyboardShortcuts(node: HTMLElement, options: KeyboardShortcutOptions = {}) {
 	let callbacks = options;
 	function keydown(event: KeyboardEvent) {
+		if (
+			event.target instanceof Element &&
+			event.target.closest('[data-dialog-layer]') &&
+			!node.hasAttribute('data-dialog-layer')
+		)
+			return;
 		const command = shortcutCommand(event);
 		if (command === 'save') {
 			const save = callbacks.onSave ?? (node instanceof HTMLFormElement ? submitForm : undefined);

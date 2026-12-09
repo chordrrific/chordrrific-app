@@ -994,6 +994,9 @@
 				{#if preview.byline}<p class="byline">
 						<HighlightedText text={preview.byline} {query} />
 					</p>{/if}
+				{#if preview.copyright && preferences.copyrightPosition === 'top'}<p class="copyright">
+						<HighlightedText text={preview.copyright} {query} />
+					</p>{/if}
 				{@render chordList('above')}
 				{#each preview.blocks as block, blockIndex (blockIndex)}
 					{#if block.kind === 'section'}
@@ -1077,6 +1080,9 @@
 					{/if}
 				{/each}
 				{@render chordList('below')}
+				{#if preview.copyright && preferences.copyrightPosition === 'bottom'}<p class="copyright">
+						<HighlightedText text={preview.copyright} {query} />
+					</p>{/if}
 			</div>
 		{:else}<p>{t($locale, 'loading')}</p>{/if}
 	</div>

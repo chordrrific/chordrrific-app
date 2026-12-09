@@ -1,0 +1,1289 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import {
+		assistantId,
+		assistantLabelKind,
+		assistantSongLabels,
+		assistantTextWrapperKinds,
+		canReplaceAssistantNode,
+		canWrapAssistantText,
+		metadataFields,
+		newAssistantNode,
+		parseAssistantSong,
+		replaceAssistantNode,
+		serializeAssistantSong,
+		validateAssistantSong,
+		wrapAssistantText,
+		type AssistantKind,
+		type AssistantNode,
+		type AssistantValidationIssue
+	} from '#lib/client/assistant-song.js';
+	import AssistantTextDialog from './AssistantTextDialog.svelte';
+	import AssistantBlockTagDialog from './AssistantBlockTagDialog.svelte';
+	import Icon from './Icon.svelte';
+	import NumericValueControl from './NumericValueControl.svelte';
+	import { locale, t } from '#lib/client/i18n.js';
+	import type { Notation } from '#lib/core/viewer-preferences.js';
+	let {
+		value,
+		onChange,
+		onValidationChange,
+		validationIssues = [],
+		zoom = 100,
+		notation = 'solfege',
+		majorChordExtensions = ['6', '7', 'maj7', '9', 'add9', 'sus4'],
+		minorChordExtensions = ['m6', 'm7', 'm9', 'm11', 'm7b5', 'madd9'],
+		chordPickerOrder = 'accidentals-first',
+		initialMetadataOpen = true,
+		initialBodyOpen = true,
+		initialScrollTop = 0,
+		onAccordionChange,
+		onScroll
+	} = $props<{
+		value: string;
+		onChange: (value: string) => void;
+		onValidationChange?: (issues: AssistantValidationIssue[]) => void;
+		validationIssues?: AssistantValidationIssue[];
+		zoom?: number;
+		notation?: Notation;
+		majorChordExtensions?: string[];
+		minorChordExtensions?: string[];
+		chordPickerOrder?: import('#lib/core/user-preferences.js').ChordPickerOrder;
+		initialMetadataOpen?: boolean;
+		initialBodyOpen?: boolean;
+		initialScrollTop?: number;
+		onAccordionChange?: (metadataOpen: boolean, bodyOpen: boolean) => void;
+		onScroll?: (scrollTop: number) => void;
+	}>();
+	function initialSong() {
+		return parseAssistantSong(value);
+	}
+	function initialAccordionState() {
+		return { metadata: initialMetadataOpen, body: initialBodyOpen };
+	}
+	let song = $state(initialSong());
+	let editing = $state<AssistantNode | null>(null);
+	let labeling = $state<AssistantNode | null>(null);
+	let dragging = $state<string | null>(null);
+	let dropTarget = $state<string | null>(null);
+	let addMenu = $state<string | null>(null);
+	let typeMenu = $state<string | null>(null);
+	let songLabels = $derived(assistantSongLabels(song));
+	let metadataOpen = $state(initialAccordionState().metadata);
+	let bodyOpen = $state(initialAccordionState().body);
+	let pointerDrag: { id: string; pointerId: number } | null = null;
+	let dragPointer: { x: number; y: number } | null = null;
+	let scrollFrame: number | null = null;
+	let editorViewport: HTMLDivElement;
+	onMount(() => {
+		editorViewport.scrollTop = initialScrollTop;
+		onValidationChange?.(validateAssistantSong(song));
+		return () => {
+			if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+		};
+	});
+	const labelsEs: Record<AssistantKind, string> = {
+		text: 'Texto',
+		chorus: 'Estribillo',
+		'chorus-reference': 'Repetición de estribillo',
+		verse: 'Verso',
+		bridge: 'Puente',
+		comment: 'Comentario',
+		transpose: 'Transposición',
+		bis: 'Bis',
+		key: 'Tonalidad',
+		capo: 'Cejilla',
+		manual: 'Directiva manual'
+	};
+	const labelsEn: Record<AssistantKind, string> = {
+		text: 'Text',
+		chorus: 'Chorus',
+		'chorus-reference': 'Repeat chorus',
+		verse: 'Verse',
+		bridge: 'Bridge',
+		comment: 'Comment',
+		transpose: 'Transpose',
+		bis: 'Bis',
+		key: 'Key',
+		capo: 'Capo',
+		manual: 'Manual directive'
+	};
+	let labels = $derived($locale === 'es' ? labelsEs : labelsEn);
+	let ui = $derived(
+		$locale === 'es'
+			? {
+					add: 'Añadir aquí',
+					drag: 'Arrastrar para ordenar',
+					empty: 'Sin texto',
+					edit: 'Editar texto',
+					style: 'Estilo del comentario',
+					normal: 'Normal',
+					italic: 'Cursiva',
+					box: 'Caja',
+					label: 'Etiqueta',
+					repeat: 'Repeticiones',
+					delete: 'Eliminar',
+					metadata: 'Metadatos',
+					body: 'Cuerpo',
+					name: 'Nombre',
+					value: 'Valor',
+					addMeta: '＋ Añadir meta',
+					changeType: 'Cambiar tipo de elemento',
+					wrapText: 'Envolver texto',
+					chooseLabel: 'Elegir etiqueta'
+				}
+			: {
+					add: 'Add here',
+					drag: 'Drag to reorder',
+					empty: 'No text',
+					edit: 'Edit text',
+					style: 'Comment style',
+					normal: 'Normal',
+					italic: 'Italic',
+					box: 'Box',
+					label: 'Label',
+					repeat: 'Repeats',
+					delete: 'Delete',
+					metadata: 'Metadata',
+					body: 'Body',
+					name: 'Name',
+					value: 'Value',
+					addMeta: '＋ Add meta',
+					changeType: 'Change element type',
+					wrapText: 'Wrap text',
+					chooseLabel: 'Choose label'
+				}
+	);
+	function changed() {
+		onChange(serializeAssistantSong(song));
+		onValidationChange?.(validateAssistantSong(song));
+	}
+	function numericValue(raw: string | undefined): number | null {
+		const parsed = Number(raw);
+		return raw?.trim() && Number.isFinite(parsed) ? parsed : null;
+	}
+	function allowed(kind: AssistantKind, parent: AssistantKind | null, bisDepth: number): boolean {
+		if (kind === 'manual') return parent === null;
+		if (parent === null) return true;
+		if (parent === 'comment') return kind === 'text';
+		if (parent === 'bis' || parent === 'verse' || parent === 'chorus' || parent === 'bridge')
+			return kind === 'text' || (kind === 'bis' && bisDepth < 2);
+		return false;
+	}
+	function add(list: AssistantNode[], index: number, kind: AssistantKind) {
+		list.splice(index, 0, newAssistantNode(kind));
+		changed();
+	}
+	function changeType(
+		list: AssistantNode[],
+		index: number,
+		kind: AssistantKind,
+		parent: AssistantKind | null,
+		bisDepth: number
+	) {
+		const node = list[index];
+		if (!node || !canReplaceAssistantNode(node, kind, parent, bisDepth, list)) return;
+		list[index] = replaceAssistantNode(node, kind);
+		typeMenu = null;
+		changed();
+	}
+	function wrapText(
+		list: AssistantNode[],
+		index: number,
+		kind: (typeof assistantTextWrapperKinds)[number],
+		parent: AssistantKind | null,
+		bisDepth: number
+	) {
+		const node = list[index];
+		if (!node || !canWrapAssistantText(node, kind, parent, bisDepth)) return;
+		list[index] = wrapAssistantText(node, kind);
+		typeMenu = null;
+		changed();
+	}
+	function textCardClick(element: HTMLElement, initialNode: AssistantNode) {
+		let currentNode = initialNode;
+		function click(event: MouseEvent) {
+			if (currentNode.kind !== 'text' || !window.matchMedia('(max-width: 550px)').matches) return;
+			if (
+				event.target instanceof Element &&
+				event.target.closest('button, a, input, select, textarea, .assistant-text-icon')
+			)
+				return;
+			editing = currentNode;
+		}
+		element.addEventListener('click', click);
+		return {
+			update(node: AssistantNode) {
+				currentNode = node;
+			},
+			destroy() {
+				element.removeEventListener('click', click);
+			}
+		};
+	}
+	function remove(list: AssistantNode[], index: number) {
+		list.splice(index, 1);
+		changed();
+	}
+	const slotKey = (parentId: string | null, index: number) => `${parentId ?? 'root'}:${index}`;
+	function slotAtPoint(x: number, y: number): HTMLElement | null {
+		const hit = document
+			.elementFromPoint(x, y)
+			?.closest<HTMLElement>('.assistant-add-slot, .assistant-node');
+		if (!hit) return null;
+		if (hit.classList.contains('assistant-add-slot')) return hit;
+		const rect = hit.getBoundingClientRect();
+		return (
+			y < rect.top + rect.height / 2 ? hit.previousElementSibling : hit.nextElementSibling
+		) as HTMLElement | null;
+	}
+	function slotContext(
+		parentId: string | null
+	): { list: AssistantNode[]; parent: AssistantKind | null; bisDepth: number } | null {
+		if (!parentId) return { list: song.body, parent: null, bisDepth: 0 };
+		function visit(
+			list: AssistantNode[],
+			depth: number
+		): { list: AssistantNode[]; parent: AssistantKind; bisDepth: number } | null {
+			for (const node of list) {
+				if (!node.children) continue;
+				const childDepth = depth + (node.kind === 'bis' ? 1 : 0);
+				if (node.id === parentId)
+					return { list: node.children, parent: node.kind, bisDepth: childDepth };
+				const found = visit(node.children, childDepth);
+				if (found) return found;
+			}
+			return null;
+		}
+		return visit(song.body, 0);
+	}
+	function pointerSlot(event: PointerEvent): HTMLElement | null {
+		const slot = slotAtPoint(event.clientX, event.clientY);
+		return slot?.classList.contains('assistant-add-slot') ? slot : null;
+	}
+	function canMoveToSlot(id: string, slot: HTMLElement): boolean {
+		const context = slotContext(slot.dataset.parentId || null);
+		if (!context) return false;
+		const node = find(song.body, id);
+		const source = origin(song.body, id);
+		if (
+			!node ||
+			!source ||
+			!(node.kind === 'manual'
+				? context.parent === null || source.list === context.list
+				: allowed(node.kind, context.parent, context.bisDepth)) ||
+			isDescendantList(node, context.list) ||
+			context.bisDepth + bisDepthOf(node) > 2
+		)
+			return false;
+		return true;
+	}
+	function updatePointerTarget(x: number, y: number) {
+		const slot = slotAtPoint(x, y);
+		if (
+			slot?.classList.contains('assistant-add-slot') &&
+			pointerDrag &&
+			canMoveToSlot(pointerDrag.id, slot)
+		)
+			dropTarget = slotKey(slot.dataset.parentId || null, Number(slot.dataset.index));
+		else dropTarget = null;
+	}
+	function autoScrollDrag() {
+		if (!pointerDrag || !dragPointer) return;
+		const { x, y } = dragPointer;
+		const rect = editorViewport.getBoundingClientRect();
+		const speed = y < rect.top + 55 ? -10 : y > rect.bottom - 55 ? 10 : 0;
+		if (speed && x >= rect.left && x <= rect.right) {
+			editorViewport.scrollTop += speed;
+			updatePointerTarget(x, y);
+		}
+		scrollFrame = requestAnimationFrame(autoScrollDrag);
+	}
+	function cancelPointerDrag() {
+		if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+		scrollFrame = null;
+		pointerDrag = null;
+		dragPointer = null;
+		dragging = null;
+		dropTarget = null;
+	}
+	function endPointerDrag(event: PointerEvent) {
+		if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
+		const slot = pointerSlot(event);
+		if (slot && canMoveToSlot(pointerDrag.id, slot)) moveToSlot(pointerDrag.id, slot);
+		cancelPointerDrag();
+	}
+	function moveToSlot(id: string, slot: HTMLElement) {
+		const parentId = slot.dataset.parentId || null;
+		const context = slotContext(parentId);
+		if (!context) return;
+		const index = Number(slot.dataset.index);
+		moveNode(id, context.list, index, context.parent, context.bisDepth);
+	}
+	function isDescendantList(node: AssistantNode, list: AssistantNode[]): boolean {
+		return (
+			node.children === list ||
+			(node.children?.some((child) => isDescendantList(child, list)) ?? false)
+		);
+	}
+	function take(list: AssistantNode[], id: string): AssistantNode | null {
+		const at = list.findIndex((node) => node.id === id);
+		if (at >= 0) return list.splice(at, 1)[0];
+		for (const node of list) {
+			if (node.children) {
+				const result = take(node.children, id);
+				if (result) return result;
+			}
+		}
+		return null;
+	}
+	function find(list: AssistantNode[], id: string): AssistantNode | null {
+		for (const node of list) {
+			if (node.id === id) return node;
+			if (node.children) {
+				const result = find(node.children, id);
+				if (result) return result;
+			}
+		}
+		return null;
+	}
+	function origin(
+		list: AssistantNode[],
+		id: string,
+		parent: AssistantKind | null = null
+	): { list: AssistantNode[]; parent: AssistantKind | null } | null {
+		if (list.some((node) => node.id === id)) return { list, parent };
+		for (const node of list) {
+			if (node.children) {
+				const result = origin(node.children, id, node.kind);
+				if (result) return result;
+			}
+		}
+		return null;
+	}
+	function bisDepthOf(node: AssistantNode): number {
+		return (node.kind === 'bis' ? 1 : 0) + Math.max(0, ...(node.children ?? []).map(bisDepthOf));
+	}
+	function isCommentText(id: string, list: AssistantNode[] = song.body): boolean {
+		return list.some(
+			(node) =>
+				(node.kind === 'comment' && node.children?.some((child) => child.id === id)) ||
+				(node.children ? isCommentText(id, node.children) : false)
+		);
+	}
+	function moveNode(
+		id: string,
+		list: AssistantNode[],
+		index: number,
+		parent: AssistantKind | null,
+		bisDepth: number
+	) {
+		const node = find(song.body, id);
+		const source = origin(song.body, id);
+		if (
+			!node ||
+			!source ||
+			!(node.kind === 'manual'
+				? parent === null || source.list === list
+				: allowed(node.kind, parent, bisDepth)) ||
+			isDescendantList(node, list) ||
+			bisDepth + bisDepthOf(node) > 2
+		)
+			return;
+		const oldIndex = list.findIndex((item) => item.id === id);
+		const moved = take(song.body, id);
+		if (!moved) return;
+		list.splice(oldIndex >= 0 && oldIndex < index ? index - 1 : index, 0, moved);
+		dragging = null;
+		dropTarget = null;
+		changed();
+	}
+</script>
+
+{#snippet addSlot(
+	list: AssistantNode[],
+	index: number,
+	parent: AssistantKind | null,
+	bisDepth: number,
+	parentId: string | null
+)}
+	{#if parent !== 'comment' || list.length === 0}
+		<div
+			class="assistant-add-slot"
+			class:drop-target={dropTarget === slotKey(parentId, index)}
+			data-parent-id={parentId ?? ''}
+			data-index={index}
+			role="group"
+		>
+			<button
+				type="button"
+				class="assistant-add-trigger"
+				aria-label={ui.add}
+				aria-expanded={addMenu === slotKey(parentId, index)}
+				onclick={() =>
+					(addMenu = addMenu === slotKey(parentId, index) ? null : slotKey(parentId, index))}
+			>
+				<Icon name="plus" size={17} />
+			</button>
+			{#if addMenu === slotKey(parentId, index)}
+				<div class="assistant-add-menu">
+					{#each Object.entries(labels) as [kind, label] (kind)}
+						{#if kind !== 'manual' && allowed(kind as AssistantKind, parent, bisDepth)}
+							<button
+								type="button"
+								onclick={() => {
+									add(list, index, kind as AssistantKind);
+									addMenu = null;
+								}}
+							>
+								{label}
+							</button>
+						{/if}
+					{/each}
+				</div>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet renderNodes(
+	list: AssistantNode[],
+	parent: AssistantKind | null,
+	bisDepth: number,
+	parentId: string | null
+)}
+	{#each list as node, index (node.id)}
+		{@render addSlot(list, index, parent, bisDepth, parentId)}
+		<div
+			class="assistant-node"
+			class:dragging={dragging === node.id}
+			class:invalid={validationIssues.some(
+				(issue: AssistantValidationIssue) => issue.id === node.id
+			)}
+			use:textCardClick={node}
+		>
+			<div class="assistant-node-head">
+				<button
+					type="button"
+					class="assistant-drag"
+					onpointerdown={(event) => {
+						if (event.button !== 0) return;
+						event.preventDefault();
+						pointerDrag = { id: node.id, pointerId: event.pointerId };
+						dragPointer = { x: event.clientX, y: event.clientY };
+						dragging = node.id;
+						event.currentTarget.setPointerCapture(event.pointerId);
+						scrollFrame = requestAnimationFrame(autoScrollDrag);
+					}}
+					onpointermove={(event) => {
+						if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
+						dragPointer = { x: event.clientX, y: event.clientY };
+						updatePointerTarget(event.clientX, event.clientY);
+					}}
+					onpointerup={endPointerDrag}
+					onpointercancel={cancelPointerDrag}
+					title={ui.drag}
+					aria-label={`${ui.drag}: ${labels[node.kind]}`}
+				>
+					<Icon name="grip" size={20} />
+				</button>
+				<div class="assistant-node-content">
+					<div
+						class="assistant-heading"
+						class:text-heading={node.kind === 'text'}
+						class:bis-heading={node.kind === 'bis'}
+						class:transpose-heading={node.kind === 'transpose'}
+					>
+						{#if node.kind === 'text'}
+							<div class="assistant-type-control assistant-text-icon">
+								{#if assistantTextWrapperKinds.some( (kind) => canWrapAssistantText(node, kind, parent, bisDepth) )}
+									<button
+										type="button"
+										class="assistant-node-title"
+										title={ui.wrapText}
+										aria-label={ui.wrapText}
+										aria-expanded={typeMenu === node.id}
+										onclick={() => {
+											typeMenu = typeMenu === node.id ? null : node.id;
+											addMenu = null;
+										}}
+									>
+										<Icon name="document" size={18} />
+									</button>
+									{#if typeMenu === node.id}<div class="assistant-add-menu assistant-type-menu">
+											{#each assistantTextWrapperKinds as kind (kind)}
+												{#if canWrapAssistantText(node, kind, parent, bisDepth)}
+													<button
+														type="button"
+														onclick={() => wrapText(list, index, kind, parent, bisDepth)}
+													>
+														{labels[kind]}
+													</button>
+												{/if}
+											{/each}
+										</div>{/if}
+								{:else}<span class="assistant-node-title">
+										<Icon name="document" size={18} />
+									</span>{/if}
+							</div>
+						{:else if node.kind === 'manual'}
+							<strong class="assistant-node-title">{`{${node.name}}`}</strong>
+						{:else if Object.entries(labels).some(([kind]) => kind !== node.kind && canReplaceAssistantNode(node, kind as AssistantKind, parent, bisDepth, list))}
+							<div class="assistant-type-control">
+								<button
+									type="button"
+									class="assistant-node-title"
+									title={ui.changeType}
+									aria-label={`${ui.changeType}: ${labels[node.kind]}`}
+									aria-expanded={typeMenu === node.id}
+									onclick={() => {
+										typeMenu = typeMenu === node.id ? null : node.id;
+										addMenu = null;
+									}}
+								>
+									{labels[node.kind]}
+								</button>
+								{#if typeMenu === node.id}<div class="assistant-add-menu assistant-type-menu">
+										{#each Object.entries(labels) as [kind, label] (kind)}
+											{#if kind !== node.kind && canReplaceAssistantNode(node, kind as AssistantKind, parent, bisDepth, list)}
+												<button
+													type="button"
+													onclick={() =>
+														changeType(list, index, kind as AssistantKind, parent, bisDepth)}
+												>
+													{label}
+												</button>
+											{/if}
+										{/each}
+									</div>{/if}
+							</div>
+						{:else}<strong class="assistant-node-title">{labels[node.kind]}</strong>{/if}
+						{#if assistantLabelKind(node.kind)}
+							<button
+								type="button"
+								class:tag-chip={Boolean(node.label)}
+								class:assistant-label-icon={!node.label}
+								class="assistant-label-trigger"
+								title={node.label || ui.chooseLabel}
+								aria-label={`${ui.chooseLabel}: ${node.label || labels[node.kind]}`}
+								onclick={() => (labeling = node)}
+							>
+								{#if node.label}<span>{node.label}</span>{:else}<Icon name="tag" size={17} />{/if}
+							</button>
+						{/if}
+					</div>
+					{#if node.kind === 'text'}
+						<button
+							type="button"
+							class="assistant-excerpt"
+							title={ui.edit}
+							onclick={() => (editing = node)}
+						>
+							{node.text?.replace(/\s+/g, ' ').trim() || ui.empty}
+						</button>
+					{:else if node.kind === 'comment'}
+						<div class="assistant-comment-style" role="group" aria-label={ui.style}>
+							<button
+								type="button"
+								title={ui.italic}
+								aria-label={ui.italic}
+								class:active={node.style === 'italic'}
+								aria-pressed={node.style === 'italic'}
+								onclick={() => {
+									node.style = node.style === 'italic' ? 'normal' : 'italic';
+									changed();
+								}}
+							>
+								<span class="assistant-style-name">{ui.italic}</span><span
+									class="assistant-style-icon italic"
+									aria-hidden="true"
+								>
+									𝑰
+								</span>
+							</button>
+							<button
+								type="button"
+								title={ui.box}
+								aria-label={ui.box}
+								class:active={node.style === 'box'}
+								aria-pressed={node.style === 'box'}
+								onclick={() => {
+									node.style = node.style === 'box' ? 'normal' : 'box';
+									changed();
+								}}
+							>
+								<span class="assistant-style-name">{ui.box}</span><span
+									class="assistant-style-icon"
+									aria-hidden="true"
+								>
+									<Icon name="box" size={18} />
+								</span>
+							</button>
+						</div>
+					{:else if node.kind === 'transpose'}
+						<NumericValueControl
+							value={numericValue(node.value)}
+							min={-12}
+							max={12}
+							nullable
+							nullText="-"
+							label={labels.transpose}
+							onChange={(value) => {
+								node.value = value === null ? '' : String(value);
+								changed();
+							}}
+						/>
+					{:else if node.kind === 'capo'}
+						<input
+							type="range"
+							min="0"
+							max="24"
+							value={node.value || '0'}
+							oninput={(event) => {
+								node.value = event.currentTarget.value;
+								changed();
+							}}
+							aria-label="Cejilla"
+						/>
+						<output>{node.value || 0}</output>
+					{:else if node.kind === 'bis'}
+						<NumericValueControl
+							value={numericValue(node.repeat)}
+							min={2}
+							max={99}
+							nullable
+							nullText="-"
+							label={ui.repeat}
+							onChange={(value) => {
+								node.repeat = value === null ? '' : String(value);
+								changed();
+							}}
+						/>
+					{:else if node.kind === 'key'}
+						<input
+							type="text"
+							aria-label="Tonalidad"
+							value={node.value}
+							oninput={(event) => {
+								node.value = event.currentTarget.value;
+								changed();
+							}}
+						/>
+					{/if}
+					<button
+						type="button"
+						class="icon-button danger assistant-delete"
+						title={ui.delete}
+						aria-label={`${ui.delete}: ${labels[node.kind]}`}
+						onclick={() => remove(list, index)}
+					>
+						<Icon name="trash" size={18} />
+					</button>
+				</div>
+			</div>
+			{#if node.children}
+				<div class="assistant-children">
+					{@render renderNodes(
+						node.children,
+						node.kind,
+						node.kind === 'bis' ? bisDepth + 1 : bisDepth,
+						node.id
+					)}
+				</div>
+			{/if}
+		</div>
+	{/each}
+	{@render addSlot(list, list.length, parent, bisDepth, parentId)}
+{/snippet}
+
+<svelte:window
+	onclick={(event) => {
+		if (!(event.target as Element)?.closest('.assistant-add-slot')) addMenu = null;
+		if (!(event.target as Element)?.closest('.assistant-type-control')) typeMenu = null;
+	}}
+/>
+<div
+	class="assistant-song-editor"
+	bind:this={editorViewport}
+	onscroll={(event) => onScroll?.(event.currentTarget.scrollTop)}
+>
+	<section class="assistant-accordion">
+		<div class="assistant-accordion-header">
+			<button
+				type="button"
+				class="assistant-accordion-toggle"
+				aria-expanded={metadataOpen}
+				onclick={() => {
+					metadataOpen = !metadataOpen;
+					onAccordionChange?.(metadataOpen, bodyOpen);
+				}}
+			>
+				<Icon name="chevron" size={18} />{ui.metadata}
+			</button>
+		</div>
+		{#if metadataOpen}
+			<div class="assistant-metadata">
+				{#each metadataFields as field (field)}
+					<label>
+						<span>{t($locale, field)}</span>
+						{#if field === 'capo'}
+							<div class="assistant-range">
+								<input
+									type="range"
+									min="0"
+									max="24"
+									value={song.metadata.capo || '0'}
+									oninput={(event) => {
+										song.metadata.capo =
+											event.currentTarget.value === '0' ? '' : event.currentTarget.value;
+										changed();
+									}}
+								/><output>{song.metadata.capo || 0}</output>
+							</div>
+						{:else if field === 'year'}
+							<input
+								type="text"
+								inputmode="numeric"
+								pattern="[0-9]{4}"
+								maxlength="4"
+								value={song.metadata.year}
+								oninput={(event) => {
+									song.metadata.year = event.currentTarget.value;
+									changed();
+								}}
+							/>
+						{:else}
+							<input
+								type="text"
+								value={song.metadata[field]}
+								oninput={(event) => {
+									song.metadata[field] = event.currentTarget.value;
+									changed();
+								}}
+							/>
+						{/if}
+					</label>
+				{/each}
+				<div class="assistant-meta-list">
+					<strong>Meta</strong>
+					{#each song.meta as item, index (item.id)}
+						<div class="assistant-meta-row">
+							<input
+								type="text"
+								placeholder={ui.name}
+								aria-label={`${ui.name} meta`}
+								value={item.name}
+								oninput={(event) => {
+									item.name = event.currentTarget.value;
+									changed();
+								}}
+							/><input
+								type="text"
+								placeholder={ui.value}
+								aria-label={`${ui.value} meta`}
+								value={item.value}
+								oninput={(event) => {
+									item.value = event.currentTarget.value;
+									changed();
+								}}
+							/><button
+								type="button"
+								class="icon-button danger"
+								aria-label={`${ui.delete} meta`}
+								onclick={() => {
+									song.meta.splice(index, 1);
+									changed();
+								}}
+							>
+								<Icon name="trash" size={18} />
+							</button>
+						</div>
+					{/each}
+					<button
+						type="button"
+						onclick={() => {
+							song.meta.push({ id: assistantId(), name: '', value: '' });
+							changed();
+						}}
+					>
+						{ui.addMeta}
+					</button>
+				</div>
+			</div>
+		{/if}
+	</section>
+	<section class="assistant-accordion">
+		<div class="assistant-accordion-header">
+			<button
+				type="button"
+				class="assistant-accordion-toggle"
+				aria-expanded={bodyOpen}
+				onclick={() => {
+					bodyOpen = !bodyOpen;
+					onAccordionChange?.(metadataOpen, bodyOpen);
+				}}
+			>
+				<Icon name="chevron" size={18} />{ui.body}
+			</button>
+		</div>
+		{#if bodyOpen}<div class="assistant-body" role="group" aria-label={ui.body}>
+				{@render renderNodes(song.body, null, 0, null)}
+			</div>{/if}
+	</section>
+</div>
+{#if editing}
+	<AssistantTextDialog
+		value={editing.text ?? ''}
+		{zoom}
+		{notation}
+		{majorChordExtensions}
+		{minorChordExtensions}
+		{chordPickerOrder}
+		songKey={song.metadata.key}
+		singleLine={isCommentText(editing.id)}
+		onCancel={() => (editing = null)}
+		onSave={(value) => {
+			if (editing)
+				editing.text = isCommentText(editing.id) ? value.replace(/\s*\n\s*/g, ' ') : value;
+			editing = null;
+			changed();
+		}}
+	/>
+{/if}
+{#if labeling}
+	<AssistantBlockTagDialog
+		options={songLabels}
+		selected={labeling.label ?? ''}
+		onClose={() => (labeling = null)}
+		onClear={() => {
+			if (labeling) labeling.label = '';
+			changed();
+		}}
+		onSelect={(label) => {
+			if (labeling) labeling.label = label;
+			labeling = null;
+			changed();
+		}}
+	/>
+{/if}
+
+<style>
+	.assistant-song-editor {
+		display: grid;
+		align-content: start;
+		gap: 0.75rem;
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+	}
+	.assistant-accordion {
+		min-width: 0;
+	}
+	.assistant-accordion-header {
+		display: flex;
+		align-items: center;
+		padding: 0.35rem 0.5rem;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		background: var(--soft);
+	}
+	.assistant-accordion-toggle {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--ink);
+		text-align: left;
+		font-weight: 700;
+	}
+	.assistant-accordion-toggle:hover {
+		background: transparent;
+	}
+	.assistant-accordion-toggle[aria-expanded='false'] :global(svg) {
+		transform: rotate(-90deg);
+	}
+	.assistant-metadata,
+	.assistant-body {
+		min-width: 0;
+		padding: 0.75rem 0.5rem 0;
+	}
+	.assistant-metadata {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+		gap: 0.7rem;
+	}
+	.assistant-metadata label {
+		display: grid;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+	.assistant-metadata label span {
+		font-size: 0.85em;
+		font-weight: 600;
+	}
+	.assistant-metadata input,
+	.assistant-node input {
+		min-width: 0;
+		width: 100%;
+		max-width: 100%;
+	}
+	.assistant-range {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+	}
+	.assistant-range input[type='range'] {
+		flex: 1;
+		min-width: 0;
+	}
+	.assistant-range output {
+		flex: none;
+		min-width: 2ch;
+		text-align: right;
+	}
+	.assistant-range input[type='range'],
+	.assistant-node input[type='range'] {
+		accent-color: var(--accent);
+	}
+	.assistant-range output {
+		font-variant-numeric: tabular-nums;
+		font-weight: 700;
+	}
+	.assistant-comment-style {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+	.assistant-comment-style button {
+		padding: 0.3rem 0.6rem;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		background: var(--surface);
+	}
+	.assistant-style-icon {
+		display: none;
+	}
+	.assistant-comment-style button.active {
+		border-color: var(--accent);
+		background: var(--soft);
+		color: var(--accent);
+		font-weight: 700;
+	}
+	.assistant-meta-list {
+		grid-column: 1 / -1;
+		display: grid;
+		gap: 0.4rem;
+		min-width: 0;
+	}
+	.assistant-meta-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+		gap: 0.4rem;
+		min-width: 0;
+	}
+	.assistant-add-slot {
+		position: relative;
+		min-height: 2rem;
+		width: 100%;
+		min-width: 0;
+		border-radius: 0.5rem;
+	}
+	.assistant-add-slot:hover,
+	.assistant-add-slot.drop-target {
+		background: var(--soft);
+	}
+	.assistant-add-slot.drop-target {
+		outline: 2px dashed var(--accent);
+		outline-offset: -2px;
+	}
+	.assistant-add-trigger {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		min-height: 2rem;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--accent);
+	}
+	.assistant-add-trigger:hover {
+		background: transparent;
+	}
+	.assistant-add-menu {
+		position: absolute;
+		z-index: 20;
+		left: 0;
+		top: calc(100% + 0.2rem);
+		width: min(16rem, 100%);
+		max-height: min(22rem, 55dvh);
+		overflow-y: auto;
+		padding: 0.35rem;
+		border: 1px solid var(--border);
+		border-radius: 0.65rem;
+		background: var(--surface);
+		box-shadow: 0 12px 35px #0003;
+	}
+	.assistant-add-menu button {
+		display: block;
+		width: 100%;
+		padding: 0.55rem 0.7rem;
+		border: 0;
+		border-radius: 0.4rem;
+		background: transparent;
+		color: var(--ink);
+		text-align: left;
+		font-weight: 500;
+	}
+	.assistant-add-menu button:hover {
+		background: var(--soft);
+		color: var(--accent);
+	}
+	.assistant-node {
+		position: relative;
+		min-width: 0;
+		border: 1px solid var(--border);
+		border-radius: 0.8rem;
+		background: var(--surface);
+		box-shadow: 0 3px 14px #0000000b;
+		transition:
+			box-shadow 0.15s,
+			opacity 0.15s;
+	}
+	.assistant-node:hover {
+		box-shadow: 0 8px 24px #00000018;
+	}
+	.assistant-node.dragging {
+		opacity: 0.55;
+	}
+	.assistant-node.invalid {
+		border-color: var(--danger);
+		box-shadow: inset 0 0 0 1px var(--danger);
+	}
+	.assistant-node-head {
+		display: flex;
+		align-items: center;
+		min-height: 3.25rem;
+		padding-left: 2rem;
+		min-width: 0;
+	}
+	.assistant-node-content {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		min-width: 0;
+		padding: 0.4rem 0.55rem;
+	}
+	.assistant-heading {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		min-width: 0;
+		max-width: 100%;
+	}
+	.assistant-type-control {
+		position: static;
+		min-width: 0;
+		flex: 0 1 auto;
+	}
+	.assistant-node-title {
+		display: block;
+		min-width: 0;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+		font-weight: 700;
+	}
+	button.assistant-node-title {
+		border: 0;
+		padding: 0.15rem 0.2rem;
+		background: transparent;
+		color: var(--ink);
+		text-align: left;
+	}
+	button.assistant-node-title:hover {
+		background: var(--soft);
+		color: var(--accent);
+	}
+	.assistant-type-menu {
+		left: 2rem;
+		top: 2.6rem;
+		width: min(16rem, calc(100% - 2.5rem));
+	}
+	.assistant-label-trigger {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: 0 1 auto;
+		min-width: 0;
+		max-width: min(15rem, 45vw);
+		border: 0;
+	}
+	.assistant-label-trigger span {
+		display: block;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.assistant-label-trigger.assistant-label-icon {
+		width: 2rem;
+		height: 2rem;
+		padding: 0;
+		background: transparent;
+		color: var(--accent);
+	}
+	.assistant-label-trigger:hover {
+		outline: 1px solid var(--accent);
+	}
+	.assistant-node-head strong {
+		min-width: 0;
+		color: var(--ink);
+		overflow-wrap: anywhere;
+	}
+	.assistant-node-head input {
+		flex: 1;
+	}
+	.assistant-node-content:has(.text-heading) {
+		flex-wrap: nowrap;
+	}
+	.assistant-node-content:has(.bis-heading) {
+		flex-wrap: nowrap;
+	}
+	.assistant-node-content:has(.transpose-heading) {
+		flex-wrap: nowrap;
+	}
+	.assistant-node-head input[type='range'] {
+		max-width: 9rem;
+	}
+	.assistant-excerpt {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		flex: 1;
+		min-width: 0;
+		padding: 0.2rem;
+		border: 0;
+		background: transparent;
+		text-align: left;
+		color: var(--muted);
+	}
+	.assistant-excerpt:hover {
+		color: var(--accent);
+		background: var(--soft);
+	}
+	.assistant-drag {
+		position: absolute;
+		inset: 0 auto 0 0;
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		padding: 0;
+		border: 0;
+		border-right: 1px solid var(--border);
+		border-radius: 0.8rem 0 0 0.8rem;
+		background: transparent;
+		cursor: grab;
+		color: var(--muted);
+		touch-action: none;
+	}
+	.assistant-drag:hover,
+	.assistant-drag:focus-visible {
+		background: var(--soft);
+		color: var(--accent);
+	}
+	.assistant-drag:active {
+		cursor: grabbing;
+	}
+	.assistant-delete {
+		margin-left: auto;
+	}
+	.assistant-children {
+		margin: 0 0.4rem 0.4rem 2.4rem;
+		padding-left: 0.5rem;
+		border-left: 2px solid var(--border);
+		min-width: 0;
+	}
+	@media (max-width: 550px) {
+		.assistant-type-menu {
+			top: 2.2rem;
+		}
+		.assistant-add-slot,
+		.assistant-add-trigger {
+			min-height: 1.4rem;
+		}
+		.assistant-node-head {
+			min-height: 2.5rem;
+		}
+		.assistant-node-content {
+			gap: 0.2rem 0.35rem;
+			position: relative;
+			padding: 0.25rem 2.6rem 0.25rem 0.4rem;
+		}
+		.assistant-heading {
+			width: 100%;
+		}
+		.assistant-heading.text-heading {
+			width: auto;
+			flex: none;
+		}
+		.assistant-heading.bis-heading {
+			width: auto;
+			flex: 1 1 auto;
+		}
+		.assistant-heading.transpose-heading {
+			width: auto;
+			flex: 1 1 auto;
+		}
+		.assistant-node-title {
+			line-height: 1.2;
+		}
+		.assistant-delete {
+			position: absolute;
+			top: 0.2rem;
+			right: 0.2rem;
+		}
+		.assistant-excerpt {
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			flex-basis: 0;
+			line-height: 1.3;
+		}
+		.assistant-node:has(.assistant-excerpt) {
+			cursor: pointer;
+		}
+		.assistant-comment-style button {
+			width: 2rem;
+			height: 2rem;
+			padding: 0;
+			display: grid;
+			place-items: center;
+		}
+		.assistant-style-name {
+			display: none;
+		}
+		.assistant-style-icon {
+			display: grid;
+			place-items: center;
+		}
+		.assistant-style-icon.italic {
+			font:
+				italic 800 1.2rem Georgia,
+				serif;
+		}
+		.assistant-node-content > input:not([type='range']) {
+			flex-basis: 100%;
+		}
+		.assistant-children {
+			margin-left: 2.1rem;
+			padding-left: 0.35rem;
+		}
+		.assistant-meta-row {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+		}
+	}
+</style>

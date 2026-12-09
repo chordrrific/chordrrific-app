@@ -12,15 +12,29 @@ import {
 } from './chordpro-language.js';
 
 describe('ChordPro editor language', () => {
-	it('offers canonical directive names, including all documented environments and custom bis', () => {
+	it('offers only supported canonical directive names', () => {
 		expect(directiveNames('verse', null)).toEqual(['start_of_verse', 'end_of_verse']);
-		expect(directiveNames('', null, true)).toContain('start_of_abc');
+		expect(directiveNames('', null, true)).not.toContain('start_of_abc');
 		expect(directiveNames('', null, true)).toContain('x_chordrrific_start_of_bis');
 		expect(directiveNames('', null)).not.toContain('t');
+		for (const removed of [
+			'new_song',
+			'time',
+			'tempo',
+			'duration',
+			'arranger',
+			'highlight',
+			'image',
+			'define',
+			'chord',
+			'start_of_tab',
+			'chordfont'
+		])
+			expect(directiveNames('', null)).not.toContain(removed);
 		expect(directiveNames('', null)).not.toContain('tag');
 		expect(directiveNames('tag', null)).not.toContain('tag');
-		expect(directiveNames('start_of_refrain', null)).toContain('start_of_refrain');
-		expect(directiveNames('start_of_verse-alto', null)).toContain('start_of_verse-alto');
+		expect(directiveNames('start_of_refrain', null)).not.toContain('start_of_refrain');
+		expect(directiveNames('start_of_verse-alto', null)).not.toContain('start_of_verse-alto');
 	});
 
 	it('inserts matching environment tags and a Tab destination', () => {

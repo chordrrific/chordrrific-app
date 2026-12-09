@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { locale, t } from '#lib/client/i18n.js';
-	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
+	import AppDialog from './AppDialog.svelte';
 
 	let {
 		message,
@@ -19,35 +19,15 @@
 		onLeave: () => void | Promise<void>;
 		onSave: () => void | Promise<void>;
 	}>();
-
-	function openDialog(node: HTMLDialogElement) {
-		node.showModal();
-		node.querySelector<HTMLButtonElement>('button')?.focus();
-		return {
-			destroy() {
-				if (node.open) node.close();
-			}
-		};
-	}
 </script>
 
-<dialog
-	class="unsaved-dialog confirmation-dialog unsaved-choice-dialog"
-	use:openDialog
-	use:keyboardShortcuts={{
-		onSave: () => {
-			if (!busy && !saveDisabled) void onSave();
-		},
-		onCancel: () => {
-			if (!busy) onStay();
-		}
-	}}
-	role="alertdialog"
-	aria-modal="true"
-	aria-label={message}
-	oncancel={(event) => {
-		event.preventDefault();
+<AppDialog
+	title={t($locale, 'unsavedChanges')}
+	onClose={() => {
 		if (!busy) onStay();
+	}}
+	onConfirm={() => {
+		if (!busy && !saveDisabled) void onSave();
 	}}
 >
 	<p>{message}</p>
@@ -61,20 +41,16 @@
 			{t($locale, 'saveAndLeave')}
 		</button>
 	</div>
-</dialog>
+</AppDialog>
 
 <style>
-	.unsaved-choice-dialog {
-		width: min(540px, calc(100vw - 2rem));
-		container-type: inline-size;
-	}
 	.unsaved-choice-actions {
 		flex-wrap: nowrap;
 	}
 	.unsaved-choice-actions button {
 		white-space: nowrap;
 	}
-	@container (max-width: 405px) {
+	@media (max-width: 560px) {
 		.unsaved-choice-actions {
 			flex-direction: column;
 			align-items: stretch;

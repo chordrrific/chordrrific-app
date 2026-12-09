@@ -1,6 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { cleanViewerStyles, defaultViewerStyles } from '#lib/core/viewer-styles.js';
+import {
+	cleanChordExtensions,
+	defaultMajorChordExtensions,
+	defaultMinorChordExtensions
+} from '#lib/core/chord-extensions.js';
 import { db } from './db';
 
 const cookieName = 'chordrrific_session';
@@ -62,6 +67,15 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		await db.session.update({ where: { id }, data: { lastVerifiedAt: new Date() } });
 	}
 	return {
+		majorChordExtensions: session.user.majorChordExtensions
+			? cleanChordExtensions(session.user.majorChordExtensions, false)
+			: [...defaultMajorChordExtensions],
+		minorChordExtensions: session.user.minorChordExtensions
+			? cleanChordExtensions(session.user.minorChordExtensions, true)
+			: [...defaultMinorChordExtensions],
+		chordPickerOrder: session.user.chordPickerOrder as NonNullable<
+			App.Locals['user']
+		>['chordPickerOrder'],
 		id: session.user.id,
 		email: session.user.email,
 		isAdmin: session.user.isAdmin,
@@ -77,6 +91,9 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		defaultNotation: session.user.defaultNotation as NonNullable<
 			App.Locals['user']
 		>['defaultNotation'],
+		copyrightPosition: session.user.copyrightPosition as NonNullable<
+			App.Locals['user']
+		>['copyrightPosition'],
 		accidentalMode: session.user.accidentalMode as NonNullable<
 			App.Locals['user']
 		>['accidentalMode'],

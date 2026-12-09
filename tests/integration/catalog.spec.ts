@@ -442,6 +442,8 @@ describe('SQLite integration', () => {
 		});
 		expect(await db.user.findUniqueOrThrow({ where: { id: owner.id } })).toMatchObject({
 			...defaultUserPreferences,
+			majorChordExtensions: null,
+			minorChordExtensions: null,
 			viewerStyles: null
 		});
 		expect(
@@ -453,6 +455,9 @@ describe('SQLite integration', () => {
 				defaultChordsMode: 'above',
 				defaultChordsSize: 150,
 				defaultChordsRows: 2,
+				majorChordExtensions: ['7', 'maj7'],
+				minorChordExtensions: [],
+				chordPickerOrder: 'quality-first',
 				showTranspose: false,
 				showInitialTranspose: true,
 				showTransposeArrow: false,
@@ -467,6 +472,9 @@ describe('SQLite integration', () => {
 			defaultChordsMode: 'above',
 			defaultChordsSize: 150,
 			defaultChordsRows: 2,
+			majorChordExtensions: ['7', 'maj7'],
+			minorChordExtensions: [],
+			chordPickerOrder: 'quality-first',
 			showTranspose: false,
 			showInitialTranspose: true,
 			showTransposeArrow: false,
@@ -481,6 +489,8 @@ describe('SQLite integration', () => {
 		);
 		expect(await db.user.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject({
 			...defaultUserPreferences,
+			majorChordExtensions: null,
+			minorChordExtensions: null,
 			viewerStyles: null
 		});
 		await expect(

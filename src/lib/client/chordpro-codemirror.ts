@@ -5,7 +5,7 @@ import {
 	type Completion,
 	type CompletionContext
 } from '@codemirror/autocomplete';
-import { EditorState, StateEffect, Prec } from '@codemirror/state';
+import { Compartment, EditorState, StateEffect, Prec } from '@codemirror/state';
 import {
 	Decoration,
 	EditorView,
@@ -35,17 +35,45 @@ import {
 	wrapEnvironment,
 	type DirectiveToken
 } from './chordpro-language.js';
+import {
+	assistantInlineTokens,
+	assistantInsertionPoint,
+	assistantTokenAt,
+	moveAssistantInlineToken,
+	type AssistantInlineToken
+} from './assistant-inline-tokens.js';
+
+export type AssistantTextInteractionMode = 'text' | 'select' | 'chord';
+export interface AssistantTokenDragState {
+	text: string;
+	x: number;
+	y: number;
+	edge: 'bottom' | null;
+}
 
 export interface ChordProEditorController {
 	setValue(value: string): void;
 	setLabel(label: string): void;
 	setChordCompletionConfig(config: ChordCompletionConfig): void;
+	insert(text: string, cursorOffset?: number): void;
+	moveCursor(direction: -1 | 1, unit: 'character' | 'word'): void;
+	setInteractionMode(mode: AssistantTextInteractionMode): void;
+	getCursor(): number;
+	setCursor(position: number): void;
+	insertAt(text: string, position: number, cursorOffset?: number): void;
+	showChordCompletion(): void;
+	focus(): void;
 	destroy(): void;
 }
 
 export interface ChordProEditorOptions {
 	initialCursor?: number;
 	autoFocus?: boolean;
+	chordOnly?: boolean;
+	interactionMode?: AssistantTextInteractionMode;
+	onChordTap?: (position: number) => void;
+	onTokenDrag?: (state: AssistantTokenDragState | null) => void;
+	getTrashZone?: () => HTMLElement | undefined;
 }
 
 const hoveredDirective = StateEffect.define<number | null>();
@@ -170,6 +198,27 @@ const highlighting = ViewPlugin.fromClass(
 	}
 );
 
+const assistantTokenHighlight = ViewPlugin.fromClass(
+	class {
+		decorations: DecorationSet;
+		constructor(view: EditorView) {
+			this.decorations = this.scan(view);
+		}
+		scan(view: EditorView): DecorationSet {
+			return Decoration.set(
+				assistantInlineTokens(view.state.doc.toString()).map((token) =>
+					Decoration.mark({ class: 'cm-assistant-token' }).range(token.from, token.to)
+				),
+				true
+			);
+		}
+		update(update: ViewUpdate) {
+			if (update.docChanged) this.decorations = this.scan(update.view);
+		}
+	},
+	{ decorations: (plugin) => plugin.decorations }
+);
+
 export function createChordProEditor(
 	host: HTMLElement,
 	initialValue: string,
@@ -182,6 +231,19 @@ export function createChordProEditor(
 	let forceDirectives = false;
 	let pendingTab: { openingFrom: number; target: number } | null = null;
 	let currentChordConfig = chordConfig;
+	let interactionMode = options.interactionMode ?? 'text';
+	const interactionCompartment = new Compartment();
+	let activePointer:
+		| { id: number; mode: 'chord'; position: number }
+		| {
+				id: number;
+				mode: 'select';
+				token: AssistantInlineToken;
+				startX: number;
+				startY: number;
+				dragging: boolean;
+		  }
+		| null = null;
 
 	function makeDirectiveCompletion(
 		name: string,
@@ -229,6 +291,31 @@ export function createChordProEditor(
 	}
 
 	function completionSource(context: CompletionContext) {
+		if (options.chordOnly) {
+			const chordContext = chordCompletionContext(context.state.doc.toString(), context.pos);
+			if (!chordContext) return null;
+			const choices: Completion[] = chordSuggestions(chordContext.query, currentChordConfig).map(
+				(chord) => ({
+					label: chord.label,
+					type: 'variable',
+					apply(view) {
+						const edit = chordReplacement(
+							view.state.doc.toString(),
+							context.pos,
+							chordContext,
+							chord.value
+						);
+						view.dispatch({
+							changes: { from: edit.from, to: edit.to, insert: edit.text },
+							selection: { anchor: edit.cursor }
+						});
+					}
+				})
+			);
+			return choices.length
+				? { from: chordContext.from + 1, options: choices, filter: false }
+				: null;
+		}
 		const line = context.state.doc.lineAt(context.pos);
 		const before = line.text.slice(0, context.pos - line.from);
 		const braceIndex = before.lastIndexOf('{');
@@ -310,11 +397,11 @@ export function createChordProEditor(
 			scanDirectives(context.state.doc.toString()),
 			context.pos
 		);
-		const options = directiveNames(query, closing).map((name) =>
+		const directiveOptions = directiveNames(query, closing).map((name) =>
 			makeDirectiveCompletion(name, braceFrom, context)
 		);
-		return options.length
-			? { from: inside ? braceFrom! + 1 : context.pos, options, filter: false }
+		return directiveOptions.length
+			? { from: inside ? braceFrom! + 1 : context.pos, options: directiveOptions, filter: false }
 			: null;
 	}
 
@@ -326,6 +413,10 @@ export function createChordProEditor(
 				minimalSetup,
 				EditorView.lineWrapping,
 				EditorView.contentAttributes.of({ 'aria-label': label }),
+				interactionCompartment.of([
+					EditorView.editable.of(interactionMode === 'text'),
+					EditorState.readOnly.of(interactionMode !== 'text')
+				]),
 				Prec.highest(
 					keymap.of([
 						{
@@ -358,7 +449,7 @@ export function createChordProEditor(
 					])
 				),
 				autocompletion({ override: [completionSource], activateOnTyping: true }),
-				highlighting,
+				...(options.chordOnly ? [assistantTokenHighlight] : [highlighting]),
 				EditorView.updateListener.of((update) => {
 					if (update.docChanged) {
 						if (pendingTab)
@@ -373,8 +464,153 @@ export function createChordProEditor(
 		}),
 		parent: host
 	});
+	view.contentDOM.setAttribute('inputmode', interactionMode === 'text' ? 'text' : 'none');
+	view.dom.classList.toggle('cm-assistant-select', interactionMode === 'select');
+	view.dom.classList.toggle('cm-assistant-chord', interactionMode === 'chord');
+
+	const assistantCaret = options.chordOnly ? document.createElement('span') : null;
+	if (assistantCaret) {
+		assistantCaret.className = 'cm-assistant-caret';
+		view.dom.style.position = 'relative';
+		view.dom.append(assistantCaret);
+	}
+	let dragTarget: number | null = null;
+	function drawAssistantCaret(position = dragTarget ?? view.state.selection.main.head) {
+		if (!assistantCaret) return;
+		if (interactionMode === 'text') {
+			assistantCaret.style.display = 'none';
+			return;
+		}
+		const coords = view.coordsAtPos(position);
+		const scroller = view.scrollDOM.getBoundingClientRect();
+		if (!coords || coords.bottom < scroller.top || coords.top > scroller.bottom) {
+			assistantCaret.style.display = 'none';
+			return;
+		}
+		const editor = view.dom.getBoundingClientRect();
+		assistantCaret.style.display = 'block';
+		assistantCaret.style.left = `${coords.left - editor.left}px`;
+		assistantCaret.style.top = `${coords.top - editor.top}px`;
+		assistantCaret.style.height = `${Math.max(14, coords.bottom - coords.top)}px`;
+	}
+	function refreshAssistantCaret() {
+		drawAssistantCaret();
+	}
+	view.scrollDOM.addEventListener('scroll', refreshAssistantCaret);
+	window.addEventListener('resize', refreshAssistantCaret);
+	drawAssistantCaret();
+	function edgeAt(x: number, y: number): 'bottom' | null {
+		const bounds = options.getTrashZone?.()?.getBoundingClientRect();
+		return bounds && x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom
+			? 'bottom'
+			: null;
+	}
+	function clearPointer() {
+		activePointer = null;
+		dragTarget = null;
+		view.dom.classList.remove('cm-assistant-dragging');
+		options.onTokenDrag?.(null);
+		drawAssistantCaret();
+	}
+	function assistantPointerDown(event: PointerEvent) {
+		if (!options.chordOnly || interactionMode === 'text' || event.button !== 0) return;
+		const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+		if (position === null) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const content = view.state.doc.toString();
+		if (interactionMode === 'chord') {
+			const insertion = assistantInsertionPoint(content, position);
+			view.dispatch({ selection: { anchor: insertion } });
+			activePointer = { id: event.pointerId, mode: 'chord', position: insertion };
+		} else {
+			const token = assistantTokenAt(content, position);
+			if (token) {
+				view.dispatch({ selection: { anchor: token.from, head: token.to } });
+				activePointer = {
+					id: event.pointerId,
+					mode: 'select',
+					token,
+					startX: event.clientX,
+					startY: event.clientY,
+					dragging: false
+				};
+			} else view.dispatch({ selection: { anchor: assistantInsertionPoint(content, position) } });
+		}
+		view.dom.setPointerCapture(event.pointerId);
+		view.focus();
+		drawAssistantCaret();
+	}
+	function assistantPointerMove(event: PointerEvent) {
+		const active = activePointer;
+		if (!active || active.id !== event.pointerId || active.mode !== 'select') return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (
+			!active.dragging &&
+			Math.hypot(event.clientX - active.startX, event.clientY - active.startY) > 6
+		) {
+			active.dragging = true;
+			view.dom.classList.add('cm-assistant-dragging');
+		}
+		if (active.dragging) {
+			const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+			if (position !== null && !edgeAt(event.clientX, event.clientY)) {
+				dragTarget = assistantInsertionPoint(view.state.doc.toString(), position);
+				drawAssistantCaret();
+			}
+			options.onTokenDrag?.({
+				text: active.token.text,
+				x: event.clientX,
+				y: event.clientY,
+				edge: edgeAt(event.clientX, event.clientY)
+			});
+		}
+	}
+	function assistantPointerUp(event: PointerEvent) {
+		const active = activePointer;
+		if (!active || active.id !== event.pointerId) return;
+		event.preventDefault();
+		event.stopPropagation();
+		clearPointer();
+		if (active.mode === 'chord') {
+			options.onChordTap?.(active.position);
+			return;
+		}
+		if (!active.dragging) return;
+		const content = view.state.doc.toString();
+		if (edgeAt(event.clientX, event.clientY)) {
+			view.dispatch({
+				changes: { from: active.token.from, to: active.token.to, insert: '' },
+				selection: { anchor: active.token.from }
+			});
+			drawAssistantCaret();
+			return;
+		}
+		const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+		if (position === null) return;
+		const moved = moveAssistantInlineToken(content, active.token, position);
+		if (moved.text !== content)
+			view.dispatch({
+				changes: { from: 0, to: content.length, insert: moved.text },
+				selection: { anchor: moved.from, head: moved.to }
+			});
+		drawAssistantCaret();
+	}
+	function assistantPointerCancel(event: PointerEvent) {
+		if (activePointer?.id === event.pointerId) clearPointer();
+	}
+	view.dom.addEventListener('pointerdown', assistantPointerDown, true);
+	view.dom.addEventListener('pointermove', assistantPointerMove, true);
+	view.dom.addEventListener('pointerup', assistantPointerUp, true);
+	view.dom.addEventListener('pointercancel', assistantPointerCancel, true);
+	view.dom.addEventListener('lostpointercapture', assistantPointerCancel, true);
 
 	function contextMenu(event: MouseEvent) {
+		if (options.chordOnly) {
+			if (interactionMode !== 'text') event.preventDefault();
+			return;
+		}
 		event.preventDefault();
 		const selection = view.state.selection.main;
 		if (!selection.empty) wrapSelection = { from: selection.from, to: selection.to };
@@ -394,6 +630,7 @@ export function createChordProEditor(
 		setValue(value) {
 			if (view.state.doc.toString() !== value) {
 				view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
+				drawAssistantCaret();
 			}
 		},
 		setLabel(value) {
@@ -402,7 +639,113 @@ export function createChordProEditor(
 		setChordCompletionConfig(config) {
 			currentChordConfig = config;
 		},
+		insert(text, cursorOffset = text.length) {
+			const selection = view.state.selection.main;
+			view.dispatch({
+				changes: { from: selection.from, to: selection.to, insert: text },
+				selection: { anchor: selection.from + cursorOffset }
+			});
+			view.focus();
+			drawAssistantCaret();
+		},
+		insertAt(text, position, cursorOffset = text.length) {
+			const content = view.state.doc.toString();
+			const at =
+				interactionMode === 'text'
+					? Math.max(0, Math.min(content.length, position))
+					: assistantInsertionPoint(content, position);
+			view.dispatch({
+				changes: { from: at, to: at, insert: text },
+				selection: { anchor: at + cursorOffset }
+			});
+			view.focus();
+			drawAssistantCaret();
+		},
+		showChordCompletion() {
+			view.focus();
+			closeCompletion(view);
+			startCompletion(view);
+		},
+		getCursor() {
+			return view.state.selection.main.head;
+		},
+		setCursor(position) {
+			const content = view.state.doc.toString();
+			const at =
+				interactionMode === 'text'
+					? Math.max(0, Math.min(content.length, position))
+					: assistantInsertionPoint(content, position);
+			view.dispatch({ selection: { anchor: at } });
+			drawAssistantCaret();
+		},
+		setInteractionMode(mode) {
+			if (mode === interactionMode) return;
+			clearPointer();
+			interactionMode = mode;
+			view.dispatch({
+				effects: interactionCompartment.reconfigure([
+					EditorView.editable.of(mode === 'text'),
+					EditorState.readOnly.of(mode !== 'text')
+				])
+			});
+			view.contentDOM.setAttribute('inputmode', mode === 'text' ? 'text' : 'none');
+			view.dom.classList.toggle('cm-assistant-select', mode === 'select');
+			view.dom.classList.toggle('cm-assistant-chord', mode === 'chord');
+			drawAssistantCaret();
+		},
+		moveCursor(direction, unit) {
+			const head = view.state.selection.main.head;
+			const doc = view.state.doc.toString();
+			let next = head + direction;
+			if (unit === 'word') {
+				const open = doc.lastIndexOf('[', head);
+				const close = open < 0 ? -1 : doc.indexOf(']', open);
+				const insideChord = open >= 0 && close >= head && !doc.slice(open, close).includes('\n');
+				if (insideChord && (direction > 0 || head > open)) next = direction < 0 ? open : close + 1;
+				else if (direction < 0) {
+					let cursor = head;
+					while (cursor > 0 && /\s/.test(doc[cursor - 1])) cursor--;
+					if (doc[cursor - 1] === ']') {
+						const start = doc.lastIndexOf('[', cursor - 1);
+						next = start >= 0 && !doc.slice(start, cursor).includes('\n') ? start : cursor - 1;
+					} else if (cursor > 0 && /\w/.test(doc[cursor - 1])) {
+						while (cursor > 0 && /\w/.test(doc[cursor - 1])) cursor--;
+						next = cursor;
+					} else next = cursor - 1;
+				} else {
+					let cursor = head;
+					while (cursor < doc.length && /\s/.test(doc[cursor])) cursor++;
+					if (doc[cursor] === '[') {
+						const end = doc.indexOf(']', cursor + 1);
+						next = end >= 0 && !doc.slice(cursor, end).includes('\n') ? end + 1 : cursor + 1;
+					} else if (cursor < doc.length && /\w/.test(doc[cursor])) {
+						while (cursor < doc.length && /\w/.test(doc[cursor])) cursor++;
+						next = cursor;
+					} else next = cursor + 1;
+				}
+			}
+			if (interactionMode !== 'text') {
+				const token = assistantTokenAt(doc, next);
+				if (token && next > token.from && next < token.to)
+					next = direction < 0 ? token.from : token.to;
+			}
+			view.dispatch({ selection: { anchor: Math.max(0, Math.min(doc.length, next)) } });
+			view.focus();
+			drawAssistantCaret();
+		},
+		focus() {
+			view.focus();
+		},
 		destroy() {
+			clearPointer();
+			view.scrollDOM.removeEventListener('scroll', refreshAssistantCaret);
+			window.removeEventListener('resize', refreshAssistantCaret);
+			assistantCaret?.remove();
+			view.dom.removeEventListener('pointerdown', assistantPointerDown, true);
+			view.dom.removeEventListener('pointermove', assistantPointerMove, true);
+			view.dom.removeEventListener('pointerup', assistantPointerUp, true);
+			view.dom.removeEventListener('pointercancel', assistantPointerCancel, true);
+			view.dom.removeEventListener('lostpointercapture', assistantPointerCancel, true);
 			view.dom.removeEventListener('contextmenu', contextMenu);
 			view.destroy();
 		}

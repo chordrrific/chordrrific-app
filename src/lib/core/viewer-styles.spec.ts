@@ -65,7 +65,10 @@ describe('viewer styles', () => {
 		>;
 		delete old.light.palette;
 		delete old.dark.palette;
+		delete old.light.copyright;
+		delete old.dark.copyright;
 		expect(cleanViewerStyles(old).light.palette).toEqual(defaultViewerStyles.light.palette);
+		expect(cleanViewerStyles(old).light.copyright).toEqual(defaultViewerStyles.light.copyright);
 		const olderPalette = cloneViewerStyles(defaultViewerStyles) as unknown as {
 			light: { palette: Record<string, string> };
 			dark: { palette: Record<string, string> };

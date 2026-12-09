@@ -23,6 +23,7 @@ model User {
   preserveImportationDate Boolean  @default(true)
   timeZone          String         @default("local")
   defaultNotation   String         @default("solfege")
+  copyrightPosition String         @default("top")
   accidentalMode    String         @default("sharp")
   defaultInstrument String         @default("guitar")
   defaultChorusMode String         @default("label")
@@ -36,6 +37,9 @@ model User {
   transposeTextTemplate String @default("%{transpose}")
   bisMarkerTemplate String         @default("%{chordrrific.bis.repeat|(x%{})|(bis)}")
   viewerStyles      Json?
+  majorChordExtensions Json?
+  minorChordExtensions Json?
+  chordPickerOrder String @default("accidentals-first")
   createdAt         DateTime       @default(now())
   sessions          Session[]
   songs             Song[]

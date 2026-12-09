@@ -4,6 +4,7 @@ export const viewerStyleKeys = [
 	'title',
 	'subtitle',
 	'byline',
+	'copyright',
 	'verse',
 	'chorus',
 	'bridge',
@@ -72,6 +73,7 @@ function themeStyles(dark: boolean): ViewerThemeStyles {
 		title: textStyle(ink, 180, 700),
 		subtitle: textStyle(dark ? '#b7d5c3' : '#465e51', 120),
 		byline: textStyle(dark ? '#9eb4a5' : '#65756a', 95),
+		copyright: textStyle(dark ? '#9eb4a5' : '#65756a', 85),
 		verse: textStyle(ink),
 		chorus: textStyle(ink, 100, 400, dark ? '#273b32' : '#f0f5f2'),
 		bridge: textStyle(ink),
@@ -144,7 +146,8 @@ export function cleanViewerStyles(value: unknown): ViewerStyles {
 			throw new ValidationError(`Invalid ${theme} viewer styles`);
 		const styles = {} as ViewerThemeStyles;
 		for (const key of viewerStyleKeys) {
-			const entry = source[key];
+			const entry =
+				source[key] ?? (key === 'copyright' ? defaultViewerStyles[theme].copyright : undefined);
 			if (
 				!object(entry) ||
 				Object.keys(entry).some(

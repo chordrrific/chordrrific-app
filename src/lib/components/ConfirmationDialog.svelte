@@ -1,34 +1,18 @@
 <script lang="ts">
 	import type { ConfirmationRequest } from '#lib/client/confirmation.js';
+	import AppDialog from './AppDialog.svelte';
+	import { locale, t } from '#lib/client/i18n.js';
 
 	let { request, onResolve } = $props<{
 		request: ConfirmationRequest;
 		onResolve: (confirmed: boolean) => void;
 	}>();
-	function openDialog(node: HTMLDialogElement) {
-		node.showModal();
-		node.querySelector<HTMLButtonElement>('button')?.focus();
-		return {
-			destroy() {
-				if (node.open) node.close();
-			}
-		};
-	}
 </script>
 
-<dialog
-	class="unsaved-dialog confirmation-dialog"
-	use:openDialog
-	role="alertdialog"
-	aria-modal="true"
-	aria-label={request.message}
-	oncancel={(event) => {
-		event.preventDefault();
-		onResolve(false);
-	}}
-	onkeydown={(event) => {
-		if (event.key === 'Escape') event.stopPropagation();
-	}}
+<AppDialog
+	title={t($locale, 'confirmationTitle')}
+	onClose={() => onResolve(false)}
+	onConfirm={() => onResolve(true)}
 >
 	<p>{request.message}</p>
 	<div class="actions dialog-actions">
@@ -44,4 +28,4 @@
 			{request.confirmLabel}
 		</button>
 	</div>
-</dialog>
+</AppDialog>

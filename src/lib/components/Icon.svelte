@@ -35,7 +35,9 @@
 			| 'guitar'
 			| 'tuning-fork'
 			| 'chorus'
-			| 'chord';
+			| 'chord'
+			| 'box'
+			| 'document';
 		size?: number;
 	}>();
 </script>
@@ -144,6 +146,10 @@
 	{:else if name === 'chorus'}<path d="M4 3h12v18H4zM7 7h6M7 10h6M7 13h4" /><path
 			d="m13 17 6-6 2 2-6 6-3 1z"
 		/>
+	{:else if name === 'box'}<rect x="3" y="4" width="18" height="16" rx="2" /><path
+			d="M6 8h12M6 16h12"
+		/>
+	{:else if name === 'document'}<path d="M6 2h9l4 4v16H6zM15 2v5h4M9 11h7M9 15h7M9 19h5" />
 	{:else if name === 'chord'}<path
 			d="M5 4v15M8 4v15M11 4v15M14 4v15M17 4v15M20 4v15M4 4h17M4 9h17M4 14h17M4 19h17"
 		/><circle cx="8" cy="11.5" r="1.35" fill="currentColor" stroke="none" /><circle

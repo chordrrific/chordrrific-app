@@ -15,14 +15,27 @@ import {
 } from './transpose-presentation.js';
 import { ValidationError } from './validation.js';
 import { cleanViewerStyles, defaultViewerStyles, type ViewerStyles } from './viewer-styles.js';
+import {
+	cleanChordExtensions,
+	defaultMajorChordExtensions,
+	defaultMinorChordExtensions
+} from './chord-extensions.js';
 
 export const defaultBisMarkerTemplate = '%{chordrrific.bis.repeat|(x%{})|(bis)}';
 export const bisMetadataNames = new Set(['chordrrific.bis.label', 'chordrrific.bis.repeat']);
 export const accidentalModes = ['sharp', 'flat', 'directional'] as const;
 export type AccidentalMode = (typeof accidentalModes)[number];
+export const copyrightPositions = ['top', 'bottom', 'hidden'] as const;
+export type CopyrightPosition = (typeof copyrightPositions)[number];
+export const chordPickerOrders = ['accidentals-first', 'quality-first'] as const;
+export type ChordPickerOrder = (typeof chordPickerOrders)[number];
 
 export interface UserPreferences extends TransposeDisplayPreferences {
+	majorChordExtensions: string[];
+	minorChordExtensions: string[];
+	chordPickerOrder: ChordPickerOrder;
 	defaultNotation: (typeof viewerNotations)[number];
+	copyrightPosition: CopyrightPosition;
 	accidentalMode: AccidentalMode;
 	defaultInstrument: (typeof viewerInstruments)[number];
 	defaultChorusMode: (typeof chorusModes)[number];
@@ -41,7 +54,11 @@ export interface UserPreferences extends TransposeDisplayPreferences {
 }
 
 export const defaultUserPreferences: UserPreferences = {
+	majorChordExtensions: defaultMajorChordExtensions,
+	minorChordExtensions: defaultMinorChordExtensions,
+	chordPickerOrder: 'accidentals-first',
 	defaultNotation: 'solfege',
+	copyrightPosition: 'top',
 	accidentalMode: 'sharp',
 	defaultInstrument: 'guitar',
 	defaultChorusMode: 'label',
@@ -66,6 +83,22 @@ export function cleanUserPreferencesPatch(
 	const patch: Partial<UserPreferences> = {};
 	for (const key of Object.keys(input)) {
 		switch (key) {
+			case 'majorChordExtensions':
+				patch.majorChordExtensions = cleanChordExtensions(input[key], false);
+				break;
+			case 'minorChordExtensions':
+				patch.minorChordExtensions = cleanChordExtensions(input[key], true);
+				break;
+			case 'chordPickerOrder':
+				if (!chordPickerOrders.some((order) => order === input[key]))
+					throw new ValidationError('Invalid chord picker order');
+				patch.chordPickerOrder = input[key] as ChordPickerOrder;
+				break;
+			case 'copyrightPosition':
+				if (!copyrightPositions.some((position) => position === input[key]))
+					throw new ValidationError('Invalid copyright position');
+				patch.copyrightPosition = input[key] as CopyrightPosition;
+				break;
 			case 'viewerStyles':
 				patch.viewerStyles = cleanViewerStyles(input[key]);
 				break;

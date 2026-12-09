@@ -52,6 +52,7 @@
 
 <dialog
 	class="chord-diagram-dialog"
+	data-dialog-layer
 	use:openDialog
 	aria-label={`${t($locale, 'chordDiagram')}: ${label}`}
 	onpointerdown={startSwipe}
@@ -74,6 +75,11 @@
 	}}
 	onkeydown={(event) => {
 		event.stopPropagation();
+		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+			event.preventDefault();
+			onClose();
+			return;
+		}
 		if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
 			event.preventDefault();
 			movePosition(event.key === 'ArrowRight' ? 1 : -1);

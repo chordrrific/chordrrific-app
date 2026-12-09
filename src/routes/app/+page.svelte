@@ -20,6 +20,13 @@
 	} from '#lib/client/library.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { formatChordPro, insertDirective } from '#lib/client/chordpro-language.js';
+	import {
+		normalizeSongForSave,
+		parseAssistantSong,
+		serializeAssistantSong,
+		validateAssistantSong,
+		type AssistantValidationIssue
+	} from '#lib/client/assistant-song.js';
 	import { editorZoom, initEditorZoom, setEditorZoom } from '#lib/client/editor-zoom.js';
 	import { notify, notifyTransient } from '#lib/client/notifications.js';
 	import { buildChordProExport, deliverChordProExport } from '#lib/client/song-export.js';
@@ -48,6 +55,7 @@
 	import type { Collection, Song, SongTemplate } from '#lib/client/types.js';
 	import SongViewer from '#lib/components/SongViewer.svelte';
 	import ChordProEditor from '#lib/components/ChordProEditor.svelte';
+	import AssistantSongEditor from '#lib/components/AssistantSongEditor.svelte';
 	import FacetSidebar from '#lib/components/FacetSidebar.svelte';
 	import SongCard from '#lib/components/SongCard.svelte';
 	import SongIndexMenu from '#lib/components/SongIndexMenu.svelte';
@@ -55,6 +63,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import TextZoomPopover from '#lib/components/TextZoomPopover.svelte';
 	import UnsavedChangesDialog from '#lib/components/UnsavedChangesDialog.svelte';
+	import TagMembershipSelector from '#lib/components/TagMembershipSelector.svelte';
 
 	let { data } = $props<{ data: PageData }>();
 
@@ -90,7 +99,16 @@
 	let templateScope = $state<'global' | 'user'>('user');
 	let modalMode = $state<'view' | 'edit'>('view');
 	let content = $state('');
+	let editorMode = $state<'assistant' | 'text'>('assistant');
+	let editorVersion = $state(0);
+	let assistantMetadataOpen = $state(true);
+	let assistantBodyOpen = $state(true);
+	let assistantScrollTop = $state(0);
+	let textScrollTop = $state(0);
+	let textViewVisited = $state(false);
 	let savedContent = $state('');
+	let assistantIssues = $state<AssistantValidationIssue[]>([]);
+	let showAssistantErrors = $state(false);
 	let pendingSongId = $state<string | null>(null);
 	let pendingExit = $state<'close' | 'view' | null>(null);
 	let classificationOpen = $state(false);
@@ -397,7 +415,19 @@
 		}
 		touchStart = null;
 	}
+	function resetEditorViewState() {
+		assistantMetadataOpen = true;
+		assistantBodyOpen = true;
+		assistantScrollTop = 0;
+		textScrollTop = 0;
+		textViewVisited = false;
+		assistantIssues = [];
+		showAssistantErrors = false;
+	}
 	function openSong(song: Song, mode: 'view' | 'edit' = 'view') {
+		resetEditorViewState();
+		editorMode = 'assistant';
+		editorVersion++;
 		sortMenuOpen = false;
 		libraryIndexOpen = false;
 		positionMenuOpen = false;
@@ -433,6 +463,9 @@
 		}
 	}
 	function startSongFromTemplate(template?: SongTemplate) {
+		resetEditorViewState();
+		editorMode = 'assistant';
+		editorVersion++;
 		sortMenuOpen = false;
 		libraryIndexOpen = false;
 		positionMenuOpen = false;
@@ -451,6 +484,9 @@
 		pendingExit = null;
 	}
 	function editTemplate(scope: 'global' | 'user', template?: SongTemplate) {
+		resetEditorViewState();
+		editorMode = 'assistant';
+		editorVersion++;
 		if (scope === 'global' && !data.user?.isAdmin) return;
 		templateScope = scope;
 		templateId = template?.id ?? null;
@@ -541,6 +577,9 @@
 		if (modalMode === 'edit') {
 			requestLeaveEditor(creating ? 'close' : 'view');
 		} else {
+			resetEditorViewState();
+			editorMode = 'assistant';
+			editorVersion++;
 			content = modalSong?.content ?? '';
 			savedContent = content;
 			modalMode = 'edit';
@@ -577,6 +616,7 @@
 		if (Math.abs(dx) >= 80 && Math.abs(dy) <= 65) navigateSong(dx > 0 ? -1 : 1);
 	}
 	function keydown(event: KeyboardEvent) {
+		if (event.target instanceof Element && event.target.closest('[data-dialog-layer]')) return;
 		if (event.ctrlKey || event.metaKey) modifierHeld = true;
 		if (event.key === 'Escape') {
 			if (drag) {
@@ -816,9 +856,36 @@
 			reordering = false;
 		}
 	}
+	function validateBeforeSave(): boolean {
+		const issues =
+			editorMode === 'assistant'
+				? assistantIssues
+				: validateAssistantSong(parseAssistantSong(content));
+		assistantIssues = issues;
+		showAssistantErrors = issues.length > 0;
+		if (!issues.length) return true;
+		const messages = [
+			...new Set(
+				issues.map((issue) =>
+					t(
+						$locale,
+						issue.code === 'emptyText'
+							? 'assistantEmptyText'
+							: issue.code === 'emptyBis'
+								? 'assistantEmptyBis'
+								: 'assistantEmptySection'
+					)
+				)
+			)
+		];
+		void notify('error', t($locale, 'error'), messages.join(' '));
+		return false;
+	}
 	async function persistSong(): Promise<boolean> {
+		if (!validateBeforeSave()) return false;
 		busy = true;
 		try {
+			content = normalizeSongForSave(content);
 			if (!hasTitleDirective(content)) throw new Error(t($locale, 'titleDirectiveRequired'));
 			titleFromChordPro(content);
 			const song = await request<Song>(
@@ -845,8 +912,10 @@
 		}
 	}
 	async function persistTemplate() {
+		if (!validateBeforeSave()) return;
 		busy = true;
 		try {
+			content = normalizeSongForSave(content);
 			if (!hasTitleDirective(content)) throw new Error(t($locale, 'titleDirectiveRequired'));
 			titleFromChordPro(content);
 			await request(
@@ -1571,7 +1640,39 @@
 					}}
 				>
 					<div class="editor-toolbar">
-						<div class="editor-label">{t($locale, 'content')}</div>
+						<div class="editor-mode-tabs" role="tablist" aria-label={t($locale, 'assistantMode')}>
+							<button
+								type="button"
+								role="tab"
+								aria-selected={editorMode === 'assistant'}
+								class:active={editorMode === 'assistant'}
+								onclick={() => {
+									if (editorMode !== 'assistant') {
+										editorMode = 'assistant';
+										editorVersion++;
+									}
+								}}
+							>
+								{t($locale, 'assistantMode')}
+							</button>
+							<button
+								type="button"
+								role="tab"
+								aria-selected={editorMode === 'text'}
+								class:active={editorMode === 'text'}
+								onclick={() => {
+									if (editorMode === 'assistant')
+										content = serializeAssistantSong(parseAssistantSong(content));
+									if (!textViewVisited) {
+										textScrollTop = assistantScrollTop;
+										textViewVisited = true;
+									}
+									editorMode = 'text';
+								}}
+							>
+								{t($locale, 'textMode')}
+							</button>
+						</div>
 						<div class="viewer-menu-control editor-zoom-control">
 							<button
 								type="button"
@@ -1588,22 +1689,49 @@
 							{/if}
 						</div>
 					</div>
-					<ChordProEditor
-						value={content}
-						label={t($locale, 'content')}
-						zoom={$editorZoom}
-						initialCursor={creating ? newSongDraft.cursor : undefined}
-						autoFocus={creating}
-						onChange={(value) => (content = value)}
-					/>
+					{#if editorMode === 'text'}<ChordProEditor
+							value={content}
+							label={t($locale, 'content')}
+							zoom={$editorZoom}
+							initialScrollTop={textScrollTop}
+							onScroll={(scrollTop) => (textScrollTop = scrollTop)}
+							initialCursor={creating ? newSongDraft.cursor : undefined}
+							autoFocus={false}
+							onChange={(value) => (content = value)}
+						/>
+					{:else}{#key editorVersion}<AssistantSongEditor
+								value={content}
+								zoom={$editorZoom}
+								initialMetadataOpen={assistantMetadataOpen}
+								initialBodyOpen={assistantBodyOpen}
+								initialScrollTop={assistantScrollTop}
+								onAccordionChange={(metadataOpen, bodyOpen) => {
+									assistantMetadataOpen = metadataOpen;
+									assistantBodyOpen = bodyOpen;
+								}}
+								onScroll={(scrollTop) => (assistantScrollTop = scrollTop)}
+								notation={data.user?.defaultNotation ?? 'solfege'}
+								majorChordExtensions={data.user?.majorChordExtensions ??
+									defaultUserPreferences.majorChordExtensions}
+								minorChordExtensions={data.user?.minorChordExtensions ??
+									defaultUserPreferences.minorChordExtensions}
+								chordPickerOrder={data.user?.chordPickerOrder ??
+									defaultUserPreferences.chordPickerOrder}
+								onChange={(value) => (content = value)}
+								onValidationChange={(issues) => {
+									assistantIssues = issues;
+									if (!issues.length) showAssistantErrors = false;
+								}}
+								validationIssues={showAssistantErrors ? assistantIssues : []}
+							/>{/key}{/if}
 					<div class="actions dialog-actions">
-						<button
-							type="button"
-							class="secondary"
-							onclick={() => (content = formatChordPro(content))}
-						>
-							{t($locale, 'formatSong')}
-						</button>
+						{#if editorMode === 'text'}<button
+								type="button"
+								class="secondary"
+								onclick={() => (content = formatChordPro(content))}
+							>
+								{t($locale, 'formatSong')}
+							</button>{/if}
 						<div class="actions dialog-actions-main">
 							<button type="button" onclick={() => requestLeaveEditor(creating ? 'close' : 'view')}>
 								{t($locale, 'cancel')}
@@ -1674,85 +1802,101 @@
 				<Icon name="close" />
 			</button>
 		</div>
-		<div
-			id="classification-panel"
-			class="membership-columns"
-			role="tabpanel"
-			aria-labelledby={classificationTab === 'tag'
-				? 'classification-tags-tab'
-				: 'classification-collections-tab'}
-		>
-			<div class="membership-column">
-				<h3>{t($locale, 'existingMemberships')}</h3>
-				<ul
-					class="membership-list"
-					class:drop-target={membershipDropTarget === 'existing'}
-					aria-label={t($locale, 'existingMemberships')}
-					ondragover={(event) => membershipDragOver(event, 'existing')}
-					ondrop={(event) => dropMembership(event, 'existing')}
-				>
-					{#each availableNames as name (membershipNameKey(name))}<li>
-							<button
-								type="button"
-								class="membership-item"
-								class:tag-chip={classificationTab === 'tag'}
-								class:collection-chip={classificationTab === 'collection'}
-								title={name}
-								aria-label={`${t($locale, 'selectedMemberships')}: ${name}`}
-								draggable="true"
-								onclick={() => addMembershipName(name)}
-								ondragstart={(event) => startMembershipDrag(event, name, 'existing')}
-								ondragend={() => {
-									membershipDrag = null;
-									membershipDropTarget = null;
-								}}
-							>
-								{name}
-							</button>
-						</li>{/each}
-				</ul>
+		{#if classificationTab === 'tag'}
+			<TagMembershipSelector
+				panelId="classification-panel"
+				labelledBy="classification-tags-tab"
+				existing={availableNames}
+				selected={membershipDraft.entries}
+				newValue={membershipInput}
+				onNewValueChange={(value) => (membershipInput = value)}
+				onExistingSelect={addMembershipName}
+				onSelectedSelect={(name) => setMembershipDraft(removeMembershipName(membershipDraft, name))}
+				onNewKeydown={membershipKeydown}
+				onDragStart={(event, name, area) => startMembershipDrag(event, name, area)}
+				onDragEnd={() => {
+					membershipDrag = null;
+					membershipDropTarget = null;
+				}}
+				onDragOver={(event, area) => membershipDragOver(event, area)}
+				onDrop={(event, area) => dropMembership(event, area)}
+				dropTarget={membershipDropTarget}
+			/>
+		{:else}
+			<div
+				id="classification-panel"
+				class="membership-columns"
+				role="tabpanel"
+				aria-labelledby="classification-collections-tab"
+			>
+				<div class="membership-column">
+					<h3>{t($locale, 'existingMemberships')}</h3>
+					<ul
+						class="membership-list"
+						class:drop-target={membershipDropTarget === 'existing'}
+						aria-label={t($locale, 'existingMemberships')}
+						ondragover={(event) => membershipDragOver(event, 'existing')}
+						ondrop={(event) => dropMembership(event, 'existing')}
+					>
+						{#each availableNames as name (membershipNameKey(name))}<li>
+								<button
+									type="button"
+									class="membership-item collection-chip"
+									title={name}
+									aria-label={`${t($locale, 'selectedMemberships')}: ${name}`}
+									draggable="true"
+									onclick={() => addMembershipName(name)}
+									ondragstart={(event) => startMembershipDrag(event, name, 'existing')}
+									ondragend={() => {
+										membershipDrag = null;
+										membershipDropTarget = null;
+									}}
+								>
+									{name}
+								</button>
+							</li>{/each}
+					</ul>
+				</div>
+				<div class="membership-column">
+					<h3>{t($locale, 'selectedMemberships')}</h3>
+					<ul
+						class="membership-list"
+						class:drop-target={membershipDropTarget === 'selected'}
+						aria-label={t($locale, 'selectedMemberships')}
+						ondragover={(event) => membershipDragOver(event, 'selected')}
+						ondrop={(event) => dropMembership(event, 'selected')}
+					>
+						{#each membershipDraft.entries as entry (membershipNameKey(entry.name))}<li>
+								<button
+									type="button"
+									class="membership-item collection-chip"
+									class:partial={entry.partial}
+									title={entry.name}
+									aria-label={`${t($locale, 'remove')} ${entry.name}`}
+									draggable="true"
+									onclick={() =>
+										setMembershipDraft(removeMembershipName(membershipDraft, entry.name))}
+									ondragstart={(event) => startMembershipDrag(event, entry.name, 'selected')}
+									ondragend={() => {
+										membershipDrag = null;
+										membershipDropTarget = null;
+									}}
+								>
+									{entry.name}
+								</button>
+							</li>{/each}
+					</ul>
+					<input
+						class="membership-new-input"
+						bind:value={membershipInput}
+						title={t($locale, 'newMembership')}
+						aria-label={t($locale, 'newMembership')}
+						placeholder={t($locale, 'newMembership')}
+						onkeydown={membershipKeydown}
+					/>
+				</div>
 			</div>
-			<div class="membership-column">
-				<h3>{t($locale, 'selectedMemberships')}</h3>
-				<ul
-					class="membership-list"
-					class:drop-target={membershipDropTarget === 'selected'}
-					aria-label={t($locale, 'selectedMemberships')}
-					ondragover={(event) => membershipDragOver(event, 'selected')}
-					ondrop={(event) => dropMembership(event, 'selected')}
-				>
-					{#each membershipDraft.entries as entry (membershipNameKey(entry.name))}<li>
-							<button
-								type="button"
-								class="membership-item"
-								class:tag-chip={classificationTab === 'tag'}
-								class:collection-chip={classificationTab === 'collection'}
-								class:partial={entry.partial}
-								title={entry.name}
-								aria-label={`${t($locale, 'remove')} ${entry.name}`}
-								draggable="true"
-								onclick={() =>
-									setMembershipDraft(removeMembershipName(membershipDraft, entry.name))}
-								ondragstart={(event) => startMembershipDrag(event, entry.name, 'selected')}
-								ondragend={() => {
-									membershipDrag = null;
-									membershipDropTarget = null;
-								}}
-							>
-								{entry.name}
-							</button>
-						</li>{/each}
-				</ul>
-				<input
-					class="membership-new-input"
-					bind:value={membershipInput}
-					title={t($locale, 'newMembership')}
-					aria-label={t($locale, 'newMembership')}
-					placeholder={t($locale, 'newMembership')}
-					onkeydown={membershipKeydown}
-				/>
-			</div>
-		</div>
+		{/if}
 		<div class="actions dialog-actions membership-actions">
 			<button disabled={busy} onclick={() => (classificationOpen = false)}>
 				{t($locale, 'cancel')}

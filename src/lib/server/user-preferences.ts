@@ -8,7 +8,11 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 		where: { id: userId },
 		data,
 		select: {
+			majorChordExtensions: true,
+			minorChordExtensions: true,
+			chordPickerOrder: true,
 			defaultNotation: true,
+			copyrightPosition: true,
 			accidentalMode: true,
 			defaultInstrument: true,
 			defaultChorusMode: true,
@@ -30,5 +34,12 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 			viewerStyles: true
 		}
 	});
-	return { ...user, viewerStyles: user.viewerStyles ?? defaultUserPreferences.viewerStyles };
+	return {
+		...user,
+		majorChordExtensions: (user.majorChordExtensions ??
+			defaultUserPreferences.majorChordExtensions) as string[],
+		minorChordExtensions: (user.minorChordExtensions ??
+			defaultUserPreferences.minorChordExtensions) as string[],
+		viewerStyles: user.viewerStyles ?? defaultUserPreferences.viewerStyles
+	};
 }

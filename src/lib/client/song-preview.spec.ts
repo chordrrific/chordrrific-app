@@ -168,6 +168,15 @@ describe('song preview', () => {
 			renderSongPreview(library, '{title: Song}\n{artist: Ada}\n{year: 2020}', 'symbol', 0).byline
 		).toBe('Ada (2020)');
 	});
+	it('exposes copyright metadata to the viewer', () => {
+		const preview = renderSongPreview(
+			library,
+			'{title: Song}\n{copyright: © 2026 Ada}\n[C]Hello',
+			'symbol',
+			0
+		);
+		expect(preview.copyright).toBe('© 2026 Ada');
+	});
 
 	it('distinguishes comment styles and bridge sections', () => {
 		const preview = renderSongPreview(

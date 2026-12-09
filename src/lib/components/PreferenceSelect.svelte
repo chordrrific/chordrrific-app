@@ -1,9 +1,19 @@
 <script lang="ts" generics="Value extends string">
 	import { tick } from 'svelte';
 
-	let { id, label, value, options, open, onOpenChange, onChange } = $props<{
+	let {
+		id,
+		label,
+		labelVisible = true,
+		value,
+		options,
+		open,
+		onOpenChange,
+		onChange
+	} = $props<{
 		id: string;
 		label: string;
+		labelVisible?: boolean;
 		value: Value;
 		options: { value: Value; label: string }[];
 		open: boolean;
@@ -49,6 +59,7 @@
 
 <div
 	class="preference-select"
+	class:hide-label={!labelVisible}
 	onfocusout={(event) => {
 		if (
 			open &&
@@ -119,6 +130,15 @@
 	}
 	.preference-select-label {
 		font-weight: 600;
+	}
+	.preference-select.hide-label .preference-select-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.preference-select-trigger {
 		display: flex;

@@ -133,6 +133,7 @@ export interface SongPreview {
 	title: string | null;
 	subtitle: string | null;
 	byline: string | null;
+	copyright: string | null;
 	blocks: PreviewBlock[];
 	hasKey: boolean;
 	hasChords: boolean;
@@ -835,6 +836,7 @@ export function renderSongPreview(
 			title: metadata.title ? expandMetadataTemplate(metadata.title, metadata) : null,
 			subtitle: metadata.subtitle ? expandMetadataTemplate(metadata.subtitle, metadata) : null,
 			byline: byline ? expandMetadataTemplate(byline, metadata) : null,
+			copyright: metadata.copyright ? expandMetadataTemplate(metadata.copyright, metadata) : null,
 			blocks: displayBlocks(source, chorusMode, referenceModes),
 			hasKey,
 			hasChords,
@@ -849,6 +851,7 @@ export function renderSongPreview(
 			title: null,
 			subtitle: null,
 			byline: null,
+			copyright: null,
 			blocks: [],
 			hasKey,
 			hasChords,

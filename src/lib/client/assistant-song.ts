@@ -1,0 +1,483 @@
+export const metadataFields = [
+	'title',
+	'sorttitle',
+	'subtitle',
+	'artist',
+	'sortartist',
+	'composer',
+	'lyricist',
+	'album',
+	'year',
+	'key',
+	'copyright',
+	'capo'
+] as const;
+export type MetadataField = (typeof metadataFields)[number];
+export type AssistantKind =
+	| 'text'
+	| 'chorus'
+	| 'chorus-reference'
+	| 'verse'
+	| 'bridge'
+	| 'comment'
+	| 'transpose'
+	| 'bis'
+	| 'key'
+	| 'capo'
+	| 'manual';
+export interface AssistantNode {
+	id: string;
+	kind: AssistantKind;
+	text?: string;
+	label?: string;
+	value?: string;
+	style?: 'normal' | 'italic' | 'box';
+	repeat?: string;
+	children?: AssistantNode[];
+	raw?: string;
+	name?: string;
+}
+export interface AssistantSong {
+	metadata: Record<MetadataField, string>;
+	meta: { id: string; name: string; value: string }[];
+	body: AssistantNode[];
+}
+
+export type AssistantValidationCode = 'emptyText' | 'emptyBis' | 'emptySection';
+export interface AssistantValidationIssue {
+	id: string;
+	code: AssistantValidationCode;
+}
+function containsText(nodes: AssistantNode[]): boolean {
+	return nodes.some(
+		(node) =>
+			(node.kind === 'text' && Boolean(node.text?.trim())) ||
+			Boolean(node.children && containsText(node.children))
+	);
+}
+export function validateAssistantSong(song: AssistantSong): AssistantValidationIssue[] {
+	const issues: AssistantValidationIssue[] = [];
+	function visit(nodes: AssistantNode[]) {
+		for (const node of nodes) {
+			if (node.kind === 'text' && !node.text?.trim())
+				issues.push({ id: node.id, code: 'emptyText' });
+			if (node.kind === 'bis' && !containsText(node.children ?? []))
+				issues.push({ id: node.id, code: 'emptyBis' });
+			if (['chorus', 'verse', 'bridge'].includes(node.kind) && !node.children?.length)
+				issues.push({ id: node.id, code: 'emptySection' });
+			if (node.children) visit(node.children);
+		}
+	}
+	visit(song.body);
+	return issues;
+}
+
+export function assistantLabelKind(kind: AssistantKind): boolean {
+	return (
+		kind === 'chorus' ||
+		kind === 'chorus-reference' ||
+		kind === 'verse' ||
+		kind === 'bridge' ||
+		kind === 'bis'
+	);
+}
+export function assistantSongLabels(song: AssistantSong): string[] {
+	const labels = new Map<string, string>();
+	function visit(nodes: AssistantNode[]) {
+		for (const node of nodes) {
+			const label = node.label?.trim();
+			if (label && assistantLabelKind(node.kind))
+				labels.set(label.toLocaleLowerCase(), labels.get(label.toLocaleLowerCase()) ?? label);
+			if (node.children) visit(node.children);
+		}
+	}
+	visit(song.body);
+	return [...labels.values()].sort((a, b) => a.localeCompare(b));
+}
+export const assistantTextWrapperKinds = ['chorus', 'verse', 'bridge', 'comment', 'bis'] as const;
+export function canWrapAssistantText(
+	node: AssistantNode,
+	kind: AssistantKind,
+	parent: AssistantKind | null,
+	bisDepth: number
+): boolean {
+	if (
+		node.kind !== 'text' ||
+		!(assistantTextWrapperKinds as readonly AssistantKind[]).includes(kind)
+	)
+		return false;
+	if (kind === 'comment' && node.text?.includes('\n')) return false;
+	if (parent === null) return true;
+	return (
+		kind === 'bis' &&
+		(parent === 'chorus' || parent === 'verse' || parent === 'bridge' || parent === 'bis') &&
+		bisDepth < 2
+	);
+}
+export function wrapAssistantText(
+	node: AssistantNode,
+	kind: (typeof assistantTextWrapperKinds)[number]
+): AssistantNode {
+	const wrapper = newAssistantNode(kind);
+	wrapper.children = [node];
+	return wrapper;
+}
+function maxBisDepth(nodes: AssistantNode[]): number {
+	return Math.max(
+		0,
+		...nodes.map((node) => (node.kind === 'bis' ? 1 : 0) + maxBisDepth(node.children ?? []))
+	);
+}
+export function canReplaceAssistantNode(
+	node: AssistantNode,
+	kind: AssistantKind,
+	parent: AssistantKind | null,
+	bisDepth: number,
+	siblings: AssistantNode[]
+): boolean {
+	if (kind === 'manual') return false;
+	if (node.label?.trim() && !assistantLabelKind(kind)) return false;
+	if (
+		node.kind === 'text' &&
+		node.text &&
+		kind !== 'text' &&
+		!['comment', 'bis', 'chorus', 'verse', 'bridge'].includes(kind)
+	)
+		return false;
+	if (parent === 'comment' && kind !== 'text') return false;
+	if (
+		(parent === 'bis' || parent === 'verse' || parent === 'chorus' || parent === 'bridge') &&
+		kind !== 'text' &&
+		!(kind === 'bis' && bisDepth < 2)
+	)
+		return false;
+	if (
+		parent === 'bis' &&
+		node.kind === 'text' &&
+		kind !== 'text' &&
+		siblings.filter((sibling) => sibling.kind === 'text').length <= 1
+	)
+		return false;
+	const children = node.children ?? [];
+	if (!children.length) return true;
+	if (kind === 'comment')
+		return children.length <= 1 && children.every((child) => child.kind === 'text');
+	if (kind === 'chorus' || kind === 'verse' || kind === 'bridge')
+		return bisDepth + maxBisDepth(children) <= 2;
+	if (kind !== 'bis' || !children.every((child) => child.kind === 'text' || child.kind === 'bis'))
+		return false;
+	if (kind === 'bis' && !children.some((child) => child.kind === 'text')) return false;
+	return bisDepth + (kind === 'bis' ? 1 : 0) + maxBisDepth(children) <= 2;
+}
+export function replaceAssistantNode(node: AssistantNode, kind: AssistantKind): AssistantNode {
+	const replacement = newAssistantNode(kind);
+	replacement.id = node.id;
+	if (assistantLabelKind(kind)) replacement.label = node.label ?? '';
+	if (node.children?.length && replacement.children) replacement.children = node.children;
+	else if (node.kind === 'text' && node.text && replacement.children)
+		replacement.children = [{ ...node, id: assistantId() }];
+	return replacement;
+}
+
+let nextId = 0;
+export function assistantId(): string {
+	return `assistant-${++nextId}`;
+}
+export function emptyAssistantSong(): AssistantSong {
+	return {
+		metadata: Object.fromEntries(metadataFields.map((name) => [name, ''])) as Record<
+			MetadataField,
+			string
+		>,
+		meta: [],
+		body: []
+	};
+}
+
+const aliases: Record<string, string> = {
+	ns: 'new_song',
+	t: 'title',
+	st: 'subtitle',
+	c: 'comment',
+	ci: 'comment_italic',
+	cb: 'comment_box',
+	soc: 'start_of_chorus',
+	eoc: 'end_of_chorus',
+	sov: 'start_of_verse',
+	eov: 'end_of_verse',
+	sob: 'start_of_bridge',
+	eob: 'end_of_bridge',
+	sot: 'start_of_tab',
+	eot: 'end_of_tab',
+	sog: 'start_of_grid',
+	eog: 'end_of_grid',
+	cf: 'chordfont',
+	cs: 'chordsize',
+	tf: 'textfont',
+	ts: 'textsize',
+	np: 'new_page',
+	npp: 'new_physical_page',
+	colb: 'column_break',
+	g: 'grid',
+	ng: 'no_grid',
+	col: 'columns',
+	highlight: 'comment'
+};
+export function canonicalDirective(name: string): string {
+	return aliases[name.toLowerCase()] ?? name.toLowerCase();
+}
+const opening: Record<string, AssistantKind> = {
+	start_of_chorus: 'chorus',
+	start_of_verse: 'verse',
+	start_of_bridge: 'bridge',
+	x_chordrrific_start_of_bis: 'bis'
+};
+const closing: Record<string, AssistantKind> = {
+	end_of_chorus: 'chorus',
+	end_of_verse: 'verse',
+	end_of_bridge: 'bridge',
+	x_chordrrific_end_of_bis: 'bis'
+};
+type ParsedLine = { name: string; value: string; rawName: string };
+function directiveLine(line: string): ParsedLine | null {
+	const match = /^\s*\{([A-Za-z_][\w-]*)(?:\s*:\s*|\s+)?(.*)\}\s*$/.exec(line);
+	return match ? { name: canonicalDirective(match[1]), rawName: match[1], value: match[2] } : null;
+}
+function unescapeText(text: string): string {
+	return text.replaceAll('\\{', '{');
+}
+function escapeText(text: string): string {
+	return text.replace(/(?<!\\)\{(?=[A-Za-z_][\w-]*(?:\s|:|\}))/g, '\\{');
+}
+function attribute(value: string, name: string): string {
+	const match = new RegExp(`(?:^|\\s)${name}=(?:"([^"]*)"|'([^']*)'|([^\\s]+))`).exec(value);
+	return match?.[1] ?? match?.[2] ?? match?.[3] ?? '';
+}
+function plainNode(kind: AssistantKind, extras: Partial<AssistantNode> = {}): AssistantNode {
+	return { id: assistantId(), kind, ...extras };
+}
+export function newAssistantNode(kind: AssistantKind): AssistantNode {
+	if (kind === 'text') return plainNode(kind, { text: '' });
+	if (kind === 'comment')
+		return plainNode(kind, { style: 'normal', children: [newAssistantNode('text')] });
+	if (kind === 'bis')
+		return plainNode(kind, { label: '', repeat: '', children: [newAssistantNode('text')] });
+	if (kind === 'chorus' || kind === 'verse' || kind === 'bridge')
+		return plainNode(kind, { label: '', children: [newAssistantNode('text')] });
+	if (kind === 'transpose' || kind === 'key' || kind === 'capo')
+		return plainNode(kind, { value: kind === 'capo' ? '0' : '' });
+	return plainNode(kind, { label: '' });
+}
+
+export function parseAssistantSong(content: string): AssistantSong {
+	const song = emptyAssistantSong();
+	const lines = content.replace(/\r\n?/g, '\n').split('\n');
+	let section: AssistantNode | null = null;
+	const bisStack: AssistantNode[] = [];
+	let inHeader = true;
+	const target = () => bisStack.at(-1)?.children ?? section?.children ?? song.body;
+	function addText(line: string) {
+		const list = target();
+		if (!line && list === song.body && list.at(-1)?.kind !== 'text') return;
+		const last = list.at(-1);
+		if (last?.kind === 'text') last.text = `${last.text ?? ''}\n${unescapeText(line)}`;
+		else list.push(plainNode('text', { text: unescapeText(line) }));
+	}
+	for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+		const line = lines[lineIndex];
+		const directive = directiveLine(line);
+		if (inHeader && directive && (metadataFields as readonly string[]).includes(directive.name)) {
+			const key = directive.name as MetadataField;
+			if (!song.metadata[key]) song.metadata[key] = directive.value;
+			else song.body.push(plainNode('manual', { name: directive.rawName, raw: line }));
+			continue;
+		}
+		if (inHeader && directive?.name === 'meta') {
+			const match = /^([\p{L}\p{N}_.-]+)(?:\s+|:\s*)(.*)$/u.exec(directive.value);
+			if (match) song.meta.push({ id: assistantId(), name: match[1], value: match[2] });
+			else song.body.push(plainNode('manual', { name: 'meta', raw: line }));
+			continue;
+		}
+		if (inHeader && !line.trim()) continue;
+		inHeader = false;
+		if (!directive) {
+			if (
+				!line.trim() &&
+				target() === song.body &&
+				directiveLine(lines.slice(lineIndex + 1).find((next) => next.trim()) ?? '')
+			)
+				continue;
+			addText(line);
+			continue;
+		}
+		if (opening[directive.name]) {
+			const kind = opening[directive.name];
+			if (kind === 'bis') {
+				if (bisStack.length >= 2) {
+					target().push(plainNode('manual', { name: directive.rawName, raw: line }));
+					continue;
+				}
+				const node = plainNode('bis', {
+					label: attribute(directive.value, 'label'),
+					repeat: attribute(directive.value, 'repeat'),
+					children: []
+				});
+				target().push(node);
+				bisStack.push(node);
+			} else if (!bisStack.length) {
+				const node = plainNode(kind, { label: attribute(directive.value, 'label'), children: [] });
+				song.body.push(node);
+				section = node;
+			} else target().push(plainNode('manual', { name: directive.rawName, raw: line }));
+			continue;
+		}
+		if (closing[directive.name]) {
+			if (directive.name === 'x_chordrrific_end_of_bis' && bisStack.length) {
+				bisStack.pop();
+			} else if (section?.kind === closing[directive.name] && !bisStack.length) section = null;
+			else target().push(plainNode('manual', { name: directive.rawName, raw: line }));
+			continue;
+		}
+		if (directive.name === 'chorus' && !bisStack.length) {
+			section = null;
+			song.body.push(plainNode('chorus-reference', { label: attribute(directive.value, 'label') }));
+			continue;
+		}
+		if (['comment', 'comment_italic', 'comment_box'].includes(directive.name) && !bisStack.length) {
+			const style =
+				directive.name === 'comment_box'
+					? 'box'
+					: directive.name === 'comment_italic'
+						? 'italic'
+						: 'normal';
+			const node = plainNode('comment', {
+				style,
+				children: directive.value
+					? [plainNode('text', { text: unescapeText(directive.value) })]
+					: []
+			});
+			if (section) section.children!.push(node);
+			else song.body.push(node);
+			continue;
+		}
+		if (['transpose', 'key', 'capo'].includes(directive.name) && !bisStack.length) {
+			const node = plainNode(directive.name as AssistantKind, { value: directive.value });
+			if (section) section.children!.push(node);
+			else song.body.push(node);
+			continue;
+		}
+		target().push(plainNode('manual', { name: directive.rawName, raw: line }));
+	}
+	while (song.body.at(-1)?.kind === 'text' && !song.body.at(-1)?.text?.trim()) song.body.pop();
+	return song;
+}
+
+function safeAttribute(value: string): string {
+	return value.replaceAll('"', '&quot;');
+}
+function serializeNodes(nodes: AssistantNode[], depth = 0, separateBlocks = false): string[] {
+	const result: string[] = [];
+	for (let index = 0; index < nodes.length; index++) {
+		const node = nodes[index];
+		if (node.kind === 'capo' && (!node.value || node.value === '0')) continue;
+		if (separateBlocks && result.length && result.at(-1) !== '') result.push('');
+		if (node.kind === 'manual') {
+			result.push(node.raw ?? '');
+			continue;
+		}
+		if (node.kind === 'text') {
+			result.push(escapeText(node.text ?? ''));
+			continue;
+		}
+		if (node.kind === 'transpose') {
+			let value = node.value?.trim() ?? '';
+			while (
+				value &&
+				/^[-+]?\d+$/.test(value) &&
+				nodes[index + 1]?.kind === 'transpose' &&
+				/^[-+]?\d+$/.test(nodes[index + 1].value?.trim() ?? '')
+			) {
+				value = String(Number(value) + Number(nodes[++index].value));
+			}
+			result.push(value ? `{transpose: ${value}}` : '{transpose}');
+			continue;
+		}
+		if (node.kind === 'key' || node.kind === 'capo') {
+			result.push(`{${node.kind}: ${node.value ?? ''}}`);
+			continue;
+		}
+		if (node.kind === 'chorus-reference') {
+			result.push(`{chorus${node.label ? `: label="${safeAttribute(node.label)}"` : ''}}`);
+			continue;
+		}
+		if (node.kind === 'comment') {
+			const name =
+				node.style === 'box'
+					? 'comment_box'
+					: node.style === 'italic'
+						? 'comment_italic'
+						: 'comment';
+			result.push(`{${name}: ${escapeText(node.children?.[0]?.text ?? '')}}`);
+			continue;
+		}
+		if (node.kind === 'bis') {
+			if (depth >= 2) continue;
+			const attributes = [
+				node.repeat ? `repeat="${safeAttribute(node.repeat)}"` : '',
+				node.label ? `label="${safeAttribute(node.label)}"` : ''
+			]
+				.filter(Boolean)
+				.join(' ');
+			result.push(`{x_chordrrific_start_of_bis${attributes ? ` ${attributes}` : ''}}`);
+			result.push(...serializeNodes(node.children ?? [], depth + 1));
+			result.push('{x_chordrrific_end_of_bis}');
+			continue;
+		}
+		const name = node.kind === 'chorus' ? 'chorus' : node.kind;
+		result.push(`{start_of_${name}${node.label ? ` label="${safeAttribute(node.label)}"` : ''}}`);
+		result.push(...serializeNodes(node.children ?? [], depth));
+		result.push(`{end_of_${name}}`);
+	}
+	return result;
+}
+export function serializeAssistantSong(song: AssistantSong): string {
+	const lines: string[] = [];
+	for (const field of metadataFields)
+		if (song.metadata[field].trim()) lines.push(`{${field}: ${song.metadata[field].trim()}}`);
+	for (const item of song.meta)
+		if (item.name.trim()) lines.push(`{meta: ${item.name.trim()} ${item.value}}`);
+	const body = serializeNodes(song.body, 0, true);
+	if (lines.length && body.length) lines.push('');
+	lines.push(...body);
+	return lines
+		.join('\n')
+		.replace(/\n{3,}/g, '\n\n')
+		.trimEnd();
+}
+
+export function normalizeSongForSave(content: string): string {
+	const lines = content.replace(/\r\n?/g, '\n').split('\n');
+	const normalized = lines.map((line) => {
+		if (/^\s*\{(?:new_song|ns)(?:\s*[: ]\s*[^{}]*)?\}\s*$/i.test(line)) return '';
+		return line
+			.replace(/(?<!\\)\{(?:new_song|ns)(?:\s*[: ]\s*[^{}]*)?\}/gi, '')
+			.replace(/(?<!\\)\{([A-Za-z_][\w-]*)(?=\s|:|\})/g, (match, name: string) => {
+				const canonical = aliases[name.toLowerCase()] ?? name;
+				return `{${canonical}`;
+			});
+	});
+	const combined: string[] = [];
+	const numericTranspose = /^\s*\{transpose\s*:\s*([+-]?\d+)\}\s*$/i;
+	for (const line of normalized) {
+		const current = numericTranspose.exec(line);
+		const previous = numericTranspose.exec(combined.at(-1) ?? '');
+		if (current && previous)
+			combined[combined.length - 1] = `{transpose: ${Number(current[1]) + Number(previous[1])}}`;
+		else combined.push(line);
+	}
+	return combined
+		.join('\n')
+		.replace(/\n{3,}/g, '\n\n')
+		.replace(/^\n+/, '')
+		.trimEnd();
+}

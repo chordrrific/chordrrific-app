@@ -2,9 +2,44 @@ import { describe, expect, it } from 'vitest';
 import { cleanUserPreferencesPatch, defaultUserPreferences } from './user-preferences.js';
 
 describe('user preferences', () => {
+	it('accepts zero to six standard chord extensions per quality', () => {
+		expect(defaultUserPreferences.majorChordExtensions).toEqual([
+			'6',
+			'7',
+			'maj7',
+			'9',
+			'add9',
+			'sus4'
+		]);
+		expect(defaultUserPreferences.minorChordExtensions).toEqual([
+			'm6',
+			'm7',
+			'm9',
+			'm11',
+			'm7b5',
+			'madd9'
+		]);
+		expect(
+			cleanUserPreferencesPatch({ majorChordExtensions: [], minorChordExtensions: ['m7'] })
+		).toEqual({ majorChordExtensions: [], minorChordExtensions: ['m7'] });
+		expect(() => cleanUserPreferencesPatch({ majorChordExtensions: ['m7'] })).toThrow();
+		expect(() => cleanUserPreferencesPatch({ minorChordExtensions: ['m7', 'm7'] })).toThrow();
+		expect(() => cleanUserPreferencesPatch({ minorChordExtensions: ['m'] })).toThrow();
+		expect(() =>
+			cleanUserPreferencesPatch({ majorChordExtensions: ['5', '6', '7', '9', '11', '13', 'maj7'] })
+		).toThrow();
+	});
+	it('validates the radial picker order', () => {
+		expect(defaultUserPreferences.chordPickerOrder).toBe('accidentals-first');
+		expect(cleanUserPreferencesPatch({ chordPickerOrder: 'quality-first' })).toEqual({
+			chordPickerOrder: 'quality-first'
+		});
+		expect(() => cleanUserPreferencesPatch({ chordPickerOrder: 'extensions-first' })).toThrow();
+	});
 	it('defines the requested defaults and validates updates', () => {
 		expect(defaultUserPreferences).toMatchObject({
 			defaultNotation: 'solfege',
+			copyrightPosition: 'top',
 			accidentalMode: 'sharp',
 			defaultInstrument: 'guitar',
 			defaultChorusMode: 'label',
@@ -71,6 +106,10 @@ describe('user preferences', () => {
 		).toEqual({ transposeTextTemplate: '%{transpose_up|Sube|Baja} %{}' });
 		expect(() => cleanUserPreferencesPatch({ transposeTextTemplate: '%{other}' })).toThrow();
 		expect(() => cleanUserPreferencesPatch({ accidentalMode: 'sometimes' })).toThrow();
+		expect(cleanUserPreferencesPatch({ copyrightPosition: 'bottom' })).toEqual({
+			copyrightPosition: 'bottom'
+		});
+		expect(() => cleanUserPreferencesPatch({ copyrightPosition: 'side' })).toThrow();
 		expect(cleanUserPreferencesPatch({ exportTags: false })).toEqual({ exportTags: false });
 		expect(() => cleanUserPreferencesPatch({ exportTags: 'no' })).toThrow(
 			'exportTags must be a boolean'

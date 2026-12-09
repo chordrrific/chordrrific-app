@@ -164,6 +164,35 @@ export const directives: readonly DirectiveDefinition[] = [
 	{ name: 'x_chordrrific_end_of_bis', environment: 'end' }
 ];
 
+const suggestedDirectives = new Set([
+	'title',
+	'sorttitle',
+	'subtitle',
+	'artist',
+	'sortartist',
+	'composer',
+	'lyricist',
+	'copyright',
+	'album',
+	'year',
+	'key',
+	'capo',
+	'meta',
+	'comment',
+	'comment_italic',
+	'comment_box',
+	'start_of_chorus',
+	'end_of_chorus',
+	'start_of_verse',
+	'end_of_verse',
+	'start_of_bridge',
+	'end_of_bridge',
+	'chorus',
+	'transpose',
+	'x_chordrrific_start_of_bis',
+	'x_chordrrific_end_of_bis'
+]);
+
 const byName = new Map<string, DirectiveDefinition>();
 for (const directive of directives) {
 	byName.set(directive.name, directive);
@@ -286,6 +315,7 @@ export function directiveNames(
 	const names = directives
 		.filter(
 			(directive) =>
+				suggestedDirectives.has(directive.name) &&
 				(!onlyEnvironments || directive.environment === 'start') &&
 				(directive.name.includes(lowered) ||
 					directive.aliases?.some((alias) => alias.includes(lowered)))
@@ -294,11 +324,16 @@ export function directiveNames(
 	if (
 		lowered &&
 		!names.includes(lowered) &&
-		(directiveDefinition(lowered) || /^(?:start|end)_of_[a-z0-9_]+$/.test(lowered)) &&
+		suggestedDirectives.has(lowered) &&
 		(!onlyEnvironments || environmentIdentity(lowered)?.kind === 'start')
 	)
 		names.push(lowered);
-	if (closing && !onlyEnvironments && closing.includes(lowered)) {
+	if (
+		closing &&
+		suggestedDirectives.has(closing) &&
+		!onlyEnvironments &&
+		closing.includes(lowered)
+	) {
 		return [closing, ...names.filter((name) => name !== closing)];
 	}
 	return names;
