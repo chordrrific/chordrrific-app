@@ -3,6 +3,7 @@
 	import PreferenceSelect from './PreferenceSelect.svelte';
 	import Icon from './Icon.svelte';
 	import { locale } from '#lib/client/i18n.js';
+	import { chordExtensionLabel } from '#lib/core/chord-extensions.js';
 
 	let { id, title, value, options, onChange } = $props<{
 		id: 'major' | 'minor';
@@ -16,6 +17,9 @@
 	let nextOption = $derived(options.find((option: string) => !value.includes(option)));
 	function selectId(index: number) {
 		return `chord-extension-${id}-${index}`;
+	}
+	function displaySuffix(suffix: string) {
+		return chordExtensionLabel(suffix, id === 'minor');
 	}
 	async function add() {
 		if (!nextOption || value.length >= 6) return;
@@ -67,7 +71,7 @@
 					value={suffix}
 					options={options
 						.filter((option: string) => option === suffix || !value.includes(option))
-						.map((option: string) => ({ value: option, label: option }))}
+						.map((option: string) => ({ value: option, label: displaySuffix(option) }))}
 					open={openIndex === index}
 					onOpenChange={(open) => (openIndex = open ? index : null)}
 					onChange={(next) =>
@@ -78,7 +82,9 @@
 				<button
 					type="button"
 					class="icon-button danger"
-					aria-label={$locale === 'es' ? `Quitar ${suffix}` : `Remove ${suffix}`}
+					aria-label={$locale === 'es'
+						? `Quitar ${displaySuffix(suffix)}`
+						: `Remove ${displaySuffix(suffix)}`}
 					title={$locale === 'es' ? 'Eliminar' : 'Delete'}
 					onclick={() => remove(index)}
 				>

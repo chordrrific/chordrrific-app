@@ -16,10 +16,10 @@ describe('Chord completion', () => {
 
 	it('allows the primary notation and secondary label to be changed without a UI', () => {
 		const solfege = { ...defaultChordCompletionConfig, primaryNotation: 'solfege' as const };
-		expect(chordSuggestions('sol', solfege)[0]).toEqual({ label: 'Sol / G', value: 'Sol' });
+		expect(chordSuggestions('sol', solfege)[0]).toEqual({ label: 'Sol / G', value: 'G' });
 		expect(chordSuggestions('sol', { ...solfege, showAlternative: false })[0]).toEqual({
 			label: 'Sol',
-			value: 'Sol'
+			value: 'G'
 		});
 	});
 

@@ -71,4 +71,36 @@ describe('ChordPro formatting', () => {
 			'# {artist: Literal}'
 		);
 	});
+	it('stores solfege, special solfege, bass notes and keys as letter chords', () => {
+		const source = '{title: Test}\n{key: Do}\n[Do] [Lam7] [la7] [LA7] [lab] [la#] [Solm7/Mib]';
+		const formatted = formatChordPro(source);
+		expect(formatted).toContain('{key: C}');
+		expect(formatted).toContain('[C] [Am7] [Am7] [A7] [Abm] [A#m] [Gm7/Eb]');
+		expect(formatChordPro(formatted)).toBe(formatted);
+	});
+	it('converts numeric and Roman chords using the song key or its first absolute chord', () => {
+		const explicit = formatChordPro('{title: Test}\n{key: C}\n[6m7] [vi7] [V7] [♭VII]');
+		expect(explicit).toContain('[Am7] [Am7] [G7] [Bb]');
+		expect(formatChordPro('{title: Test}\n{key: F#}\n[7]')).toContain('[E#]');
+		expect(formatChordPro('{title: Test}\n{key: Gb}\n[IV]')).toContain('[Cb]');
+		const inferred = formatChordPro('{title: Test}\n[Do] [vi7]');
+		expect(inferred).toContain('[C] [Am7]');
+		expect(formatChordPro('{title: Test}\n{key: C}\n[Do/5]')).toContain('[C/G]');
+		expect(formatChordPro(inferred)).toBe(inferred);
+	});
+	it('normalizes chord directives and comments without changing literal or escaped content', () => {
+		const source =
+			'{title: Test}\n{define: Do base-fret 1 frets 0 0 0 0 0 0}\n{comment: [Rem] acorde}\n# [Do]\n\\[Do] [*Do]\n{start_of_tab}\n[Do]\n{end_of_tab}';
+		const formatted = formatChordPro(source);
+		expect(formatted).toContain('{define: C base-fret 1 frets 0 0 0 0 0 0}');
+		expect(formatted).toContain('{comment: [Dm] acorde}');
+		expect(formatted).toContain('# [Do]');
+		expect(formatted).toContain('\\[Do] [*Do]');
+		expect(formatted).toContain('{start_of_tab}\n[Do]\n{end_of_tab}');
+	});
+	it('rejects invalid or unresolvable chords before formatting', () => {
+		expect(() => formatChordPro('{title: Test}\n[DoRe]')).toThrow('Invalid chord');
+		expect(() => formatChordPro('{title: Test}\n[vi7]')).toThrow('song key is required');
+		expect(() => formatChordPro('{title: Test}\n[1/5]')).toThrow('song key is required');
+	});
 });

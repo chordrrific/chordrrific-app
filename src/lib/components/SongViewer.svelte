@@ -47,11 +47,15 @@
 	let {
 		song,
 		onPinChange,
+		onNotationChange,
+		initialNotation,
 		query = '',
 		preferences = defaultUserPreferences
 	} = $props<{
 		song: Song;
 		onPinChange: (patch: SongViewerPinUpdate) => Promise<boolean>;
+		onNotationChange?: (notation: Notation) => void;
+		initialNotation?: Notation;
 		query?: string;
 		preferences?: UserPreferences;
 	}>();
@@ -176,9 +180,12 @@
 	}
 	$effect(() => {
 		if (!notationInitialized) {
-			notation = song.pinnedNotation ?? preferences.defaultNotation;
+			notation = initialNotation ?? song.pinnedNotation ?? preferences.defaultNotation;
 			notationInitialized = true;
 		}
+	});
+	$effect(() => {
+		if (notationInitialized) onNotationChange?.(notation);
 	});
 	$effect(() => {
 		if (!instrumentInitialized) {

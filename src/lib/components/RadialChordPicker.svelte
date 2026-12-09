@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { locale } from '#lib/client/i18n.js';
-	import { parseSongKey } from '#lib/client/viewer-music.js';
-	import { radialChordName } from '#lib/client/radial-chord.js';
 	import {
+		radialChordDisplayName,
+		radialChordName,
+		radialNotes
+	} from '#lib/client/radial-chord.js';
+	import {
+		chordExtensionLabel,
 		defaultMajorChordExtensions,
 		defaultMinorChordExtensions
 	} from '#lib/core/chord-extensions.js';
@@ -25,19 +29,7 @@
 		onSelect: (chord: string) => void;
 		onCancel: () => void;
 	}>();
-	const notes = [
-		{ symbol: 'C', solfege: 'Do' },
-		{ symbol: 'D', solfege: 'Re' },
-		{ symbol: 'E', solfege: 'Mi' },
-		{ symbol: 'F', solfege: 'Fa' },
-		{ symbol: 'G', solfege: 'Sol' },
-		{ symbol: 'A', solfege: 'La' },
-		{ symbol: 'B', solfege: 'Si' }
-	];
-	const notePitch = [0, 2, 4, 5, 7, 9, 11];
-	const majorSteps = [0, 2, 4, 5, 7, 9, 11];
-	const minorSteps = [0, 2, 3, 5, 7, 8, 10];
-	const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+	const notes = radialNotes;
 	let note = $state<number | null>(null);
 	let accidental = $state<'b' | '' | '#'>('');
 	let minor = $state(false);
@@ -67,9 +59,10 @@
 	}
 	function ringLabel(kind: 'accidental' | 'quality', option: string, ring: 2 | 3) {
 		if (note === null) return '';
-		const alteration = kind === 'accidental' ? option : ring === 3 ? accidental : '';
-		const qualifier = kind === 'quality' ? option : ring === 3 && minor ? 'm' : '';
-		return `${root(note)}${alteration}${qualifier}`;
+		const alteration = (kind === 'accidental' ? option : ring === 3 ? accidental : '') as
+			'b' | '' | '#';
+		const isMinor = kind === 'quality' ? option === 'm' : ring === 3 && minor;
+		return radialChordDisplayName(notes[note].symbol, alteration, isMinor, null, notation, songKey);
 	}
 	function ringSelected(kind: 'accidental' | 'quality', option: string) {
 		return kind === 'accidental' ? accidental === option : (minor ? 'm' : '') === option;
@@ -89,33 +82,8 @@
 		suffix = null;
 		stage = ring;
 	}
-	function degreeLabel(index: number) {
-		const key = parseSongKey(songKey);
-		if (!key) return notes[index].symbol;
-		const delta = (notePitch[index] - key.pitchClass + 12) % 12;
-		const steps = key.minor ? minorSteps : majorSteps;
-		let degree = 0,
-			distance = 12;
-		for (let i = 0; i < 7; i++) {
-			const offset = ((delta - steps[i] + 18) % 12) - 6;
-			if (Math.abs(offset) < Math.abs(distance)) {
-				degree = i;
-				distance = offset;
-			}
-		}
-		const prefix = notation === 'number' ? String(degree + 1) : roman[degree];
-		return `${prefix}${distance === 1 ? '♯' : distance === -1 ? '♭' : ''}·${notes[index].symbol}`;
-	}
 	function noteLabel(index: number) {
-		if (notation === 'symbol') return notes[index].symbol;
-		if (notation === 'special-solfege') return notes[index].solfege.toUpperCase();
-		if (notation === 'number' || notation === 'roman') return degreeLabel(index);
-		return notes[index].solfege;
-	}
-	function root(index: number) {
-		return notation === 'symbol' || notation === 'number' || notation === 'roman'
-			? notes[index].symbol
-			: notes[index].solfege;
+		return radialChordDisplayName(notes[index].symbol, '', false, null, notation, songKey);
 	}
 	function polar(radius: number, degrees: number) {
 		const radians = (degrees * Math.PI) / 180;
@@ -176,7 +144,7 @@
 			onCancel();
 			return;
 		}
-		onSelect(radialChordName(root(note), accidental, minor, suffix, stage, order));
+		onSelect(radialChordName(notes[note].symbol, accidental, minor, suffix, stage, order));
 	}
 	function down(event: PointerEvent) {
 		if (event.button !== 0) return;
@@ -342,7 +310,7 @@
 							x={polar(159, extensionCenter - 90 + ((index + 0.5) * 180) / extensions.length).x}
 							y={polar(159, extensionCenter - 90 + ((index + 0.5) * 180) / extensions.length).y}
 						>
-							{option}
+							{chordExtensionLabel(option, minor)}
 						</text>
 					</g>
 				{/each}

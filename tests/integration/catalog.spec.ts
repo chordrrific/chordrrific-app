@@ -613,6 +613,20 @@ describe('SQLite integration', () => {
 		await deleteUser(user.id);
 	});
 
+	it('stores letter chords even when a client saves solfege or Roman notation', async () => {
+		const user = await createUser({
+			email: 'letter-chords@example.com',
+			password: 'long-test-password-letters'
+		});
+		const song = await createSong(user.id, {
+			content: '{title: Notation}\n{key: Do}\n[la7] [V7]'
+		});
+		expect((await getSong(user.id, song.id)).content).toContain('{key: C}\n[Am7] [G7]');
+		await updateSong(user.id, song.id, { content: '{title: Notation}\n[Solm7] [Do/Mi]' });
+		expect((await getSong(user.id, song.id)).content).toContain('[Gm7] [C/E]');
+		await deleteUser(user.id);
+	});
+
 	it('keeps libraries private, preserves collection order, and cascades user deletion', async () => {
 		const a = await createUser({ email: 'a@example.com', password: 'long-test-password-a' });
 		const b = await createUser({ email: 'b@example.com', password: 'long-test-password-b' });

@@ -50,6 +50,10 @@ export const minorChordExtensions = [
 export const defaultMajorChordExtensions = ['6', '7', 'maj7', '9', 'add9', 'sus4'];
 export const defaultMinorChordExtensions = ['m6', 'm7', 'm9', 'm11', 'm7b5', 'madd9'];
 
+export function chordExtensionLabel(suffix: string, minor: boolean): string {
+	return minor ? suffix.replace(/^m/, '') : suffix;
+}
+
 export function cleanChordExtensions(input: unknown, minor: boolean): string[] {
 	const allowed: readonly string[] = minor ? minorChordExtensions : majorChordExtensions;
 	if (

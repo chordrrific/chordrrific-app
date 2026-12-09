@@ -61,7 +61,7 @@ export function chordSuggestions(
 			const alternative = config.primaryNotation === 'symbol' ? solfege : symbol;
 			suggestions.push({
 				label: config.showAlternative ? `${primary} / ${alternative}` : primary,
-				value: primary
+				value: symbol
 			});
 		}
 	}

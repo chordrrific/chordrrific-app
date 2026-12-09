@@ -1,4 +1,10 @@
 import { cleanSongContent, ValidationError } from './validation.js';
+import {
+	canonicalChord,
+	canonicalSongKey,
+	inferredSongKey,
+	isRelativeChord
+} from './chord-notation.js';
 
 const aliases: Record<string, string> = {
 	ns: 'new_song',
@@ -232,6 +238,111 @@ function canonicalize(line: string): string {
 	return result + line.slice(cursor);
 }
 
+function unescapedBracket(line: string, start: number): boolean {
+	let backslashes = 0;
+	for (let index = start - 1; index >= 0 && line[index] === '\\'; index--) backslashes++;
+	return backslashes % 2 === 0;
+}
+
+function chordValues(line: string): string[] {
+	return [...line.matchAll(/\[([^\]\n]*)\]/g)]
+		.filter((match) => unescapedBracket(line, match.index))
+		.map((match) => match[1]);
+}
+
+function normalizeChordTokens(line: string, key: string | null, lineNumber: number): string {
+	return line.replace(/\[([^\]\n]*)\]/g, (original, value: string, start: number) => {
+		if (!unescapedBracket(line, start)) return original;
+		const chord = canonicalChord(value, key);
+		if (chord === null)
+			fail(
+				lineNumber,
+				isRelativeChord(value) && !key
+					? `A song key is required to convert [${value}] to letter notation`
+					: `Invalid chord [${value}]`
+			);
+		return `[${chord}]`;
+	});
+}
+
+function normalizeChordNotation(lines: string[]): string[] {
+	let raw: string | null = null;
+	let key: string | null = null;
+	for (let index = 0; index < lines.length; index++) {
+		const info = directive(lines[index]);
+		if (raw) {
+			if (info?.name === `end_of_${raw}`) raw = null;
+			continue;
+		}
+		const env = identity(info?.name ?? '');
+		if (env?.kind === 'start' && rawEnvironments.has(env.name)) raw = env.name;
+		if (info?.name !== 'key') continue;
+		const normalized = canonicalSongKey(info.value);
+		if (!normalized) fail(index + 1, `Invalid song key ${info.value}`);
+		key ??= normalized;
+	}
+	if (!key) {
+		raw = null;
+		for (const line of lines) {
+			const info = directive(line);
+			if (raw) {
+				if (info?.name === `end_of_${raw}`) raw = null;
+				continue;
+			}
+			const env = identity(info?.name ?? '');
+			if (env?.kind === 'start' && rawEnvironments.has(env.name)) {
+				raw = env.name;
+				continue;
+			}
+			if (line.trimStart().startsWith('#')) continue;
+			if (info && !['comment', 'comment_italic', 'comment_box'].includes(info.name)) continue;
+			key =
+				chordValues(line)
+					.map(inferredSongKey)
+					.find((candidate) => candidate !== null) ?? null;
+			if (key) break;
+		}
+	}
+	const result: string[] = [];
+	raw = null;
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index];
+		const info = directive(line);
+		if (raw) {
+			result.push(line);
+			if (info?.name === `end_of_${raw}`) raw = null;
+			continue;
+		}
+		const env = identity(info?.name ?? '');
+		if (env?.kind === 'start' && rawEnvironments.has(env.name)) {
+			result.push(line);
+			raw = env.name;
+			continue;
+		}
+		if (line.trimStart().startsWith('#')) {
+			result.push(line);
+			continue;
+		}
+		if (info?.name === 'key') {
+			result.push(`{key: ${canonicalSongKey(info.value)}}`);
+			continue;
+		}
+		if (info?.name === 'define' || info?.name === 'chord') {
+			const parts = /^(\S+)(.*)$/.exec(info.value);
+			const name = parts ? canonicalChord(parts[1], key) : null;
+			if (!name) fail(index + 1, `Invalid chord definition ${info.value}`);
+			result.push(`{${info.name}: ${name}${parts![2]}}`);
+			continue;
+		}
+		if (info && !['comment', 'comment_italic', 'comment_box'].includes(info.name)) {
+			result.push(line);
+			continue;
+		}
+		result.push(normalizeChordTokens(line, key, index + 1));
+	}
+	return result;
+}
+
 function foldControls(lines: string[]): string[] {
 	const result: string[] = [];
 	let raw: string | null = null;
@@ -336,7 +447,7 @@ export function formatChordPro(content: string): string {
 	const header: string[] = [];
 	const body: string[] = [];
 	let rawBody: string | null = null;
-	for (const line of isolated) {
+	for (const line of normalizeChordNotation(isolated)) {
 		if (rawBody) {
 			body.push(line);
 			if (directive(line)?.name === `end_of_${rawBody}`) rawBody = null;

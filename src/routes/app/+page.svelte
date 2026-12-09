@@ -50,7 +50,11 @@
 		type MembershipDraft
 	} from '#lib/client/membership-draft.js';
 	import { displaySongTitle, hasTitleDirective, titleFromChordPro } from '#lib/core/song-title.js';
-	import type { SongViewerPins, SongViewerPinUpdate } from '#lib/core/viewer-preferences.js';
+	import type {
+		Notation,
+		SongViewerPins,
+		SongViewerPinUpdate
+	} from '#lib/core/viewer-preferences.js';
 	import { defaultUserPreferences } from '#lib/core/user-preferences.js';
 	import type { Collection, Song, SongTemplate } from '#lib/client/types.js';
 	import SongViewer from '#lib/components/SongViewer.svelte';
@@ -98,6 +102,7 @@
 	let templateId = $state<string | null>(null);
 	let templateScope = $state<'global' | 'user'>('user');
 	let modalMode = $state<'view' | 'edit'>('view');
+	let viewerNotation = $state<Notation | null>(null);
 	let content = $state('');
 	let editorMode = $state<'assistant' | 'text'>('assistant');
 	let editorVersion = $state(0);
@@ -220,6 +225,12 @@
 		return ordered.length === sortedSongs.length ? ordered : sortedSongs;
 	});
 	let modalSong = $derived(songs.find((song) => song.id === modalId));
+	let currentNotation = $derived<Notation>(
+		viewerNotation ??
+			modalSong?.pinnedNotation ??
+			data.user?.defaultNotation ??
+			defaultUserPreferences.defaultNotation
+	);
 	let modalIndex = $derived(displayedSongs.findIndex((song) => song.id === modalId));
 	$effect(() => {
 		const currentId = singleCollection?.id ?? null;
@@ -426,6 +437,7 @@
 	}
 	function openSong(song: Song, mode: 'view' | 'edit' = 'view') {
 		resetEditorViewState();
+		viewerNotation = null;
 		editorMode = 'assistant';
 		editorVersion++;
 		sortMenuOpen = false;
@@ -464,6 +476,7 @@
 	}
 	function startSongFromTemplate(template?: SongTemplate) {
 		resetEditorViewState();
+		viewerNotation = null;
 		editorMode = 'assistant';
 		editorVersion++;
 		sortMenuOpen = false;
@@ -485,6 +498,7 @@
 	}
 	function editTemplate(scope: 'global' | 'user', template?: SongTemplate) {
 		resetEditorViewState();
+		viewerNotation = null;
 		editorMode = 'assistant';
 		editorVersion++;
 		if (scope === 'global' && !data.user?.isAdmin) return;
@@ -1753,7 +1767,7 @@
 									assistantBodyOpen = bodyOpen;
 								}}
 								onScroll={(scrollTop) => (assistantScrollTop = scrollTop)}
-								notation={data.user?.defaultNotation ?? 'solfege'}
+								notation={currentNotation}
 								majorChordExtensions={data.user?.majorChordExtensions ??
 									defaultUserPreferences.majorChordExtensions}
 								minorChordExtensions={data.user?.minorChordExtensions ??
@@ -1788,6 +1802,8 @@
 						query={search}
 						preferences={data.user ?? defaultUserPreferences}
 						onPinChange={updateViewerPins}
+						initialNotation={currentNotation}
+						onNotationChange={(notation) => (viewerNotation = notation)}
 					/>{/key}{/if}
 		</div>
 	</div>
