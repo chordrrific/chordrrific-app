@@ -69,10 +69,69 @@ const songs: Song[] = [
 
 describe('song sorting', () => {
 	it('offers only fields present in the currently visible songs', () => {
-		expect(availableSongSortFields(songs)).toEqual(['artist', 'composer', 'year', 'collection']);
-		expect(availableSongSortFields(songs.slice(0, 2))).toEqual(['artist', 'year', 'collection']);
-		expect(availableSongSortFields(songs.slice(2))).toEqual(['composer']);
+		expect(availableSongSortFields(songs)).toEqual([
+			'artist',
+			'composer',
+			'year',
+			'collection',
+			'creationDate',
+			'modificationDate'
+		]);
+		expect(availableSongSortFields(songs.slice(0, 2))).toEqual([
+			'artist',
+			'year',
+			'collection',
+			'creationDate',
+			'modificationDate'
+		]);
+		expect(availableSongSortFields(songs.slice(2))).toEqual([
+			'composer',
+			'creationDate',
+			'modificationDate'
+		]);
 		expect(availableSongSortFields([])).toEqual([]);
+	});
+
+	it('sorts dates chronologically and leaves songs without an import date last', () => {
+		const dated = [
+			{
+				...songs[0],
+				createdAt: '2026-12-05T00:00:00Z',
+				updatedAt: '2026-12-06T00:00:00Z',
+				importedAt: '2026-12-05T00:00:00Z'
+			},
+			{
+				...songs[1],
+				createdAt: '2026-12-04T00:00:00Z',
+				updatedAt: '2026-12-04T00:00:00Z',
+				importedAt: null
+			},
+			{
+				...songs[2],
+				createdAt: '2026-12-06T00:00:00Z',
+				updatedAt: '2026-12-05T00:00:00Z',
+				importedAt: '2026-12-04T00:00:00Z'
+			}
+		];
+		expect(availableSongSortFields(dated)).toContain('importationDate');
+		expect(sortLibrarySongs(dated, 'creationDate', null, 'es').map((song) => song.id)).toEqual([
+			'b',
+			'a',
+			'c'
+		]);
+		expect(sortLibrarySongs(dated, 'modificationDate', null, 'es').map((song) => song.id)).toEqual([
+			'b',
+			'c',
+			'a'
+		]);
+		expect(sortLibrarySongs(dated, 'importationDate', null, 'es').map((song) => song.id)).toEqual([
+			'c',
+			'a',
+			'b'
+		]);
+		expect(
+			sortLibrarySongs(dated, 'importationDate', null, 'es', 'desc').map((song) => song.id)
+		).toEqual(['a', 'c', 'b']);
 	});
 
 	it('sorts titles and metadata, with missing metadata last', () => {
@@ -123,7 +182,10 @@ describe('song sorting', () => {
 
 	it('accepts only the persisted fields available in the menu', () => {
 		expect(isSongSortKey('collection')).toBe(true);
-		expect(isSongSortKey('tempo')).toBe(true);
+		expect(isSongSortKey('tempo')).toBe(false);
+		expect(isSongSortKey('creationDate')).toBe(true);
+		expect(isSongSortKey('modificationDate')).toBe(true);
+		expect(isSongSortKey('importationDate')).toBe(true);
 		expect(isSongSortKey('collection-order')).toBe(false);
 		expect(isSongSortKey('unknown')).toBe(false);
 	});

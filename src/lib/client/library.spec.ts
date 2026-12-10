@@ -81,6 +81,14 @@ const songs: Song[] = [
 ];
 
 describe('library facets', () => {
+	it('does not offer tempo as a filter', () => {
+		const withTempo = { ...songs[0], content: `${songs[0].content}\n{tempo: 120}` };
+		expect(libraryFacets([withTempo]).some((facet) => facet.key === 'tempo')).toBe(false);
+		expect(contextualLibraryFacets([withTempo], []).some((facet) => facet.key === 'tempo')).toBe(
+			false
+		);
+	});
+
 	it('orders the index and artist filter by their explicit sort metadata', () => {
 		const sorted = [
 			{ ...songs[0], content: `${songs[0].content}\n{sorttitle: Zebra}\n{sortartist: Zulu}` },

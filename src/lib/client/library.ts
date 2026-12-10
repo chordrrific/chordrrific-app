@@ -68,12 +68,16 @@ export interface Facet {
 	values: FacetValue[];
 }
 
-const dateFacetKeys: readonly DateFacetKey[] = [
+export const dateFacetKeys: readonly DateFacetKey[] = [
 	'creationDate',
 	'modificationDate',
 	'importationDate'
 ];
-const facetKeys: readonly FacetKey[] = [...metadataKeys, 'collection', ...dateFacetKeys];
+const facetKeys: readonly FacetKey[] = [
+	...metadataKeys.filter((key) => key !== 'tempo'),
+	'collection',
+	...dateFacetKeys
+];
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function isDateFacet(key: FacetKey): key is DateFacetKey {
