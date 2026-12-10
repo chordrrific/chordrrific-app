@@ -667,6 +667,7 @@
 					{:else if node.kind === 'transpose'}
 						<NumericValueControl
 							value={numericValue(node.value)}
+							allowPerpendicularScrub
 							min={-12}
 							max={12}
 							nullable
@@ -693,6 +694,7 @@
 					{:else if node.kind === 'bis'}
 						<NumericValueControl
 							value={numericValue(node.repeat)}
+							allowPerpendicularScrub
 							min={2}
 							max={99}
 							nullable

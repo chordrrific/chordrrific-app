@@ -19,3 +19,22 @@ export function numericScrubRate(distance: number): number {
 	if (beyondCenter <= 0) return 0;
 	return Math.sign(distance) * Math.min(24, 1.2 + Math.pow(beyondCenter / 30, 1.4));
 }
+
+export type NumericScrubAxis = 'horizontal' | 'vertical';
+
+export function numericScrubPosition(x: number, y: number, axis: NumericScrubAxis): number {
+	return axis === 'vertical' ? -y : x;
+}
+
+export function numericScrubMovement(
+	deltaX: number,
+	deltaY: number,
+	primary: NumericScrubAxis,
+	allowPerpendicular: boolean
+): number {
+	const primaryMovement = primary === 'vertical' ? -deltaY : deltaX;
+	const perpendicularMovement = primary === 'vertical' ? deltaX : -deltaY;
+	return allowPerpendicular && Math.abs(perpendicularMovement) > Math.abs(primaryMovement)
+		? perpendicularMovement
+		: primaryMovement;
+}

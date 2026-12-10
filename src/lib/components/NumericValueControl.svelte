@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { locale } from '#lib/client/i18n.js';
-	import { numericScrubRate, stepNumericValue } from '#lib/client/numeric-value.js';
+	import {
+		numericScrubMovement,
+		numericScrubPosition,
+		numericScrubRate,
+		stepNumericValue
+	} from '#lib/client/numeric-value.js';
 
 	let {
 		value,
@@ -10,6 +15,7 @@
 		nullable = false,
 		nullText = '-',
 		vertical = false,
+		allowPerpendicularScrub = false,
 		step = 1,
 		label,
 		onChange
@@ -20,6 +26,7 @@
 		nullable?: boolean;
 		nullText?: string;
 		vertical?: boolean;
+		allowPerpendicularScrub?: boolean;
 		step?: number;
 		label: string;
 		onChange: (value: number | null) => void;
@@ -34,8 +41,10 @@
 	let holdTimer: ReturnType<typeof setTimeout> | null = null;
 	let animationFrame: number | null = null;
 	let center = 0;
-	let startPosition = 0;
-	let lastPosition = 0;
+	let startX = 0;
+	let startY = 0;
+	let lastX = 0;
+	let lastY = 0;
 	let distance = 0;
 	let previousFrame = 0;
 	let accumulated = 0;
@@ -57,7 +66,7 @@
 		if (nullable) setValue(null);
 	}
 	function position(event: PointerEvent) {
-		return vertical ? -event.clientY : event.clientX;
+		return numericScrubPosition(event.clientX, event.clientY, vertical ? 'vertical' : 'horizontal');
 	}
 	let movedBeforeHold = false;
 	function applyAccumulatedSteps() {
@@ -91,10 +100,12 @@
 		pointerId = event.pointerId;
 		const bounds = target.getBoundingClientRect();
 		center = vertical ? -(bounds.top + bounds.height / 2) : bounds.left + bounds.width / 2;
-		startPosition = position(event);
-		lastPosition = startPosition;
+		startX = event.clientX;
+		startY = event.clientY;
+		lastX = startX;
+		lastY = startY;
 		movedBeforeHold = false;
-		distance = startPosition - center;
+		distance = position(event) - center;
 		target.setPointerCapture(event.pointerId);
 		holdTimer = setTimeout(() => {
 			holdTimer = null;
@@ -106,18 +117,32 @@
 	}
 	function movePress(event: PointerEvent) {
 		if (event.pointerId !== pointerId) return;
-		const current = position(event);
-		if (!scrubbing && Math.abs(current - startPosition) > 10 && holdTimer !== null) {
+		const deltaX = event.clientX - lastX;
+		const deltaY = event.clientY - lastY;
+		const movement = numericScrubMovement(
+			deltaX,
+			deltaY,
+			vertical ? 'vertical' : 'horizontal',
+			allowPerpendicularScrub
+		);
+		const preHoldDistance = allowPerpendicularScrub
+			? Math.max(Math.abs(event.clientX - startX), Math.abs(event.clientY - startY))
+			: Math.abs(
+					position(event) -
+						numericScrubPosition(startX, startY, vertical ? 'vertical' : 'horizontal')
+				);
+		if (!scrubbing && preHoldDistance > 10 && holdTimer !== null) {
 			clearTimeout(holdTimer);
 			holdTimer = null;
 			movedBeforeHold = true;
 		}
 		if (scrubbing) {
-			accumulated += (current - lastPosition) / 24;
+			accumulated += movement / 24;
 			applyAccumulatedSteps();
 		}
-		lastPosition = current;
-		distance = current - center;
+		lastX = event.clientX;
+		lastY = event.clientY;
+		distance += movement;
 	}
 	function stopPress(event?: PointerEvent) {
 		if (pointerId === null || (event && event.pointerId !== pointerId)) return;
@@ -173,7 +198,12 @@
 	</button>
 {/snippet}
 
-<div class="numeric-value-control" class:vertical class:scrubbing>
+<div
+	class="numeric-value-control"
+	class:vertical
+	class:scrubbing
+	class:both-axes={allowPerpendicularScrub}
+>
 	{@render arrow(vertical ? 1 : -1)}
 	<button
 		type="button"
@@ -287,6 +317,9 @@
 	}
 	.vertical.scrubbing .numeric-value {
 		cursor: ns-resize;
+	}
+	.both-axes.scrubbing .numeric-value {
+		cursor: move;
 	}
 	.vertical .numeric-arrow {
 		width: 1.8rem;
