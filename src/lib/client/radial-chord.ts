@@ -1,4 +1,3 @@
-import type { ChordPickerOrder } from '#lib/core/user-preferences.js';
 import type { Notation } from '#lib/core/viewer-preferences.js';
 import { parseSongKey } from './viewer-music.js';
 
@@ -16,19 +15,6 @@ const minorSteps = [0, 2, 3, 5, 7, 8, 10] as const;
 const romanDegrees = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'] as const;
 
 export const radialNotes = notes;
-
-export function radialChordName(
-	root: string,
-	accidental: 'b' | '' | '#',
-	minor: boolean,
-	suffix: string | null,
-	stage: number,
-	order: ChordPickerOrder
-): string {
-	const alteration = stage >= (order === 'accidentals-first' ? 2 : 3) ? accidental : '';
-	const qualifier = stage >= (order === 'quality-first' ? 2 : 3) && minor ? 'm' : '';
-	return `${root}${alteration}${stage >= 4 && suffix !== null ? suffix : qualifier}`;
-}
 
 export function radialChordDisplayName(
 	root: string,

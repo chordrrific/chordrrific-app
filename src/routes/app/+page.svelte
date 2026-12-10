@@ -2019,12 +2019,6 @@
 								}}
 								onScroll={(scrollTop) => (assistantScrollTop = scrollTop)}
 								notation={currentNotation}
-								majorChordExtensions={data.user?.majorChordExtensions ??
-									defaultUserPreferences.majorChordExtensions}
-								minorChordExtensions={data.user?.minorChordExtensions ??
-									defaultUserPreferences.minorChordExtensions}
-								chordPickerOrder={data.user?.chordPickerOrder ??
-									defaultUserPreferences.chordPickerOrder}
 								onChange={(value) => (content = value)}
 								onValidationChange={(issues) => {
 									assistantIssues = issues;

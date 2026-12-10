@@ -15,11 +15,6 @@ import {
 } from './transpose-presentation.js';
 import { ValidationError } from './validation.js';
 import { cleanViewerStyles, defaultViewerStyles, type ViewerStyles } from './viewer-styles.js';
-import {
-	cleanChordExtensions,
-	defaultMajorChordExtensions,
-	defaultMinorChordExtensions
-} from './chord-extensions.js';
 
 export const defaultBisMarkerTemplate = '%{chordrrific.bis.repeat|(x%{})|(bis)}';
 export const bisMetadataNames = new Set(['chordrrific.bis.label', 'chordrrific.bis.repeat']);
@@ -27,16 +22,11 @@ export const accidentalModes = ['sharp', 'flat', 'directional'] as const;
 export type AccidentalMode = (typeof accidentalModes)[number];
 export const copyrightPositions = ['top', 'bottom', 'hidden'] as const;
 export type CopyrightPosition = (typeof copyrightPositions)[number];
-export const chordPickerOrders = ['accidentals-first', 'quality-first'] as const;
-export type ChordPickerOrder = (typeof chordPickerOrders)[number];
 
 export interface UserPreferences extends TransposeDisplayPreferences {
 	useTrash: boolean;
 	trashRetentionDays: number;
 	metadataSeparator: string;
-	majorChordExtensions: string[];
-	minorChordExtensions: string[];
-	chordPickerOrder: ChordPickerOrder;
 	defaultNotation: (typeof viewerNotations)[number];
 	copyrightPosition: CopyrightPosition;
 	accidentalMode: AccidentalMode;
@@ -60,9 +50,6 @@ export const defaultUserPreferences: UserPreferences = {
 	useTrash: true,
 	trashRetentionDays: 30,
 	metadataSeparator: ' / ',
-	majorChordExtensions: defaultMajorChordExtensions,
-	minorChordExtensions: defaultMinorChordExtensions,
-	chordPickerOrder: 'accidentals-first',
 	defaultNotation: 'solfege',
 	copyrightPosition: 'top',
 	accidentalMode: 'sharp',
@@ -110,17 +97,6 @@ export function cleanUserPreferencesPatch(
 						'Metadata separator must contain at most 100 characters on one line'
 					);
 				patch.metadataSeparator = input[key];
-				break;
-			case 'majorChordExtensions':
-				patch.majorChordExtensions = cleanChordExtensions(input[key], false);
-				break;
-			case 'minorChordExtensions':
-				patch.minorChordExtensions = cleanChordExtensions(input[key], true);
-				break;
-			case 'chordPickerOrder':
-				if (!chordPickerOrders.some((order) => order === input[key]))
-					throw new ValidationError('Invalid chord picker order');
-				patch.chordPickerOrder = input[key] as ChordPickerOrder;
 				break;
 			case 'copyrightPosition':
 				if (!copyrightPositions.some((position) => position === input[key]))

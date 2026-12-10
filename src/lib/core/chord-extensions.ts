@@ -1,5 +1,3 @@
-import { ValidationError } from './validation.js';
-
 // Chord suffixes accepted by ChordPro. Keep the two menus separate so a minor
 // extension always includes its minor qualifier when inserted.
 export const majorChordExtensions = [
@@ -47,21 +45,6 @@ export const minorChordExtensions = [
 	'm7sus4'
 ] as const;
 
-export const defaultMajorChordExtensions = ['6', '7', 'maj7', '9', 'add9', 'sus4'];
-export const defaultMinorChordExtensions = ['m6', 'm7', 'm9', 'm11', 'm7b5', 'madd9'];
-
 export function chordExtensionLabel(suffix: string, minor: boolean): string {
 	return minor ? suffix.replace(/^m/, '') : suffix;
-}
-
-export function cleanChordExtensions(input: unknown, minor: boolean): string[] {
-	const allowed: readonly string[] = minor ? minorChordExtensions : majorChordExtensions;
-	if (
-		!Array.isArray(input) ||
-		input.length > 12 ||
-		input.some((value) => typeof value !== 'string' || !allowed.includes(value)) ||
-		new Set(input).size !== input.length
-	)
-		throw new ValidationError('Invalid chord extensions');
-	return [...input];
 }

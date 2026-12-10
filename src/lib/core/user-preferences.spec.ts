@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { majorChordExtensions, minorChordExtensions } from './chord-extensions.js';
 import { cleanUserPreferencesPatch, defaultUserPreferences } from './user-preferences.js';
 
 describe('user preferences', () => {
@@ -20,48 +19,13 @@ describe('user preferences', () => {
 		expect(cleanUserPreferencesPatch({ metadataSeparator: '' })).toEqual({ metadataSeparator: '' });
 		expect(() => cleanUserPreferencesPatch({ metadataSeparator: '\n' })).toThrow();
 	});
-	it('accepts zero to twelve standard chord extensions per quality', () => {
-		expect(defaultUserPreferences.majorChordExtensions).toEqual([
-			'6',
-			'7',
-			'maj7',
-			'9',
-			'add9',
-			'sus4'
-		]);
-		expect(defaultUserPreferences.minorChordExtensions).toEqual([
-			'm6',
-			'm7',
-			'm9',
-			'm11',
-			'm7b5',
-			'madd9'
-		]);
-		expect(
-			cleanUserPreferencesPatch({ majorChordExtensions: [], minorChordExtensions: ['m7'] })
-		).toEqual({ majorChordExtensions: [], minorChordExtensions: ['m7'] });
-		expect(() => cleanUserPreferencesPatch({ majorChordExtensions: ['m7'] })).toThrow();
-		expect(() => cleanUserPreferencesPatch({ minorChordExtensions: ['m7', 'm7'] })).toThrow();
-		expect(() => cleanUserPreferencesPatch({ minorChordExtensions: ['m'] })).toThrow();
-		expect(
-			cleanUserPreferencesPatch({ majorChordExtensions: majorChordExtensions.slice(0, 12) })
-		).toEqual({ majorChordExtensions: majorChordExtensions.slice(0, 12) });
-		expect(() =>
-			cleanUserPreferencesPatch({ majorChordExtensions: majorChordExtensions.slice(0, 13) })
-		).toThrow();
-		expect(
-			cleanUserPreferencesPatch({ minorChordExtensions: minorChordExtensions.slice(0, 12) })
-		).toEqual({ minorChordExtensions: minorChordExtensions.slice(0, 12) });
-		expect(() =>
-			cleanUserPreferencesPatch({ minorChordExtensions: minorChordExtensions.slice(0, 13) })
-		).toThrow();
-	});
-	it('validates the radial picker order', () => {
-		expect(defaultUserPreferences.chordPickerOrder).toBe('accidentals-first');
-		expect(cleanUserPreferencesPatch({ chordPickerOrder: 'quality-first' })).toEqual({
-			chordPickerOrder: 'quality-first'
-		});
-		expect(() => cleanUserPreferencesPatch({ chordPickerOrder: 'extensions-first' })).toThrow();
+	it('rejects removed chord picker preferences', () => {
+		for (const key of ['majorChordExtensions', 'minorChordExtensions', 'chordPickerOrder']) {
+			expect(defaultUserPreferences).not.toHaveProperty(key);
+			expect(() => cleanUserPreferencesPatch({ [key]: [] })).toThrow(
+			`Unknown user preference: ${key}`
+		);
+		}
 	});
 	it('defines the requested defaults and validates updates', () => {
 		expect(defaultUserPreferences).toMatchObject({

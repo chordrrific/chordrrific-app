@@ -40,9 +40,6 @@ model User {
   metadataSeparator String @default(" / ")
   bisMarkerTemplate String         @default("%{chordrrific.bis.repeat|(x%{})|(bis)}")
   viewerStyles      Json?
-  majorChordExtensions Json?
-  minorChordExtensions Json?
-  chordPickerOrder String @default("accidentals-first")
   createdAt         DateTime       @default(now())
   sessions          Session[]
   songs             Song[]

@@ -11,9 +11,6 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 		select: {
 			useTrash: true,
 			trashRetentionDays: true,
-			majorChordExtensions: true,
-			minorChordExtensions: true,
-			chordPickerOrder: true,
 			defaultNotation: true,
 			copyrightPosition: true,
 			accidentalMode: true,
@@ -41,10 +38,6 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 	if (patch.trashRetentionDays !== undefined) await pruneExpiredTrash(userId);
 	return {
 		...user,
-		majorChordExtensions: (user.majorChordExtensions ??
-			defaultUserPreferences.majorChordExtensions) as string[],
-		minorChordExtensions: (user.minorChordExtensions ??
-			defaultUserPreferences.minorChordExtensions) as string[],
 		viewerStyles: user.viewerStyles ?? defaultUserPreferences.viewerStyles
 	};
 }

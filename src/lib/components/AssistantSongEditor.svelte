@@ -41,9 +41,6 @@
 		zoom = 100,
 		onZoomChange,
 		notation = 'solfege',
-		majorChordExtensions = ['6', '7', 'maj7', '9', 'add9', 'sus4'],
-		minorChordExtensions = ['m6', 'm7', 'm9', 'm11', 'm7b5', 'madd9'],
-		chordPickerOrder = 'accidentals-first',
 		initialMetadataOpen = true,
 		initialBodyOpen = true,
 		initialScrollTop = 0,
@@ -57,9 +54,6 @@
 		zoom?: number;
 		onZoomChange: (value: number) => void;
 		notation?: Notation;
-		majorChordExtensions?: string[];
-		minorChordExtensions?: string[];
-		chordPickerOrder?: import('#lib/core/user-preferences.js').ChordPickerOrder;
 		initialMetadataOpen?: boolean;
 		initialBodyOpen?: boolean;
 		initialScrollTop?: number;
@@ -805,9 +799,6 @@
 		{zoom}
 		{onZoomChange}
 		{notation}
-		{majorChordExtensions}
-		{minorChordExtensions}
-		{chordPickerOrder}
 		songKey={song.metadata.key}
 		singleLine={isCommentText(editing.id)}
 		onCancel={() => (editing = null)}

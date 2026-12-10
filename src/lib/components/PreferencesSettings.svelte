@@ -16,7 +16,6 @@
 		accidentalModes,
 		bisMetadataNames,
 		cleanUserPreferencesPatch,
-		chordPickerOrders,
 		defaultUserPreferences,
 		type UserPreferences
 	} from '#lib/core/user-preferences.js';
@@ -46,28 +45,24 @@
 	} from '#lib/client/chord-list.js';
 	import PreferenceSelect from './PreferenceSelect.svelte';
 	import PreferenceGroup from './PreferenceGroup.svelte';
-	import ChordExtensionPreferences from './ChordExtensionPreferences.svelte';
-	import { majorChordExtensions, minorChordExtensions } from '#lib/core/chord-extensions.js';
 	import ChordList from './ChordList.svelte';
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 	import ViewerStyleControl from './ViewerStyleControl.svelte';
 	import NumericValueControl from './NumericValueControl.svelte';
 
 	let { user } = $props<{ user: App.Locals['user'] }>();
-	type Block = 'profile' | 'visualization' | 'chordExtensions' | 'styles' | 'transfer' | 'advanced';
+	type Block = 'profile' | 'visualization' | 'styles' | 'transfer' | 'advanced';
 	const blocks: {
 		id: Block;
 		label:
 			| 'profilePreferences'
 			| 'visualizationPreferences'
-			| 'chordExtensionsPreferences'
 			| 'stylesPreferences'
 			| 'transferPreferences'
 			| 'advancedPreferences';
 	}[] = [
 		{ id: 'profile', label: 'profilePreferences' },
 		{ id: 'visualization', label: 'visualizationPreferences' },
-		{ id: 'chordExtensions', label: 'chordExtensionsPreferences' },
 		{ id: 'styles', label: 'stylesPreferences' },
 		{ id: 'transfer', label: 'transferPreferences' },
 		{ id: 'advanced', label: 'advancedPreferences' }
@@ -165,9 +160,6 @@
 		return value
 			? {
 					defaultNotation: value.defaultNotation,
-					majorChordExtensions: [...value.majorChordExtensions],
-					minorChordExtensions: [...value.minorChordExtensions],
-					chordPickerOrder: value.chordPickerOrder,
 					copyrightPosition: value.copyrightPosition,
 					accidentalMode: value.accidentalMode,
 					defaultInstrument: value.defaultInstrument,
@@ -207,9 +199,6 @@
 	});
 	let dirty = $derived(
 		draft.defaultNotation !== saved.defaultNotation ||
-			JSON.stringify(draft.majorChordExtensions) !== JSON.stringify(saved.majorChordExtensions) ||
-			JSON.stringify(draft.minorChordExtensions) !== JSON.stringify(saved.minorChordExtensions) ||
-			draft.chordPickerOrder !== saved.chordPickerOrder ||
 			draft.copyrightPosition !== saved.copyrightPosition ||
 			draft.accidentalMode !== saved.accidentalMode ||
 			draft.defaultInstrument !== saved.defaultInstrument ||
@@ -351,8 +340,6 @@
 	});
 	function reset() {
 		draft = { ...saved, viewerStyles: cloneViewerStyles(saved.viewerStyles) };
-		draft.majorChordExtensions = [...saved.majorChordExtensions];
-		draft.minorChordExtensions = [...saved.minorChordExtensions];
 		message = '';
 		mobileMenuOpen = false;
 		openSelect = null;
@@ -373,14 +360,10 @@
 			const updated = await request<UserPreferences>('/api/auth/preferences', 'PATCH', value);
 			draft = {
 				...updated,
-				majorChordExtensions: [...updated.majorChordExtensions],
-				minorChordExtensions: [...updated.minorChordExtensions],
 				viewerStyles: cloneViewerStyles(updated.viewerStyles)
 			};
 			saved = {
 				...updated,
-				majorChordExtensions: [...updated.majorChordExtensions],
-				minorChordExtensions: [...updated.minorChordExtensions],
 				viewerStyles: cloneViewerStyles(updated.viewerStyles)
 			};
 			await refreshAll();
@@ -531,46 +514,6 @@
 							{/each}
 						</select>
 					</label>
-				{:else if activeBlock === 'chordExtensions'}
-					<p>
-						{$locale === 'es'
-							? 'Configura hasta seis extensiones para cada tipo de acorde. Puedes dejar las listas vacías.'
-							: 'Choose up to six extensions for each chord type. Either list may be empty.'}
-					</p>
-					<ChordExtensionPreferences
-						id="major"
-						title={$locale === 'es' ? 'Mayor' : 'Major'}
-						value={draft.majorChordExtensions}
-						options={majorChordExtensions}
-						onChange={(value) => (draft.majorChordExtensions = value)}
-					/>
-					<ChordExtensionPreferences
-						id="minor"
-						title={$locale === 'es' ? 'Menor' : 'Minor'}
-						value={draft.minorChordExtensions}
-						options={minorChordExtensions}
-						onChange={(value) => (draft.minorChordExtensions = value)}
-					/>
-					<PreferenceGroup
-						title={$locale === 'es' ? 'Orden del selector radial' : 'Radial picker order'}
-					>
-						{#each chordPickerOrders as order (order)}
-							<label class="choice">
-								<input
-									type="radio"
-									name="chord-picker-order"
-									value={order}
-									bind:group={draft.chordPickerOrder}
-								/>{order === 'accidentals-first'
-									? $locale === 'es'
-										? 'Primero bemol/sostenido, después menor/mayor'
-										: 'Flat/sharp first, then minor/major'
-									: $locale === 'es'
-										? 'Primero menor/mayor, después bemol/sostenido'
-										: 'Minor/major first, then flat/sharp'}
-							</label>
-						{/each}
-					</PreferenceGroup>
 				{:else if activeBlock === 'visualization'}
 					<PreferenceGroup title={t($locale, 'metadataSeparator')}>
 						<input

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import ChordProEditor from './ChordProEditor.svelte';
-	import RadialChordPicker from './RadialChordPicker.svelte';
+	import CarouselChordPicker from './CarouselChordPicker.svelte';
 	import AppDialog from './AppDialog.svelte';
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 	import Icon from './Icon.svelte';
@@ -18,10 +18,6 @@
 	} from '#lib/client/chord-completion.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Notation } from '#lib/core/viewer-preferences.js';
-	import {
-		defaultMajorChordExtensions,
-		defaultMinorChordExtensions
-	} from '#lib/core/chord-extensions.js';
 	let {
 		value,
 		songContent = '',
@@ -31,10 +27,7 @@
 		onZoomChange,
 		notation = 'solfege',
 		songKey = '',
-		singleLine = false,
-		majorChordExtensions = defaultMajorChordExtensions,
-		minorChordExtensions = defaultMinorChordExtensions,
-		chordPickerOrder = 'accidentals-first'
+		singleLine = false
 	} = $props<{
 		value: string;
 		songContent?: string;
@@ -45,9 +38,6 @@
 		notation?: Notation;
 		songKey?: string;
 		singleLine?: boolean;
-		majorChordExtensions?: string[];
-		minorChordExtensions?: string[];
-		chordPickerOrder?: import('#lib/core/user-preferences.js').ChordPickerOrder;
 	}>();
 	function initialText() {
 		return value;
@@ -321,12 +311,9 @@
 		{drag.text}
 	</div>{/if}
 {#if pickerOpen}
-	<RadialChordPicker
+	<CarouselChordPicker
 		{notation}
 		{songKey}
-		majorExtensions={majorChordExtensions}
-		minorExtensions={minorChordExtensions}
-		order={chordPickerOrder}
 		onCancel={() => {
 			pickerOpen = false;
 			void tick().then(() => controller?.focus());
