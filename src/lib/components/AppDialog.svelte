@@ -7,6 +7,7 @@
 		onClose,
 		onConfirm,
 		wide = false,
+		fixedHeight = false,
 		contentScroll = true,
 		headerActions,
 		children
@@ -15,6 +16,7 @@
 		onClose: () => void;
 		onConfirm?: () => void;
 		wide?: boolean;
+		fixedHeight?: boolean;
 		contentScroll?: boolean;
 		headerActions?: Snippet;
 		children: Snippet;
@@ -32,6 +34,7 @@
 <dialog
 	class="app-dialog"
 	class:wide
+	class:fixed-height={fixedHeight}
 	data-dialog-layer
 	use:openDialog
 	aria-label={title}
@@ -80,6 +83,12 @@
 	.app-dialog.wide {
 		width: min(800px, calc(100vw - 2rem));
 	}
+	.app-dialog.fixed-height {
+		display: flex;
+		flex-direction: column;
+		height: 66.6667dvh;
+		overflow: hidden;
+	}
 	.app-dialog::backdrop {
 		background: #091712ae;
 	}
@@ -116,5 +125,17 @@
 	}
 	.app-dialog-content.no-scroll {
 		overflow: hidden;
+	}
+	.app-dialog.fixed-height .app-dialog-content {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-height: 0;
+	}
+	.app-dialog.fixed-height .app-dialog-content :global(.membership-columns) {
+		min-height: 0;
+	}
+	.app-dialog.fixed-height .app-dialog-content :global(.membership-list) {
+		min-height: 0;
 	}
 </style>

@@ -24,7 +24,13 @@
 	}
 </script>
 
-<AppDialog title={t($locale, 'assistantBlockLabel')} {onClose} onConfirm={addLabel}>
+<AppDialog
+	title={t($locale, 'assistantBlockLabel')}
+	{onClose}
+	onConfirm={addLabel}
+	contentScroll={false}
+	fixedHeight
+>
 	<TagMembershipSelector
 		existing={available.filter(
 			(option: string) => option.toLocaleLowerCase() !== selected.toLocaleLowerCase()
