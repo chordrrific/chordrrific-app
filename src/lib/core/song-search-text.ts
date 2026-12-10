@@ -6,6 +6,7 @@ export function songSearchText(content: string): { metadata: string[]; lyrics: s
 	const metadata: string[] = [];
 	const lyrics: string[] = [];
 	for (const line of content.split(/\r?\n/)) {
+		if (line.startsWith('#')) continue;
 		const directive = directiveWithValue.exec(line);
 		if (directive) {
 			const value = directive[1].trim();

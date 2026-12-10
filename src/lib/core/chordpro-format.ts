@@ -157,7 +157,7 @@ export function validateChordPro(content: string): void {
 	for (let index = 0; index < lines.length; index++) {
 		const line = lines[index];
 		const number = index + 1;
-		if (line.trimStart().startsWith('#')) continue;
+		if (line.startsWith('#')) continue;
 		const tokens = scanChordProLine(line);
 		if (raw) {
 			const end = directive(line);
@@ -296,7 +296,7 @@ function normalizeChordNotation(lines: string[]): string[] {
 				raw = env.name;
 				continue;
 			}
-			if (line.trimStart().startsWith('#')) continue;
+			if (line.startsWith('#')) continue;
 			if (info && !['comment', 'comment_italic', 'comment_box'].includes(info.name)) continue;
 			key =
 				chordValues(line)
@@ -321,7 +321,7 @@ function normalizeChordNotation(lines: string[]): string[] {
 			raw = env.name;
 			continue;
 		}
-		if (line.trimStart().startsWith('#')) {
+		if (line.startsWith('#')) {
 			result.push(line);
 			continue;
 		}
@@ -365,12 +365,12 @@ function foldControls(lines: string[]): string[] {
 		let end = index + 1;
 		while (end < lines.length) {
 			let next = end;
-			while (lines[next] === '' || lines[next]?.trimStart().startsWith('#')) next++;
+			while (lines[next] === '' || lines[next]?.startsWith('#')) next++;
 			if (directive(lines[next] ?? '')?.name !== first.name) break;
 			end = next + 1;
 		}
 		const group = lines.slice(index, end).filter((line) => directive(line)?.name === first.name);
-		const comments = lines.slice(index, end).filter((line) => line.trimStart().startsWith('#'));
+		const comments = lines.slice(index, end).filter((line) => line.startsWith('#'));
 		if (group.length === 1) {
 			result.push(lines[index]);
 			index++;
@@ -420,7 +420,7 @@ export function formatChordPro(content: string): string {
 	const isolated: string[] = [];
 	let raw: string | null = null;
 	for (const original of source.split('\n')) {
-		if (original.trimStart().startsWith('#')) {
+		if (original.startsWith('#')) {
 			isolated.push(original);
 			continue;
 		}

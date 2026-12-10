@@ -40,6 +40,9 @@ export interface AssistantNode {
 	raw?: string;
 	name?: string;
 }
+export function isAssistantCodeComment(node: AssistantNode): boolean {
+	return node.kind === 'manual' && Boolean(node.raw?.startsWith('#'));
+}
 export interface AssistantSong {
 	metadata: Record<MetadataField, string>;
 	meta: { id: string; name: string; value: string }[];
@@ -196,6 +199,64 @@ function canPlaceAssistantNode(
 		return destination.parent === null || source.list === destination.list;
 	if (destination.bisDepth + maxBisDepth([node]) > 2) return false;
 	return canInsertAssistantNode(node.kind, destination.parent, destination.bisDepth);
+}
+function movableLocations(
+	song: AssistantSong,
+	id: string,
+	parentId: string | null,
+	index: number
+): { source: AssistantNodeLocation; destination: AssistantNodeLocation } | null {
+	const source = assistantNodeLocation(song.body, id);
+	if (!source) return null;
+	const node = source.list[source.index];
+	if (isAssistantCodeComment(node)) return null;
+	let destination: AssistantNodeLocation;
+	if (parentId === null) destination = { list: song.body, index, parent: null, bisDepth: 0 };
+	else {
+		const location = assistantNodeLocation(song.body, parentId);
+		if (!location || id === parentId || containsAssistantNode(node, parentId)) return null;
+		const parent = location.list[location.index];
+		if (!parent.children) return null;
+		destination = {
+			list: parent.children,
+			index,
+			parent: parent.kind,
+			bisDepth: location.bisDepth + (parent.kind === 'bis' ? 1 : 0)
+		};
+	}
+	if (
+		!Number.isInteger(index) ||
+		index < 0 ||
+		index > destination.list.length ||
+		!canPlaceAssistantNode(node, source, destination)
+	)
+		return null;
+	return { source, destination };
+}
+export function canMoveAssistantNodeToSlot(
+	song: AssistantSong,
+	id: string,
+	parentId: string | null,
+	index: number
+): boolean {
+	return movableLocations(song, id, parentId, index) !== null;
+}
+export function moveAssistantNodeToSlot(
+	song: AssistantSong,
+	id: string,
+	parentId: string | null,
+	index: number
+): boolean {
+	const locations = movableLocations(song, id, parentId, index);
+	if (!locations) return false;
+	const { source, destination } = locations;
+	const [node] = source.list.splice(source.index, 1);
+	destination.list.splice(
+		source.list === destination.list && source.index < index ? index - 1 : index,
+		0,
+		node
+	);
+	return true;
 }
 function swappableLocations(
 	song: AssistantSong,
@@ -386,8 +447,11 @@ function directiveLine(line: string): ParsedLine | null {
 function unescapeText(text: string): string {
 	return text.replaceAll('\\{', '{');
 }
+function unescapeLyricLine(line: string): string {
+	return unescapeText(line.replace(/^\\#/, '#'));
+}
 function escapeText(text: string): string {
-	return text.replace(/(?<!\\)\{(?=[A-Za-z_][\w-]*(?:\s|:|\}))/g, '\\{');
+	return text.replace(/(?<!\\)\{(?=[A-Za-z_][\w-]*(?:\s|:|\}))/g, '\\{').replace(/^#/gm, '\\#');
 }
 function attribute(value: string, name: string): string {
 	const match = new RegExp(`(?:^|\\s)${name}=(?:"([^"]*)"|'([^']*)'|([^\\s]+))`).exec(value);
@@ -425,13 +489,23 @@ export function parseAssistantSong(content: string): AssistantSong {
 		}
 		const last = list.at(-1);
 		if (last?.kind === 'text' && !textBreaks.has(list))
-			last.text = `${last.text ?? ''}\n${unescapeText(line)}`;
+			last.text = `${last.text ?? ''}\n${unescapeLyricLine(line)}`;
 		else
-			list.push(plainNode('text', { text: unescapeText(line), breakBefore: textBreaks.has(list) }));
+			list.push(
+				plainNode('text', { text: unescapeLyricLine(line), breakBefore: textBreaks.has(list) })
+			);
 		textBreaks.delete(list);
 	}
 	for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
 		const line = lines[lineIndex];
+		if (line.startsWith('#')) {
+			const node = plainNode('manual', { name: '#', raw: line });
+			if (inHeader) {
+				song.body.push(node);
+				song.metadataOrder.push({ kind: 'manual', id: node.id });
+			} else target().push(node);
+			continue;
+		}
 		const directive = directiveLine(line);
 		if (inHeader && directive && (metadataFields as readonly string[]).includes(directive.name)) {
 			const key = directive.name as MetadataField;

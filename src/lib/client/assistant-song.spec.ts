@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
 	assistantSongLabels,
 	canInsertAssistantNode,
+	canMoveAssistantNodeToSlot,
 	canReplaceAssistantNode,
 	canSwapAssistantNodes,
 	canWrapAssistantText,
 	duplicateAssistantNode,
+	isAssistantCodeComment,
+	moveAssistantNodeToSlot,
 	newAssistantNode,
 	normalizeSongForSave,
 	parseAssistantSong,
@@ -17,6 +20,53 @@ import {
 } from './assistant-song.js';
 
 describe('assistant ChordPro conversion', () => {
+	it('hides code comments, but treats indented and escaped hashes as Text', () => {
+		const source = '{title: Prueba}\n\nUno\n# código\n # texto\n\\# literal';
+		const song = parseAssistantSong(source);
+		expect(
+			song.body.map((node) => (isAssistantCodeComment(node) ? 'code-comment' : node.kind))
+		).toEqual(['text', 'code-comment', 'text']);
+		expect(song.body[2].text).toBe(' # texto\n# literal');
+		expect(serializeAssistantSong(song)).toContain('# código\n\n # texto\n\\# literal');
+		const header = '{title: Prueba}\n# cabecera\n{artist: Ana}\n\nUno';
+		expect(serializeAssistantSong(parseAssistantSong(header))).toBe(header);
+	});
+
+	it('escapes hashes at the start of lines entered in a Text block', () => {
+		const song = parseAssistantSong('{title: Prueba}');
+		const text = { ...newAssistantNode('text'), text: '#Primera\n #Segunda\n#Tercera' };
+		song.body.push(text);
+		const saved = serializeAssistantSong(song);
+		expect(saved).toContain('\\#Primera\n #Segunda\n\\#Tercera');
+		expect(parseAssistantSong(saved).body[0].text).toBe(text.text);
+	});
+
+	it('keeps code comments in place when blocks move or swap across them', () => {
+		const source = '{title: Prueba}\n\nUno\n\nDos\n# Comentario\nTres\n\nCuatro';
+		const song = parseAssistantSong(source);
+		const [one, two, comment, three, four] = song.body;
+		expect(isAssistantCodeComment(comment)).toBe(true);
+		expect(canMoveAssistantNodeToSlot(song, comment.id, null, 0)).toBe(false);
+		expect(moveAssistantNodeToSlot(song, four.id, null, 3)).toBe(true);
+		expect(song.body).toEqual([one, two, comment, four, three]);
+
+		const swapped = parseAssistantSong(source);
+		const [first, second, separator, third, last] = swapped.body;
+		expect(swapAssistantNodes(swapped, second.id, third.id)).toBe(true);
+		expect(swapped.body).toEqual([first, third, separator, second, last]);
+
+		const moved = parseAssistantSong(source);
+		const [start, after, code, next, end] = moved.body;
+		expect(moveAssistantNodeToSlot(moved, start.id, null, 3)).toBe(true);
+		expect(moved.body).toEqual([after, code, start, next, end]);
+		expect(serializeAssistantSong(moved).indexOf('# Comentario')).toBeLessThan(
+			serializeAssistantSong(moved).indexOf('Uno')
+		);
+		const saved = normalizeSongForSave(serializeAssistantSong(moved));
+		expect(saved.indexOf('Dos')).toBeLessThan(saved.indexOf('# Comentario'));
+		expect(saved.indexOf('# Comentario')).toBeLessThan(saved.indexOf('Uno'));
+	});
+
 	it('swaps two body elements without changing their children or IDs', () => {
 		const song = parseAssistantSong(
 			'{title: Prueba}\n\n{start_of_verse}\nUno\n{end_of_verse}\n\n{chorus}\n\n{start_of_chorus}\nDos\n{end_of_chorus}'

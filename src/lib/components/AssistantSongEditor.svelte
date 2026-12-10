@@ -6,10 +6,13 @@
 		assistantSongLabels,
 		assistantTextWrapperKinds,
 		canInsertAssistantNode,
+		canMoveAssistantNodeToSlot,
 		canReplaceAssistantNode,
 		canWrapAssistantText,
 		duplicateAssistantNode,
+		isAssistantCodeComment,
 		metadataFields,
+		moveAssistantNodeToSlot,
 		newAssistantNode,
 		parseAssistantSong,
 		replaceAssistantNode,
@@ -256,42 +259,13 @@
 		const id = hit.dataset.nodeId;
 		return id ? { kind: 'node', id } : null;
 	}
-	function slotContext(
-		parentId: string | null
-	): { list: AssistantNode[]; parent: AssistantKind | null; bisDepth: number } | null {
-		if (!parentId) return { list: song.body, parent: null, bisDepth: 0 };
-		function visit(
-			list: AssistantNode[],
-			depth: number
-		): { list: AssistantNode[]; parent: AssistantKind; bisDepth: number } | null {
-			for (const node of list) {
-				if (!node.children) continue;
-				const childDepth = depth + (node.kind === 'bis' ? 1 : 0);
-				if (node.id === parentId)
-					return { list: node.children, parent: node.kind, bisDepth: childDepth };
-				const found = visit(node.children, childDepth);
-				if (found) return found;
-			}
-			return null;
-		}
-		return visit(song.body, 0);
-	}
 	function canMoveToSlot(id: string, slot: HTMLElement): boolean {
-		const context = slotContext(slot.dataset.parentId || null);
-		if (!context) return false;
-		const node = find(song.body, id);
-		const source = origin(song.body, id);
-		if (
-			!node ||
-			!source ||
-			!(node.kind === 'manual'
-				? context.parent === null || source.list === context.list
-				: canInsertAssistantNode(node.kind, context.parent, context.bisDepth)) ||
-			isDescendantList(node, context.list) ||
-			context.bisDepth + bisDepthOf(node) > 2
-		)
-			return false;
-		return true;
+		return canMoveAssistantNodeToSlot(
+			song,
+			id,
+			slot.dataset.parentId || null,
+			Number(slot.dataset.index)
+		);
 	}
 	function updatePointerTarget(x: number, y: number) {
 		const destination = destinationAtPoint(x, y);
@@ -344,55 +318,10 @@
 		cancelPointerDrag();
 	}
 	function moveToSlot(id: string, slot: HTMLElement) {
-		const parentId = slot.dataset.parentId || null;
-		const context = slotContext(parentId);
-		if (!context) return;
-		const index = Number(slot.dataset.index);
-		moveNode(id, context.list, index, context.parent, context.bisDepth);
-	}
-	function isDescendantList(node: AssistantNode, list: AssistantNode[]): boolean {
-		return (
-			node.children === list ||
-			(node.children?.some((child) => isDescendantList(child, list)) ?? false)
-		);
-	}
-	function take(list: AssistantNode[], id: string): AssistantNode | null {
-		const at = list.findIndex((node) => node.id === id);
-		if (at >= 0) return list.splice(at, 1)[0];
-		for (const node of list) {
-			if (node.children) {
-				const result = take(node.children, id);
-				if (result) return result;
-			}
-		}
-		return null;
-	}
-	function find(list: AssistantNode[], id: string): AssistantNode | null {
-		for (const node of list) {
-			if (node.id === id) return node;
-			if (node.children) {
-				const result = find(node.children, id);
-				if (result) return result;
-			}
-		}
-		return null;
-	}
-	function origin(
-		list: AssistantNode[],
-		id: string,
-		parent: AssistantKind | null = null
-	): { list: AssistantNode[]; parent: AssistantKind | null } | null {
-		if (list.some((node) => node.id === id)) return { list, parent };
-		for (const node of list) {
-			if (node.children) {
-				const result = origin(node.children, id, node.kind);
-				if (result) return result;
-			}
-		}
-		return null;
-	}
-	function bisDepthOf(node: AssistantNode): number {
-		return (node.kind === 'bis' ? 1 : 0) + Math.max(0, ...(node.children ?? []).map(bisDepthOf));
+		if (
+			moveAssistantNodeToSlot(song, id, slot.dataset.parentId || null, Number(slot.dataset.index))
+		)
+			changed();
 	}
 	function isCommentText(id: string, list: AssistantNode[] = song.body): boolean {
 		return list.some(
@@ -401,32 +330,8 @@
 				(node.children ? isCommentText(id, node.children) : false)
 		);
 	}
-	function moveNode(
-		id: string,
-		list: AssistantNode[],
-		index: number,
-		parent: AssistantKind | null,
-		bisDepth: number
-	) {
-		const node = find(song.body, id);
-		const source = origin(song.body, id);
-		if (
-			!node ||
-			!source ||
-			!(node.kind === 'manual'
-				? parent === null || source.list === list
-				: canInsertAssistantNode(node.kind, parent, bisDepth)) ||
-			isDescendantList(node, list) ||
-			bisDepth + bisDepthOf(node) > 2
-		)
-			return;
-		const oldIndex = list.findIndex((item) => item.id === id);
-		const moved = take(song.body, id);
-		if (!moved) return;
-		list.splice(oldIndex >= 0 && oldIndex < index ? index - 1 : index, 0, moved);
-		dragging = null;
-		dropTarget = null;
-		changed();
+	function visibleNodes(list: AssistantNode[]): { node: AssistantNode; index: number }[] {
+		return list.flatMap((node, index) => (isAssistantCodeComment(node) ? [] : [{ node, index }]));
 	}
 </script>
 
@@ -489,7 +394,7 @@
 	bisDepth: number,
 	parentId: string | null
 )}
-	{#each list as node, index (node.id)}
+	{#each visibleNodes(list) as { node, index } (node.id)}
 		{@render addSlot(list, index, parent, bisDepth, parentId)}
 		<div
 			class="assistant-node"

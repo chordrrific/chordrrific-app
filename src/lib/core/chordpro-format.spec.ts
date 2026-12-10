@@ -2,6 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { formatChordPro } from './chordpro-format.js';
 
 describe('ChordPro formatting', () => {
+	it('recognizes code comments only when # is the first character', () => {
+		const source = '{title: Test}\n# código\n # texto\n\\# literal';
+		const formatted = formatChordPro(source);
+		expect(formatted).toContain('# código');
+		expect(formatted).toContain(' # texto');
+		expect(formatted).toContain('\\# literal');
+		expect(formatChordPro(formatted)).toBe(formatted);
+		expect(() =>
+			formatChordPro(
+				'{title: Test}\n{x_chordrrific_start_of_bis}\n # texto\n{x_chordrrific_end_of_bis}'
+			)
+		).not.toThrow();
+		expect(() =>
+			formatChordPro(
+				'{title: Test}\n{x_chordrrific_start_of_bis}\n# código\n{x_chordrrific_end_of_bis}'
+			)
+		).toThrow('Bis needs text outside nested Bis blocks');
+	});
 	it('keeps directive-shaped text inside comments on one line without an escape', () => {
 		const source =
 			'{title: ¡AY! DEL CHIQUIRRITÍN}\n\n{transpose}\n\n{comment: \\{title: Esto no vale}}';

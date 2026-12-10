@@ -45,6 +45,18 @@ function bis(section: Section): PreviewBis[] {
 }
 
 describe('song preview', () => {
+	it('hides only column-zero code comments and displays literal leading hashes', () => {
+		const preview = renderSongPreview(
+			library,
+			'{title: T}\n# código\n # con espacios\n\\# escapado',
+			'symbol',
+			0
+		);
+		expect(preview.error).toBeNull();
+		expect(lyrics(sections(preview)[0])).toContain(' # con espacios\n# escapado');
+		expect(lyrics(sections(preview)[0])).not.toContain('código');
+		expect(lyrics(sections(preview)[0])).not.toContain('\\#');
+	});
 	it('shows directive-shaped text in a comment literally', () => {
 		const preview = renderSongPreview(
 			library,

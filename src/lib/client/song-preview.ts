@@ -708,6 +708,18 @@ function displayBlocks(
 
 const nestedDirectiveClose = '\uE000';
 const automaticKeyTokens = { key_actual: '\uE001', key_from: '\uE002' } as const;
+const literalHash = '\uE003';
+
+function protectLiteralHashes(content: string): string {
+	return content
+		.split('\n')
+		.map((line) => {
+			if (line.startsWith('#')) return line;
+			if (line.startsWith('\\#')) return literalHash + line.slice(2);
+			return line.replace(/^([ \t]+)\\?#/, `$1${literalHash}`);
+		})
+		.join('\n');
+}
 
 function protectAutomaticMetadata(content: string): string {
 	return content
@@ -718,7 +730,8 @@ function protectAutomaticMetadata(content: string): string {
 function restoreAutomaticMetadata(value: string): string {
 	return value
 		.replaceAll(automaticKeyTokens.key_actual, '%{key_actual}')
-		.replaceAll(automaticKeyTokens.key_from, '%{key_from}');
+		.replaceAll(automaticKeyTokens.key_from, '%{key_from}')
+		.replaceAll(literalHash, '#');
 }
 
 function protectDirectiveClosures(content: string): string {
@@ -769,7 +782,7 @@ export function renderSongPreview(
 	let currentKey: SongKey | null = null;
 	try {
 		let song = new library.ChordProParser().parse(
-			protectDirectiveClosures(protectAutomaticMetadata(content))
+			protectDirectiveClosures(protectLiteralHashes(protectAutomaticMetadata(content)))
 		);
 		restoreDirectiveClosures(library, song);
 		hasKey = Boolean(song.key);
