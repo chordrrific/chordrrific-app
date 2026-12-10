@@ -14,6 +14,8 @@
 			| 'eye'
 			| 'edit'
 			| 'trash'
+			| 'restore'
+			| 'template'
 			| 'tag'
 			| 'folder'
 			| 'plus'
@@ -77,6 +79,8 @@
 		/>
 	{:else if name === 'edit'}<path d="M4 20h4l11-11-4-4L4 16v4Zm9-13 4 4" />
 	{:else if name === 'trash'}<path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 4v6m4-6v6" />
+	{:else if name === 'restore'}<path d="M4 11a8 8 0 1 1 2.3 6M4 5v6h6" />
+	{:else if name === 'template'}<path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8M8 16h6" />
 	{:else if name === 'tag'}<path d="M3 12V4h8l10 10-7 7L3 12Z" /><circle cx="8" cy="8" r="1" />
 	{:else if name === 'folder'}<path d="M3 6h7l2 2h9v12H3V6Z" />
 	{:else if name === 'plus'}<path d="M12 5v14M5 12h14" />

@@ -29,7 +29,10 @@
 		onShareToggle,
 		onShare,
 		onClassify,
-		onFilter
+		onFilter,
+		trashed = false,
+		template = false,
+		onRestore
 	} = $props<{
 		song: Song;
 		metadataSeparator?: string;
@@ -53,6 +56,9 @@
 		onShare: () => void;
 		onClassify: () => void;
 		onFilter: (key: FacetKey, value: string) => void;
+		trashed?: boolean;
+		template?: boolean;
+		onRestore?: () => void;
 	}>();
 	let metadata = $derived(songMetadata(song.content));
 	let author = $derived(displayAuthorFacet(metadata));
@@ -82,12 +88,19 @@
 	class:drop-target={dropTarget}
 	class:drop-invalid={dropInvalid}
 	class:share-open={shareOpen}
+	class:trashed
+	class:template
 	data-song-id={song.id}
 	use:cardClick
 >
 	{#if dropInvalid}<div class="song-drop-invalid" aria-hidden="true">
 			<Icon name="close" size={64} />
 		</div>{/if}
+	{#if template}<span class="song-card-template-icon">
+			<Icon name="template" size={18} /><span class="song-card-number">
+				{t($locale, 'template')}
+			</span>
+		</span>{/if}
 	{#if reorderable}<button
 			type="button"
 			class="song-drag-handle"
@@ -125,53 +138,59 @@
 		>
 			<HighlightedText text={displayTitle} {query} />
 		</button>
-		{#if author}<button
+		{#if author && !trashed}<button
 				type="button"
 				class="song-card-author song-card-meta-button"
 				onclick={() => onFilter(author.key, author.value)}
 				aria-label={`${t($locale, 'addFilter')}: ${t($locale, author.key)} ${author.value}`}
 			>
 				<HighlightedText text={author.value} {query} />
-			</button>{/if}
+			</button>{:else if author}<span class="song-card-author">{author.value}</span>{/if}
 		{#if metadata.album[0] || metadata.year[0]}<div class="song-card-detail">
-				{#if metadata.album[0]}<button
+				{#if metadata.album[0] && !trashed}<button
 						type="button"
 						class="song-card-meta-button"
 						onclick={() => onFilter('album', metadata.album[0])}
 						aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'album')} ${metadata.album[0]}`}
 					>
 						<HighlightedText text={metadata.album[0]} {query} />
-					</button>{/if}
+					</button>{:else if metadata.album[0]}<span>{metadata.album[0]}</span>{/if}
 				{#if metadata.album[0] && metadata.year[0]}<span aria-hidden="true">·</span>{/if}
-				{#if metadata.year[0]}<button
+				{#if metadata.year[0] && !trashed}<button
 						type="button"
 						class="song-card-meta-button"
 						onclick={() => onFilter('year', metadata.year[0])}
 						aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'year')} ${metadata.year[0]}`}
 					>
 						<HighlightedText text={metadata.year[0]} {query} />
-					</button>{/if}
+					</button>{:else if metadata.year[0]}<span>{metadata.year[0]}</span>{/if}
 			</div>{/if}
 	</div>
 	{#if song.collections.length}<div class="song-card-collections">
-			{#each song.collections as link (link.collectionId)}<button
-					type="button"
-					class="collection-chip song-card-chip-button"
-					onclick={() => onFilter('collection', link.collection.name)}
-					aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'collection')} ${link.collection.name}`}
-				>
-					<HighlightedText text={link.collection.name} {query} />
-				</button>{/each}
+			{#each song.collections as link (link.collectionId)}{#if trashed}<span
+						class="collection-chip"
+					>
+						{link.collection.name}
+					</span>{:else}<button
+						type="button"
+						class="collection-chip song-card-chip-button"
+						onclick={() => onFilter('collection', link.collection.name)}
+						aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'collection')} ${link.collection.name}`}
+					>
+						<HighlightedText text={link.collection.name} {query} />
+					</button>{/if}{/each}
 		</div>{/if}
 	{#if song.tags.length}<div class="song-card-tags">
-			{#each song.tags as link (link.tagId)}<button
-					type="button"
-					class="tag-chip song-card-chip-button"
-					onclick={() => onFilter('tag', link.tag.name)}
-					aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'tag')} ${link.tag.name}`}
-				>
-					<HighlightedText text={link.tag.name} {query} />
-				</button>{/each}
+			{#each song.tags as link (link.tagId)}{#if trashed}<span class="tag-chip">
+						{link.tag.name}
+					</span>{:else}<button
+						type="button"
+						class="tag-chip song-card-chip-button"
+						onclick={() => onFilter('tag', link.tag.name)}
+						aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'tag')} ${link.tag.name}`}
+					>
+						<HighlightedText text={link.tag.name} {query} />
+					</button>{/if}{/each}
 		</div>{/if}
 	<div class="song-card-footer">
 		<span class="song-card-number">{number}</span>
@@ -185,30 +204,39 @@
 			>
 				<Icon name="eye" size={18} />
 			</button>
-			<button
-				type="button"
-				class="icon-button"
-				onclick={onEdit}
-				aria-label={`${t($locale, 'edit')}: ${displayTitle}`}
-				title={t($locale, 'edit')}
-			>
-				<Icon name="edit" size={18} />
-			</button>
-			<button
-				type="button"
-				class="icon-button"
-				onclick={onClassify}
-				aria-label={`${t($locale, 'classify')}: ${displayTitle}`}
-				title={t($locale, 'classify')}
-			>
-				<Icon name="tag" size={18} />
-			</button>
-			<ShareMenu
-				open={shareOpen}
-				title={displayTitle}
-				onToggle={onShareToggle}
-				onSelect={onShare}
-			/>
+			{#if !trashed}<button
+					type="button"
+					class="icon-button"
+					onclick={onEdit}
+					aria-label={`${t($locale, 'edit')}: ${displayTitle}`}
+					title={t($locale, 'edit')}
+				>
+					<Icon name="edit" size={18} />
+				</button>
+				<button
+					type="button"
+					class="icon-button"
+					onclick={onClassify}
+					aria-label={`${t($locale, 'classify')}: ${displayTitle}`}
+					title={t($locale, 'classify')}
+				>
+					<Icon name="tag" size={18} />
+				</button>
+				<ShareMenu
+					open={shareOpen}
+					title={displayTitle}
+					onToggle={onShareToggle}
+					onSelect={onShare}
+				/>{/if}
+			{#if trashed}<button
+					type="button"
+					class="icon-button restore-action"
+					onclick={onRestore}
+					aria-label={`${t($locale, 'restore')}: ${displayTitle}`}
+					title={t($locale, 'restore')}
+				>
+					<Icon name="restore" size={18} />
+				</button>{/if}
 			<button
 				type="button"
 				class="icon-button danger"

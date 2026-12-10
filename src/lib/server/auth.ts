@@ -79,6 +79,8 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		id: session.user.id,
 		email: session.user.email,
 		isAdmin: session.user.isAdmin,
+		useTrash: session.user.useTrash,
+		trashRetentionDays: session.user.trashRetentionDays,
 		emailVerified: Boolean(session.user.emailVerifiedAt),
 		hasPassword: Boolean(session.user.passwordHash),
 		hasGoogle: Boolean(session.user.googleSubject),

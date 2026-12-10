@@ -51,9 +51,10 @@
 	import ChordList from './ChordList.svelte';
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 	import ViewerStyleControl from './ViewerStyleControl.svelte';
+	import NumericValueControl from './NumericValueControl.svelte';
 
 	let { user } = $props<{ user: App.Locals['user'] }>();
-	type Block = 'profile' | 'visualization' | 'chordExtensions' | 'styles' | 'transfer';
+	type Block = 'profile' | 'visualization' | 'chordExtensions' | 'styles' | 'transfer' | 'advanced';
 	const blocks: {
 		id: Block;
 		label:
@@ -61,13 +62,15 @@
 			| 'visualizationPreferences'
 			| 'chordExtensionsPreferences'
 			| 'stylesPreferences'
-			| 'transferPreferences';
+			| 'transferPreferences'
+			| 'advancedPreferences';
 	}[] = [
 		{ id: 'profile', label: 'profilePreferences' },
 		{ id: 'visualization', label: 'visualizationPreferences' },
 		{ id: 'chordExtensions', label: 'chordExtensionsPreferences' },
 		{ id: 'styles', label: 'stylesPreferences' },
-		{ id: 'transfer', label: 'transferPreferences' }
+		{ id: 'transfer', label: 'transferPreferences' },
+		{ id: 'advanced', label: 'advancedPreferences' }
 	];
 	const styleGroups = [
 		{
@@ -181,6 +184,8 @@
 					bisMarkerTemplate: value.bisMarkerTemplate,
 					exportCollections: value.exportCollections,
 					exportTags: value.exportTags,
+					useTrash: value.useTrash,
+					trashRetentionDays: value.trashRetentionDays,
 					preserveCreationDate: value.preserveCreationDate,
 					preserveModificationDate: value.preserveModificationDate,
 					preserveImportationDate: value.preserveImportationDate,
@@ -221,6 +226,8 @@
 			draft.bisMarkerTemplate !== saved.bisMarkerTemplate ||
 			draft.exportCollections !== saved.exportCollections ||
 			draft.exportTags !== saved.exportTags ||
+			draft.useTrash !== saved.useTrash ||
+			draft.trashRetentionDays !== saved.trashRetentionDays ||
 			draft.preserveCreationDate !== saved.preserveCreationDate ||
 			draft.preserveModificationDate !== saved.preserveModificationDate ||
 			draft.preserveImportationDate !== saved.preserveImportationDate ||
@@ -925,7 +932,7 @@
 							</div>
 						</details>
 					{/each}
-				{:else}
+				{:else if activeBlock === 'transfer'}
 					<label class="choice">
 						<input type="checkbox" role="switch" bind:checked={draft.exportCollections} />{t(
 							$locale,
@@ -956,6 +963,24 @@
 							'preserveImportationDatePreference'
 						)}
 					</label>
+				{:else}
+					<label class="choice">
+						<input type="checkbox" role="switch" bind:checked={draft.useTrash} />{t(
+							$locale,
+							'useTrashPreference'
+						)}
+					</label>
+					<PreferenceGroup title={t($locale, 'trashRetentionPreference')}>
+						<NumericValueControl
+							value={draft.trashRetentionDays}
+							min={1}
+							max={60}
+							label={t($locale, 'trashRetentionPreference')}
+							onChange={(value) => {
+								if (value !== null) draft.trashRetentionDays = value;
+							}}
+						/>
+					</PreferenceGroup>
 				{/if}
 			</div>
 		</div>

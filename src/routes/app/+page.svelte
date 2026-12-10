@@ -56,7 +56,7 @@
 		SongViewerPinUpdate
 	} from '#lib/core/viewer-preferences.js';
 	import { defaultUserPreferences } from '#lib/core/user-preferences.js';
-	import type { Collection, Song, SongTemplate } from '#lib/client/types.js';
+	import type { Collection, Song, SongTemplate, TrashEntry } from '#lib/client/types.js';
 	import SongViewer from '#lib/components/SongViewer.svelte';
 	import ChordProEditor from '#lib/components/ChordProEditor.svelte';
 	import AssistantSongEditor from '#lib/components/AssistantSongEditor.svelte';
@@ -72,6 +72,10 @@
 	let { data } = $props<{ data: PageData }>();
 
 	let songs = $state<Song[]>([]);
+	let trashItems = $state<TrashEntry[]>([]);
+	let trashMode = $state(false);
+	let trashSort = $state<'title' | 'template' | 'deletionDate'>('deletionDate');
+	let trashSortDirection = $state<SongSortDirection>('desc');
 	let collections = $state<Collection[]>([]);
 	let search = $state('');
 	let filters = $state<FacetSelection[]>([]);
@@ -212,7 +216,47 @@
 	let sortedSongs = $derived(
 		sortLibrarySongs(visibleSongs, effectiveSort, singleCollection, $locale, effectiveDirection)
 	);
+	let trashSongs = $derived<Song[]>(
+		trashItems.map((item) => ({
+			id: item.id,
+			title: item.title,
+			content: item.content,
+			createdAt: item.snapshot.createdAt,
+			updatedAt: item.snapshot.updatedAt,
+			importedAt: item.snapshot.importedAt ?? null,
+			pinnedTone: item.snapshot.pinnedTone ?? null,
+			pinnedNotation: item.snapshot.pinnedNotation ?? null,
+			pinnedInstrument: item.snapshot.pinnedInstrument ?? null,
+			pinnedChorusMode: item.snapshot.pinnedChorusMode ?? null,
+			pinnedChordsMode: item.snapshot.pinnedChordsMode ?? null,
+			pinnedChordsSize: item.snapshot.pinnedChordsSize ?? null,
+			pinnedChordsRows: item.snapshot.pinnedChordsRows ?? null,
+			pinnedChordsScrollGlow: item.snapshot.pinnedChordsScrollGlow ?? null,
+			tags: (item.snapshot.tags ?? []).map((name) => ({ tagId: name, tag: { id: name, name } })),
+			collections: (item.snapshot.collections ?? []).map(({ name }) => ({
+				collectionId: name,
+				collection: { id: name, name, songs: [] }
+			}))
+		}))
+	);
+	let sortedTrashSongs = $derived.by(() => {
+		const byId = new Map(trashItems.map((item) => [item.id, item]));
+		const collator = new Intl.Collator($locale, { sensitivity: 'base', numeric: true });
+		const direction = trashSortDirection === 'asc' ? 1 : -1;
+		return [...trashSongs].sort((a, b) => {
+			const first = byId.get(a.id)!;
+			const second = byId.get(b.id)!;
+			const order =
+				trashSort === 'deletionDate'
+					? new Date(first.deletedAt).getTime() - new Date(second.deletedAt).getTime()
+					: trashSort === 'template'
+						? Number(first.kind === 'template') - Number(second.kind === 'template')
+						: collator.compare(a.title, b.title);
+			return order * direction || collator.compare(a.title, b.title) || a.id.localeCompare(b.id);
+		});
+	});
 	let displayedSongs = $derived.by(() => {
+		if (trashMode) return sortedTrashSongs;
 		if (
 			!pendingOrder ||
 			effectiveSort !== 'collection-order' ||
@@ -226,7 +270,7 @@
 		});
 		return ordered.length === sortedSongs.length ? ordered : sortedSongs;
 	});
-	let modalSong = $derived(songs.find((song) => song.id === modalId));
+	let modalSong = $derived((trashMode ? trashSongs : songs).find((song) => song.id === modalId));
 	let currentNotation = $derived<Notation>(
 		viewerNotation ??
 			modalSong?.pinnedNotation ??
@@ -251,18 +295,22 @@
 	let availableNames = $derived(availableMembershipNames(existingNames, membershipDraft));
 	async function loadCatalog() {
 		try {
-			const [loadedSongs, loadedCollections] = await Promise.all([
+			const [loadedSongs, loadedCollections, loadedTrash] = await Promise.all([
 				request<Song[]>('/api/songs'),
-				request<Collection[]>('/api/collections')
+				request<Collection[]>('/api/collections'),
+				data.user?.useTrash ? request<TrashEntry[]>('/api/trash') : Promise.resolve([])
 			]);
 			songs = loadedSongs;
 			collections = loadedCollections;
+			trashItems = loadedTrash;
 			if (filters.length)
 				filters = retainAvailableFacets(
 					filters,
 					libraryFacets(loadedSongs, data.user?.timeZone ?? 'UTC')
 				);
-			selectedIds = selectedIds.filter((id) => songs.some((song) => song.id === id));
+			selectedIds = selectedIds.filter((id) =>
+				(trashMode ? loadedTrash : loadedSongs).some((item) => item.id === id)
+			);
 			applyImportIntent();
 		} catch (cause) {
 			void notify(
@@ -383,19 +431,33 @@
 	}
 
 	function chooseFacet(key: FacetKey, value: string | undefined, additive: boolean) {
+		trashMode = false;
 		filters = additive ? cycleFacet(filters, key, value, true) : selectFacet(key, value);
 		selectedIds = [];
 		if (!additive && window.innerWidth <= 800) sidebarOpen = false;
 	}
 	function filterFromCard(key: FacetKey, value: string) {
+		trashMode = false;
 		filters = [{ key, value, mode: 'include' }];
 		search = '';
 		selectedIds = [];
 		sidebarOpen = false;
 	}
 	function clearAllFilters() {
+		trashMode = false;
 		filters = [];
 		search = '';
+		selectedIds = [];
+	}
+	function openTrash() {
+		if (modalOpen) forceCloseSong();
+		trashMode = true;
+		filters = [];
+		search = '';
+		selectedIds = [];
+		libraryIndexOpen = false;
+		sortMenuOpen = false;
+		sidebarOpen = false;
 	}
 	function togglePin(key: FacetKey) {
 		pinned = pinned.includes(key) ? pinned.filter((item) => item !== key) : [...pinned, key];
@@ -522,11 +584,20 @@
 		editTemplate(scope);
 	}
 	async function deleteTemplateItem(template: SongTemplate) {
-		if (!(await confirmAction(t($locale, 'confirmDeleteTemplate'), { destructive: true }))) return;
+		if (
+			!(await confirmAction(
+				data.user?.useTrash
+					? t($locale, 'confirmMoveToTrash')
+					: t($locale, 'confirmDeleteTemplate'),
+				{ destructive: true }
+			))
+		)
+			return;
 		busy = true;
 		try {
 			await request(`/api/templates/${template.id}`, 'DELETE');
 			await loadTemplates();
+			await loadCatalog();
 			notifyTransient('success', t($locale, 'deleted'));
 		} catch (cause) {
 			void notify(
@@ -723,6 +794,11 @@
 		}
 		sortMenuOpen = false;
 		cancelDrag();
+	}
+	function chooseTrashSort(mode: typeof trashSort) {
+		trashSortDirection = trashSort === mode && trashSortDirection === 'asc' ? 'desc' : 'asc';
+		trashSort = mode;
+		sortMenuOpen = false;
 	}
 	function sortOptionLabel(mode: SongSortKey): string {
 		const label = t($locale, mode);
@@ -1022,16 +1098,22 @@
 		} else if (exit) finishLeavingEditor(exit);
 	}
 	async function deleteSongs(ids: readonly string[]) {
+		if (trashMode) {
+			await removeFromTrash(ids);
+			return;
+		}
 		const deletingEditedSong =
 			ids.length === 1 && ids[0] === modalId && modalMode === 'edit' && content !== savedContent;
 		if (
 			!ids.length ||
 			!(await confirmAction(
-				deletingEditedSong
-					? t($locale, 'confirmDeleteUnsavedSong')
-					: ids.length === 1
-						? t($locale, 'confirmDelete')
-						: t($locale, 'confirmBulkDelete'),
+				data.user?.useTrash
+					? t($locale, deletingEditedSong ? 'confirmMoveUnsavedSong' : 'confirmMoveToTrash')
+					: deletingEditedSong
+						? t($locale, 'confirmDeleteUnsavedSong')
+						: ids.length === 1
+							? t($locale, 'confirmDelete')
+							: t($locale, 'confirmBulkDelete'),
 				{ destructive: true }
 			))
 		)
@@ -1050,6 +1132,74 @@
 				cause instanceof Error ? cause.message : String(cause)
 			);
 			await loadCatalog();
+		} finally {
+			busy = false;
+		}
+	}
+	async function restoreFromTrash(ids: readonly string[]) {
+		if (!ids.length || busy) return;
+		busy = true;
+		try {
+			await request('/api/trash', 'POST', { items: ids });
+			if (modalId && ids.includes(modalId)) forceCloseSong();
+			selectedIds = [];
+			await loadCatalog();
+			await loadTemplates();
+			notifyTransient('success', t($locale, 'restored'));
+		} catch (cause) {
+			void notify(
+				'error',
+				t($locale, 'error'),
+				cause instanceof Error ? cause.message : String(cause)
+			);
+		} finally {
+			busy = false;
+		}
+	}
+	async function removeFromTrash(ids: readonly string[]) {
+		if (
+			!ids.length ||
+			busy ||
+			!(await confirmAction(t($locale, 'confirmPermanentDelete'), { destructive: true }))
+		)
+			return;
+		busy = true;
+		try {
+			await request('/api/trash', 'DELETE', { items: ids });
+			if (modalId && ids.includes(modalId)) forceCloseSong();
+			selectedIds = [];
+			await loadCatalog();
+			notifyTransient('success', t($locale, 'deleted'));
+		} catch (cause) {
+			void notify(
+				'error',
+				t($locale, 'error'),
+				cause instanceof Error ? cause.message : String(cause)
+			);
+		} finally {
+			busy = false;
+		}
+	}
+	async function emptyTrash() {
+		if (
+			!trashItems.length ||
+			busy ||
+			!(await confirmAction(t($locale, 'confirmEmptyTrash'), { destructive: true }))
+		)
+			return;
+		busy = true;
+		try {
+			await request('/api/trash', 'DELETE', {});
+			forceCloseSong();
+			selectedIds = [];
+			await loadCatalog();
+			notifyTransient('success', t($locale, 'deleted'));
+		} catch (cause) {
+			void notify(
+				'error',
+				t($locale, 'error'),
+				cause instanceof Error ? cause.message : String(cause)
+			);
 		} finally {
 			busy = false;
 		}
@@ -1168,7 +1318,7 @@
 			<h2>{t($locale, 'filters')}</h2>
 			<button
 				class="clear-filters"
-				disabled={!hasActiveFilters}
+				disabled={!hasActiveFilters && !trashMode}
 				aria-label={`${t($locale, 'clearFilters')} ${t($locale, 'filters')}`}
 				onclick={clearAllFilters}
 			>
@@ -1186,6 +1336,7 @@
 			<Icon name="search" size={18} /><input
 				type="search"
 				bind:value={search}
+				disabled={trashMode}
 				aria-label={t($locale, 'search')}
 				placeholder={t($locale, 'search')}
 			/>
@@ -1213,6 +1364,22 @@
 			onExpandValue={toggleExpandedValue}
 			{revealValue}
 		/>
+		{#if data.user?.useTrash}<div class="trash-sidebar-section">
+				<div class="filter-divider" aria-hidden="true"></div>
+				<button
+					type="button"
+					class="trash-sidebar-choice"
+					class:active={trashMode}
+					onclick={openTrash}
+					aria-current={trashMode ? 'page' : undefined}
+				>
+					<Icon name="trash" size={18} /><span>{t($locale, 'trash')}</span><span
+						class="facet-count"
+					>
+						{trashItems.length}
+					</span>
+				</button>
+			</div>{/if}
 	</aside>
 	<section class="library-main">
 		<div class="library-results-heading">
@@ -1241,7 +1408,8 @@
 							}
 						}}
 					>
-						{#if singleFilter}<span
+						{#if trashMode}<span class="library-index-title">{t($locale, 'trash')}</span>
+						{:else if singleFilter}<span
 								class="filter-value-heading"
 								class:collection-chip={singleFilter.key === 'collection'}
 								class:tag-chip={singleFilter.key === 'tag'}
@@ -1251,7 +1419,9 @@
 							</span>
 						{:else}<span class="library-index-title">{t($locale, 'songs')}</span>{/if}
 						<span class="library-index-count muted">
-							{visibleSongs.length}{#if !singleFilter && hasActiveFilters}&nbsp;({t(
+							{trashMode
+								? trashItems.length
+								: visibleSongs.length}{#if !trashMode && !singleFilter && hasActiveFilters}&nbsp;({t(
 									$locale,
 									'filteredCount'
 								)}){/if}
@@ -1266,7 +1436,7 @@
 						library
 					/>{/if}
 			</div>
-			{#if hasActiveFilters}<div class="library-results-summary">
+			{#if hasActiveFilters || trashMode}<div class="library-results-summary">
 					<button
 						type="button"
 						class="icon-button results-clear"
@@ -1282,7 +1452,7 @@
 					<button
 						class="icon-button sort-button"
 						onclick={() => (sortMenuOpen = !sortMenuOpen)}
-						aria-label={`${t($locale, 'sortSongs')}: ${t($locale, effectiveSort === 'collection-order' ? 'collectionOrder' : effectiveSort)}`}
+						aria-label={`${t($locale, 'sortSongs')}: ${t($locale, trashMode ? trashSort : effectiveSort === 'collection-order' ? 'collectionOrder' : effectiveSort)}`}
 						title={t($locale, 'sortSongs')}
 						aria-expanded={sortMenuOpen}
 					>
@@ -1295,61 +1465,85 @@
 							aria-label={t($locale, 'sortSongs')}
 							use:revealActiveSort
 						>
-							{#if singleCollection}<button
+							{#if trashMode}
+								{#each ['title', 'template', 'deletionDate'] as field (field)}<button
+										role="menuitemradio"
+										aria-checked={trashSort === field}
+										class:active={trashSort === field}
+										onclick={() => chooseTrashSort(field as typeof trashSort)}
+									>
+										<span>{t($locale, field as 'title' | 'template' | 'deletionDate')}</span>
+										{#if trashSort === field}<Icon
+												name={trashSortDirection === 'asc' ? 'arrow-up' : 'arrow-down'}
+												size={16}
+											/>{/if}
+									</button>{/each}
+							{:else}
+								{#if singleCollection}<button
+										role="menuitemradio"
+										aria-checked={effectiveSort === 'collection-order'}
+										class:active={effectiveSort === 'collection-order'}
+										onclick={() => chooseSort('collection-order')}
+									>
+										{t($locale, 'collectionOrder')}
+									</button>
+									<div class="library-sort-divider" role="separator"></div>{/if}
+								<button
 									role="menuitemradio"
-									aria-checked={effectiveSort === 'collection-order'}
-									class:active={effectiveSort === 'collection-order'}
-									onclick={() => chooseSort('collection-order')}
+									aria-checked={effectiveSort === 'title'}
+									aria-label={sortOptionLabel('title')}
+									class:active={effectiveSort === 'title'}
+									onclick={() => chooseSort('title')}
 								>
-									{t($locale, 'collectionOrder')}
-								</button>
-								<div class="library-sort-divider" role="separator"></div>{/if}
-							<button
-								role="menuitemradio"
-								aria-checked={effectiveSort === 'title'}
-								aria-label={sortOptionLabel('title')}
-								class:active={effectiveSort === 'title'}
-								onclick={() => chooseSort('title')}
-							>
-								<span>{t($locale, 'title')}</span>
-								{#if effectiveSort === 'title'}<Icon
-										name={effectiveDirection === 'asc' ? 'arrow-up' : 'arrow-down'}
-										size={16}
-									/>{/if}
-							</button>
-							{#each availableSortFields as field (field)}<button
-									role="menuitemradio"
-									aria-checked={effectiveSort === field}
-									aria-label={sortOptionLabel(field)}
-									class:active={effectiveSort === field}
-									onclick={() => chooseSort(field)}
-								>
-									<span>{t($locale, field)}</span>
-									{#if effectiveSort === field}<Icon
+									<span>{t($locale, 'title')}</span>
+									{#if effectiveSort === 'title'}<Icon
 											name={effectiveDirection === 'asc' ? 'arrow-up' : 'arrow-down'}
 											size={16}
 										/>{/if}
-								</button>{/each}
+								</button>
+								{#each availableSortFields as field (field)}<button
+										role="menuitemradio"
+										aria-checked={effectiveSort === field}
+										aria-label={sortOptionLabel(field)}
+										class:active={effectiveSort === field}
+										onclick={() => chooseSort(field)}
+									>
+										<span>{t($locale, field)}</span>
+										{#if effectiveSort === field}<Icon
+												name={effectiveDirection === 'asc' ? 'arrow-up' : 'arrow-down'}
+												size={16}
+											/>{/if}
+									</button>{/each}
+							{/if}
 						</div>{/if}
 				</div>
-				<button
-					class="primary new-song-button"
-					onclick={newSong}
-					aria-label={t($locale, 'newSong')}
-					title={t($locale, 'newSong')}
-				>
-					<Icon name="plus" size={20} />
-				</button>
+				{#if trashMode}<button
+						class="danger empty-trash-button"
+						onclick={emptyTrash}
+						disabled={busy || !trashItems.length}
+					>
+						{t($locale, 'emptyTrash')}
+					</button>{:else}<button
+						class="primary new-song-button"
+						onclick={newSong}
+						aria-label={t($locale, 'newSong')}
+						title={t($locale, 'newSong')}
+					>
+						<Icon name="plus" size={20} />
+					</button>{/if}
 			</div>
 		</div>
 		{#if selectedIds.length}<div class="bulk-toolbar">
 				<div class="bulk-selection-summary">
 					<strong>{selectedIds.length} {t($locale, 'selectedCount')}</strong>
-					{#if visibleSongs.some((song) => !selectedIds.includes(song.id))}<button
+					{#if (trashMode ? trashSongs : visibleSongs).some((song) => !selectedIds.includes(song.id))}<button
 							class="icon-button"
 							onclick={() =>
 								(selectedIds = [
-									...new Set([...selectedIds, ...visibleSongs.map((song) => song.id)])
+									...new Set([
+										...selectedIds,
+										...(trashMode ? trashSongs : visibleSongs).map((song) => song.id)
+									])
 								])}
 							aria-label={t($locale, 'selectAllVisible')}
 							title={t($locale, 'selectAllVisible')}
@@ -1357,21 +1551,31 @@
 							<Icon name="select-all" size={20} />
 						</button>{/if}
 				</div>
-				<button
-					class="bulk-action"
-					onclick={() => openClassification(selectedIds)}
-					aria-label={t($locale, 'classify')}
-					title={t($locale, 'classify')}
-				>
-					<Icon name="tag" size={17} /><span class="bulk-action-label">
-						{t($locale, 'classify')}
-					</span>
-				</button><ShareMenu
-					variant="bulk"
-					open={shareMenu === 'bulk'}
-					onToggle={() => toggleShareMenu('bulk')}
-					onSelect={shareSelectedSongs}
-				/><button
+				{#if trashMode}<button
+						class="bulk-action restore-action"
+						disabled={busy}
+						onclick={() => restoreFromTrash(selectedIds)}
+						aria-label={t($locale, 'restore')}
+						title={t($locale, 'restore')}
+					>
+						<Icon name="restore" size={17} /><span class="bulk-action-label">
+							{t($locale, 'restore')}
+						</span>
+					</button>{:else}<button
+						class="bulk-action"
+						onclick={() => openClassification(selectedIds)}
+						aria-label={t($locale, 'classify')}
+						title={t($locale, 'classify')}
+					>
+						<Icon name="tag" size={17} /><span class="bulk-action-label">
+							{t($locale, 'classify')}
+						</span>
+					</button><ShareMenu
+						variant="bulk"
+						open={shareMenu === 'bulk'}
+						onToggle={() => toggleShareMenu('bulk')}
+						onSelect={shareSelectedSongs}
+					/>{/if}<button
 					class="bulk-action danger"
 					disabled={busy}
 					onclick={() => deleteSongs(selectedIds)}
@@ -1391,15 +1595,21 @@
 				</button>
 			</div>{/if}
 		<div class="song-results-scroll" bind:this={scrollElement} onscroll={() => (shareMenu = null)}>
-			{#if visibleSongs.length}<div class="song-grid">
+			{#if displayedSongs.length}<div class="song-grid">
 					{#each displayedSongs as song, index (song.id)}<SongCard
 							{song}
 							metadataSeparator={data.user?.metadataSeparator ??
 								defaultUserPreferences.metadataSeparator}
-							query={search}
+							query={trashMode ? '' : search}
+							trashed={trashMode}
+							template={trashMode &&
+								trashItems.some((item) => item.id === song.id && item.kind === 'template')}
+							onRestore={() => restoreFromTrash([song.id])}
 							number={index + 1}
 							selected={selectedIds.includes(song.id)}
-							reorderable={singleCollection !== null && effectiveSort === 'collection-order'}
+							reorderable={!trashMode &&
+								singleCollection !== null &&
+								effectiveSort === 'collection-order'}
 							reorderDisabled={reordering || visibleSongs.length < 2}
 							reorderMultiple={selectedIds.includes(song.id) && selectedInCollection > 1}
 							dragging={drag?.movingIds.includes(song.id) ?? false}
@@ -1421,7 +1631,11 @@
 						/>{/each}
 				</div>
 			{:else}<p class="empty-library">
-					{songs.length ? t($locale, 'noResults') : t($locale, 'noSongs')}
+					{trashMode
+						? t($locale, 'trashEmpty')
+						: songs.length
+							? t($locale, 'noResults')
+							: t($locale, 'noSongs')}
 				</p>{/if}
 		</div>
 	</section>
@@ -1647,7 +1861,7 @@
 				{/if}
 			</div>
 			<div class="actions">
-				{#if !creating}<button
+				{#if !creating && !trashMode}<button
 						class="icon-button"
 						onclick={switchMode}
 						aria-label={t($locale, modalMode === 'view' ? 'edit' : 'view')}
@@ -1675,6 +1889,22 @@
 						disabled={busy || !modalSong}
 						onclick={() => modalSong && void deleteSongs([modalSong.id])}
 						aria-label={`${t($locale, 'delete')}: ${modalSong ? displaySongTitle(modalSong, data.user?.metadataSeparator ?? defaultUserPreferences.metadataSeparator) : ''}`}
+						title={t($locale, 'delete')}
+					>
+						<Icon name="trash" />
+					</button>{/if}{#if trashMode && modalSong}<button
+						class="icon-button restore-action"
+						disabled={busy}
+						onclick={() => restoreFromTrash([modalSong.id])}
+						aria-label={t($locale, 'restore')}
+						title={t($locale, 'restore')}
+					>
+						<Icon name="restore" />
+					</button><button
+						class="icon-button danger"
+						disabled={busy}
+						onclick={() => removeFromTrash([modalSong.id])}
+						aria-label={t($locale, 'delete')}
 						title={t($locale, 'delete')}
 					>
 						<Icon name="trash" />
@@ -1805,7 +2035,8 @@
 				</form>
 			{:else if modalSong}{#key `${modalSong.id}:${modalSong.content}`}<SongViewer
 						song={modalSong}
-						query={search}
+						query={trashMode ? '' : search}
+						readOnly={trashMode}
 						preferences={data.user ?? defaultUserPreferences}
 						onPinChange={updateViewerPins}
 						initialNotation={currentNotation}

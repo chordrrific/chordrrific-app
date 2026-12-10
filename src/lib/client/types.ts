@@ -45,3 +45,27 @@ export interface SongTemplate {
 	title: string;
 	content: string;
 }
+
+export interface TrashEntry {
+	id: string;
+	kind: 'song' | 'template';
+	title: string;
+	content: string;
+	deletedAt: string;
+	snapshot: {
+		createdAt: string;
+		updatedAt: string;
+		importedAt?: string | null;
+		pinnedTone?: number | null;
+		pinnedNotation?: Song['pinnedNotation'];
+		pinnedInstrument?: Song['pinnedInstrument'];
+		pinnedChorusMode?: Song['pinnedChorusMode'];
+		pinnedChordsMode?: Song['pinnedChordsMode'];
+		pinnedChordsSize?: number | null;
+		pinnedChordsRows?: Song['pinnedChordsRows'];
+		pinnedChordsScrollGlow?: boolean | null;
+		tags?: string[];
+		collections?: { name: string; position: number }[];
+		global?: boolean;
+	};
+}

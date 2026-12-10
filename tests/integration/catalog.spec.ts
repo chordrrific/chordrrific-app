@@ -26,6 +26,12 @@ import { importPreparedSongs } from '../../src/lib/server/song-import';
 import { classifySongs } from '../../src/lib/server/classification';
 import { updateOwnPreferences } from '../../src/lib/server/user-preferences';
 import { defaultUserPreferences } from '../../src/lib/core/user-preferences';
+import {
+	emptyTrash,
+	listTrash,
+	permanentlyDeleteTrash,
+	restoreTrash
+} from '../../src/lib/server/trash';
 import { prepareImportedChordPro } from '../../src/lib/core/song-import';
 import {
 	createTemplate,
@@ -39,6 +45,102 @@ afterAll(async () => {
 });
 
 describe('SQLite integration', () => {
+	it('keeps deleted songs and templates in a private trash and restores their data', async () => {
+		const owner = await createUser({
+			email: 'trash-owner@example.com',
+			password: 'long-test-password-trash'
+		});
+		const other = await createUser({
+			email: 'trash-other@example.com',
+			password: 'long-test-password-trash'
+		});
+		const member = { id: owner.id, isAdmin: false };
+		const song = await createSong(owner.id, { content: '{title: Reprise}\n[C]Line' });
+		const tag = await createTag(owner.id, { name: 'Set' });
+		await setSongTags(owner.id, song.id, [tag.id]);
+		const collection = await createCollection(owner.id, { name: 'Concert' });
+		await setCollectionSongs(owner.id, collection.id, [song.id]);
+		await deleteSong(owner.id, song.id);
+		expect(await listSongs(owner.id)).toEqual([]);
+		expect(await listCollections(owner.id)).toEqual([]);
+		const trashedSong = (await listTrash(owner.id))[0];
+		expect(trashedSong.kind).toBe('song');
+		expect(await listTrash(other.id)).toEqual([]);
+		await expect(
+			restoreTrash({ id: other.id, isAdmin: false }, [trashedSong.id])
+		).rejects.toThrow();
+		await restoreTrash(member, [trashedSong.id]);
+		const restoredSong = (await listSongs(owner.id))[0];
+		expect(restoredSong.content).toBe(song.content);
+		expect(restoredSong.tags.map((link) => link.tag.name)).toEqual(['Set']);
+		expect(restoredSong.collections.map((link) => link.collection.name)).toEqual(['Concert']);
+
+		for (let index = 0; index < 2; index++) {
+			const template = await createTemplate(member, 'user', { content: '{title: Draft}' });
+			await deleteTemplate(member, template.id);
+		}
+		await createTemplate(member, 'user', { content: '{title: Draft}' });
+		const templateIds = (await listTrash(owner.id))
+			.filter((item) => item.kind === 'template')
+			.map((item) => item.id);
+		await restoreTrash(member, templateIds);
+		expect((await listTemplates(owner.id)).map((item) => item.title)).toEqual([
+			'Draft',
+			'Draft-restored',
+			'Draft-restored1'
+		]);
+		expect((await listTemplates(owner.id)).map((item) => item.content)).toEqual([
+			'{title: Draft}',
+			'{title: Draft-restored}',
+			'{title: Draft-restored1}'
+		]);
+		const admin = { id: owner.id, isAdmin: true };
+		const global = await createTemplate(admin, 'global', { content: '{title: Shared trash}' });
+		await deleteTemplate(admin, global.id);
+		const globalTrashId = (await listTrash(owner.id)).find((item) => item.kind === 'template')?.id;
+		expect(globalTrashId).toBeDefined();
+		await expect(restoreTrash(member, [globalTrashId])).rejects.toThrow();
+		await restoreTrash(admin, [globalTrashId]);
+		expect((await listTemplates(other.id)).map((item) => item.title)).toContain('Shared trash');
+		const restoredGlobal = (await listTemplates(owner.id)).find(
+			(item) => item.ownerId === null && item.title === 'Shared trash'
+		);
+		if (restoredGlobal) await deleteTemplate(admin, restoredGlobal.id);
+		await deleteUser(owner.id);
+		await deleteUser(other.id);
+	});
+
+	it('permanently deletes only owned trash and applies retention and the disabled preference', async () => {
+		const owner = await createUser({
+			email: 'trash-policy@example.com',
+			password: 'long-test-password-trash'
+		});
+		const other = await createUser({
+			email: 'trash-policy-other@example.com',
+			password: 'long-test-password-trash'
+		});
+		const first = await createSong(owner.id, { content: '{title: First}' });
+		const foreign = await createSong(other.id, { content: '{title: Foreign}' });
+		await deleteSong(owner.id, first.id);
+		await deleteSong(other.id, foreign.id);
+		const ownItem = (await listTrash(owner.id))[0];
+		const foreignItem = (await listTrash(other.id))[0];
+		await expect(permanentlyDeleteTrash(owner.id, [ownItem.id, foreignItem.id])).rejects.toThrow();
+		expect((await listTrash(owner.id)).map((item) => item.id)).toEqual([ownItem.id]);
+		await db.trashItem.update({
+			where: { id: ownItem.id },
+			data: { deletedAt: new Date(Date.now() - 31 * 86400000) }
+		});
+		expect(await listTrash(owner.id)).toEqual([]);
+		await updateOwnPreferences(other.id, { useTrash: false });
+		const second = await createSong(other.id, { content: '{title: Direct}' });
+		await deleteSong(other.id, second.id);
+		expect((await listTrash(other.id)).map((item) => item.id)).toEqual([foreignItem.id]);
+		await emptyTrash(other.id);
+		expect(await listTrash(other.id)).toEqual([]);
+		await deleteUser(owner.id);
+		await deleteUser(other.id);
+	});
 	it('keeps personal templates private and restricts global changes to administrators', async () => {
 		const first = await createUser({
 			email: 'template-first@example.com',

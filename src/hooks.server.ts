@@ -1,6 +1,23 @@
 import { error } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { readSession } from '#lib/server/auth.js';
+import { pruneAllExpiredTrash, pruneExpiredTrash } from '#lib/server/trash.js';
+
+const lastTrashPrune = new Map<string, number>();
+const trashTimerState = globalThis as typeof globalThis & {
+	chordrrificTrashTimer?: ReturnType<typeof setInterval>;
+};
+if (!trashTimerState.chordrrificTrashTimer) {
+	trashTimerState.chordrrificTrashTimer = setInterval(
+		() => {
+			void pruneAllExpiredTrash().catch((cause: unknown) =>
+				console.error('Trash cleanup failed', cause)
+			);
+		},
+		60 * 60 * 1000
+	);
+	trashTimerState.chordrrificTrashTimer.unref();
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
 	if (!['GET', 'HEAD', 'OPTIONS'].includes(event.request.method)) {
@@ -11,5 +28,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 	event.locals.user = await readSession(event);
+	if (event.locals.user) {
+		const userId = event.locals.user.id;
+		const now = Date.now();
+		if (now - (lastTrashPrune.get(userId) ?? 0) >= 60 * 60 * 1000) {
+			await pruneExpiredTrash(userId);
+			lastTrashPrune.set(userId, now);
+		}
+	}
 	return resolve(event);
 };

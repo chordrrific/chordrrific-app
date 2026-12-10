@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { cleanUserPreferencesPatch, defaultUserPreferences } from './user-preferences.js';
 
 describe('user preferences', () => {
+	it('validates recycle bin retention without allowing null', () => {
+		expect(defaultUserPreferences).toMatchObject({ useTrash: true, trashRetentionDays: 30 });
+		expect(cleanUserPreferencesPatch({ useTrash: false, trashRetentionDays: 1 })).toEqual({
+			useTrash: false,
+			trashRetentionDays: 1
+		});
+		expect(cleanUserPreferencesPatch({ trashRetentionDays: 60 })).toEqual({
+			trashRetentionDays: 60
+		});
+		for (const value of [null, 0, 61, 1.5, '30'])
+			expect(() => cleanUserPreferencesPatch({ trashRetentionDays: value })).toThrow();
+	});
 	it('accepts an empty metadata separator and rejects line breaks', () => {
 		expect(defaultUserPreferences.metadataSeparator).toBe(' / ');
 		expect(cleanUserPreferencesPatch({ metadataSeparator: '' })).toEqual({ metadataSeparator: '' });

@@ -18,6 +18,8 @@ model User {
   isAdmin           Boolean        @default(false)
   exportCollections Boolean        @default(true)
   exportTags        Boolean        @default(true)
+  useTrash          Boolean        @default(true)
+  trashRetentionDays Int           @default(30)
   preserveCreationDate Boolean     @default(true)
   preserveModificationDate Boolean @default(true)
   preserveImportationDate Boolean  @default(true)
@@ -48,6 +50,7 @@ model User {
   collections       Collection[]
   tags              Tag[]
   notifications     Notification[]
+  trashItems        TrashItem[]
   authTokens        AuthToken[]
 }
 
@@ -151,6 +154,19 @@ model SongTemplate {
 
   // A partial SQLite index in the migration also covers global templates, whose ownerId is NULL.
   @@unique([ownerId, title])
+}
+
+model TrashItem {
+  id        String   @id @default(cuid())
+  ownerId   String
+  kind      String
+  title     String
+  content   String
+  snapshot  Json
+  deletedAt DateTime @default(now())
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, deletedAt])
 }
 
 model Collection {

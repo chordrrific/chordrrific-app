@@ -60,6 +60,26 @@ export async function updateTemplate(
 }
 
 export async function deleteTemplate(user: { id: string; isAdmin: boolean }, id: string) {
-	await editableTemplate(user, id);
-	await db.songTemplate.delete({ where: { id } });
+	const template = await editableTemplate(user, id);
+	const preference = await db.user.findUniqueOrThrow({
+		where: { id: user.id },
+		select: { useTrash: true }
+	});
+	await db.$transaction(async (tx) => {
+		if (preference.useTrash)
+			await tx.trashItem.create({
+				data: {
+					ownerId: user.id,
+					kind: 'template',
+					title: template.title,
+					content: template.content,
+					snapshot: {
+						global: template.ownerId === null,
+						createdAt: template.createdAt.toISOString(),
+						updatedAt: template.updatedAt.toISOString()
+					}
+				}
+			});
+		await tx.songTemplate.delete({ where: { id } });
+	});
 }

@@ -1,5 +1,6 @@
 import { cleanUserPreferencesPatch, defaultUserPreferences } from '#lib/core/user-preferences.js';
 import { db } from './db.js';
+import { pruneExpiredTrash } from './trash.js';
 
 export async function updateOwnPreferences(userId: string, input: Record<string, unknown>) {
 	const patch = cleanUserPreferencesPatch(input);
@@ -8,6 +9,8 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 		where: { id: userId },
 		data,
 		select: {
+			useTrash: true,
+			trashRetentionDays: true,
 			majorChordExtensions: true,
 			minorChordExtensions: true,
 			chordPickerOrder: true,
@@ -35,6 +38,7 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 			viewerStyles: true
 		}
 	});
+	if (patch.trashRetentionDays !== undefined) await pruneExpiredTrash(userId);
 	return {
 		...user,
 		majorChordExtensions: (user.majorChordExtensions ??

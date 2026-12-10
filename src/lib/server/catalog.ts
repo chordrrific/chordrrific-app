@@ -127,7 +127,38 @@ export async function updateSong(ownerId: string, id: string, input: Record<stri
 
 export async function deleteSong(ownerId: string, id: string) {
 	const song = await getSong(ownerId, id);
+	const user = await db.user.findUniqueOrThrow({
+		where: { id: ownerId },
+		select: { useTrash: true }
+	});
 	await db.$transaction(async (tx) => {
+		if (user.useTrash)
+			await tx.trashItem.create({
+				data: {
+					ownerId,
+					kind: 'song',
+					title: song.title,
+					content: song.content,
+					snapshot: {
+						createdAt: song.createdAt.toISOString(),
+						updatedAt: song.updatedAt.toISOString(),
+						importedAt: song.importedAt?.toISOString() ?? null,
+						pinnedTone: song.pinnedTone,
+						pinnedNotation: song.pinnedNotation,
+						pinnedInstrument: song.pinnedInstrument,
+						pinnedChorusMode: song.pinnedChorusMode,
+						pinnedChordsMode: song.pinnedChordsMode,
+						pinnedChordsSize: song.pinnedChordsSize,
+						pinnedChordsRows: song.pinnedChordsRows,
+						pinnedChordsScrollGlow: song.pinnedChordsScrollGlow,
+						tags: song.tags.map((link) => link.tag.name),
+						collections: song.collections.map((link) => ({
+							name: link.collection.name,
+							position: link.position
+						}))
+					}
+				}
+			});
 		await tx.song.delete({ where: { id } });
 		if (song.tags.length) {
 			await tx.tag.deleteMany({

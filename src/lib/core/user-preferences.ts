@@ -31,6 +31,8 @@ export const chordPickerOrders = ['accidentals-first', 'quality-first'] as const
 export type ChordPickerOrder = (typeof chordPickerOrders)[number];
 
 export interface UserPreferences extends TransposeDisplayPreferences {
+	useTrash: boolean;
+	trashRetentionDays: number;
 	metadataSeparator: string;
 	majorChordExtensions: string[];
 	minorChordExtensions: string[];
@@ -55,6 +57,8 @@ export interface UserPreferences extends TransposeDisplayPreferences {
 }
 
 export const defaultUserPreferences: UserPreferences = {
+	useTrash: true,
+	trashRetentionDays: 30,
 	metadataSeparator: ' / ',
 	majorChordExtensions: defaultMajorChordExtensions,
 	minorChordExtensions: defaultMinorChordExtensions,
@@ -85,6 +89,21 @@ export function cleanUserPreferencesPatch(
 	const patch: Partial<UserPreferences> = {};
 	for (const key of Object.keys(input)) {
 		switch (key) {
+			case 'useTrash':
+				if (typeof input[key] !== 'boolean')
+					throw new ValidationError('useTrash must be a boolean');
+				patch.useTrash = input[key];
+				break;
+			case 'trashRetentionDays':
+				if (
+					typeof input[key] !== 'number' ||
+					!Number.isInteger(input[key]) ||
+					input[key] < 1 ||
+					input[key] > 60
+				)
+					throw new ValidationError('Trash retention must be between 1 and 60 days');
+				patch.trashRetentionDays = input[key];
+				break;
 			case 'metadataSeparator':
 				if (typeof input[key] !== 'string' || input[key].length > 100 || /[\r\n]/.test(input[key]))
 					throw new ValidationError(

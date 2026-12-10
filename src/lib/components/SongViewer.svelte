@@ -50,7 +50,8 @@
 		onNotationChange,
 		initialNotation,
 		query = '',
-		preferences = defaultUserPreferences
+		preferences = defaultUserPreferences,
+		readOnly = false
 	} = $props<{
 		song: Song;
 		onPinChange: (patch: SongViewerPinUpdate) => Promise<boolean>;
@@ -58,6 +59,7 @@
 		initialNotation?: Notation;
 		query?: string;
 		preferences?: UserPreferences;
+		readOnly?: boolean;
 	}>();
 	let content = $derived(song.content);
 	const viewerId = $props.id();
@@ -613,7 +615,7 @@
 	{/if}
 {/snippet}
 
-<div class="song-viewer">
+<div class="song-viewer" class:read-only={readOnly}>
 	<div class="viewer-controls">
 		<div class="toolbar">
 			{#if hasChords && originalKey && currentKey}

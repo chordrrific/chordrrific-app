@@ -285,6 +285,9 @@ button.danger {
 .dialog-actions {
 	justify-content: flex-end;
 }
+.app-dialog-content > .dialog-actions {
+	margin-top: 1rem;
+}
 .dialog-actions-main {
 	flex-wrap: nowrap;
 	margin-left: auto;
@@ -1138,6 +1141,41 @@ body:has(.library-shell) > div > main {
 	scrollbar-gutter: stable;
 	overscroll-behavior: contain;
 }
+.trash-sidebar-section {
+	flex: none;
+	padding: 0 0.25rem 0.25rem;
+}
+.trash-sidebar-section .filter-divider {
+	margin: 0.5rem 0 0.65rem;
+}
+.trash-sidebar-choice {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	width: 100%;
+	padding: 0.65rem 0.75rem;
+	border: 0;
+	border-radius: 0.55rem;
+	background: transparent;
+	color: var(--ink);
+	text-align: left;
+}
+.trash-sidebar-choice:hover,
+.trash-sidebar-choice.active {
+	background: color-mix(in srgb, var(--danger) 11%, var(--surface));
+}
+.trash-sidebar-choice .facet-count {
+	margin-left: auto;
+}
+.empty-trash-button {
+	padding: 0.55rem 0.85rem;
+}
+.restore-action {
+	color: #248b56 !important;
+}
+.song-viewer.read-only .viewer-controls {
+	display: none;
+}
 .facet-section {
 	min-width: 0;
 	border-radius: 0.5rem;
@@ -1511,6 +1549,23 @@ body:has(.library-shell) > div > main {
 }
 .song-card:hover {
 	box-shadow: 0 8px 24px #00000018;
+}
+.song-card.trashed {
+	background: color-mix(in srgb, var(--danger) 9%, var(--surface));
+	border-color: color-mix(in srgb, var(--danger) 33%, var(--border));
+}
+.song-card-template-icon {
+	position: absolute;
+	top: 0.75rem;
+	left: 0.9rem;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	color: var(--muted);
+	pointer-events: none;
+}
+.song-card.template .song-card-main {
+	padding-top: 3rem;
 }
 .song-card.selected {
 	outline: 2px solid var(--accent);
