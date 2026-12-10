@@ -31,6 +31,7 @@
 			| 'sort'
 			| 'arrow-up'
 			| 'arrow-down'
+			| 'swap'
 			| 'bell'
 			| 'grip'
 			| 'music'
@@ -114,6 +115,9 @@
 	{:else if name === 'sort'}<path d="M4 6h16M4 12h12M4 18h8" />
 	{:else if name === 'arrow-up'}<path d="M12 20V4m-6 6 6-6 6 6" />
 	{:else if name === 'arrow-down'}<path d="M12 4v16m-6-6 6 6 6-6" />
+	{:else if name === 'swap'}<path d="M4.5 21V10.5H1.5L6.5 3l5 7.5h-3V21Z" /><path
+			d="M15.5 3h4v10.5h3L17.5 21l-5-7.5h3Z"
+		/>
 	{:else if name === 'bell'}<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9ZM10 21h4" />
 	{:else if name === 'grip'}<circle cx="9" cy="5" r="1" fill="currentColor" stroke="none" /><circle
 			cx="15"

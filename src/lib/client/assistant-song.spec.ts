@@ -2,18 +2,76 @@ import { describe, expect, it } from 'vitest';
 import {
 	assistantSongLabels,
 	canReplaceAssistantNode,
+	canSwapAssistantNodes,
 	canWrapAssistantText,
 	duplicateAssistantNode,
 	newAssistantNode,
 	normalizeSongForSave,
 	parseAssistantSong,
 	serializeAssistantSong,
+	swapAssistantNodes,
 	replaceAssistantNode,
 	validateAssistantSong,
 	wrapAssistantText
 } from './assistant-song.js';
 
 describe('assistant ChordPro conversion', () => {
+	it('swaps two body elements without changing their children or IDs', () => {
+		const song = parseAssistantSong(
+			'{title: Prueba}\n\n{start_of_verse}\nUno\n{end_of_verse}\n\n{chorus}\n\n{start_of_chorus}\nDos\n{end_of_chorus}'
+		);
+		const [verse, reference, chorus] = song.body;
+		expect(canSwapAssistantNodes(song, verse.id, chorus.id)).toBe(true);
+		expect(swapAssistantNodes(song, verse.id, chorus.id)).toBe(true);
+		expect(song.body).toEqual([chorus, reference, verse]);
+		expect(parseAssistantSong(serializeAssistantSong(song)).body.map((node) => node.kind)).toEqual([
+			'chorus',
+			'chorus-reference',
+			'verse'
+		]);
+	});
+
+	it('swaps across containers only when both elements fit their new parents', () => {
+		const song = parseAssistantSong('{title: Prueba}');
+		const verse = newAssistantNode('verse');
+		const comment = newAssistantNode('comment');
+		const rootText = { ...newAssistantNode('text'), text: 'Fuera' };
+		const verseText = verse.children![0];
+		const commentText = comment.children![0];
+		verseText.text = 'Dentro';
+		commentText.text = 'Nota';
+		song.body.push(verse, comment, rootText);
+		expect(canSwapAssistantNodes(song, verse.id, commentText.id)).toBe(false);
+		expect(swapAssistantNodes(song, verse.id, commentText.id)).toBe(false);
+		expect(canSwapAssistantNodes(song, verse.id, verseText.id)).toBe(false);
+		expect(canSwapAssistantNodes(song, rootText.id, verseText.id)).toBe(true);
+		expect(swapAssistantNodes(song, rootText.id, verseText.id)).toBe(true);
+		expect(song.body[2]).toBe(verseText);
+		expect(verse.children![0]).toBe(rootText);
+	});
+
+	it('rejects swaps that would exceed two nested Bis levels', () => {
+		const song = parseAssistantSong('{title: Prueba}');
+		const outer = newAssistantNode('bis');
+		const nested = newAssistantNode('bis');
+		outer.children = [nested];
+		const another = newAssistantNode('bis');
+		const target = another.children![0];
+		song.body.push(outer, another);
+		expect(canSwapAssistantNodes(song, outer.id, target.id)).toBe(false);
+		expect(swapAssistantNodes(song, outer.id, target.id)).toBe(false);
+		expect(outer.children![0]).toBe(nested);
+		expect(another.children![0]).toBe(target);
+	});
+
+	it('does not swap header directives whose serialized order is fixed', () => {
+		const song = parseAssistantSong('{title: Uno}\n{title: Dos}\n\nHola');
+		const manual = song.body.find((node) => node.kind === 'manual')!;
+		const text = song.body.find((node) => node.kind === 'text')!;
+		expect(canSwapAssistantNodes(song, manual.id, text.id)).toBe(false);
+		expect(swapAssistantNodes(song, manual.id, text.id)).toBe(false);
+	});
+
 	it('duplicates a body subtree directly after its source with independent IDs and children', () => {
 		const song = parseAssistantSong('{title: Prueba}');
 		const verse = newAssistantNode('verse');

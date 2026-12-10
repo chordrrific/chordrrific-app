@@ -136,6 +136,103 @@ function maxBisDepth(nodes: AssistantNode[]): number {
 		...nodes.map((node) => (node.kind === 'bis' ? 1 : 0) + maxBisDepth(node.children ?? []))
 	);
 }
+interface AssistantNodeLocation {
+	list: AssistantNode[];
+	index: number;
+	parent: AssistantKind | null;
+	bisDepth: number;
+}
+function assistantNodeLocation(
+	list: AssistantNode[],
+	id: string,
+	parent: AssistantKind | null = null,
+	bisDepth = 0
+): AssistantNodeLocation | null {
+	for (let index = 0; index < list.length; index++) {
+		const node = list[index];
+		if (node.id === id) return { list, index, parent, bisDepth };
+		if (node.children) {
+			const found = assistantNodeLocation(
+				node.children,
+				id,
+				node.kind,
+				bisDepth + (node.kind === 'bis' ? 1 : 0)
+			);
+			if (found) return found;
+		}
+	}
+	return null;
+}
+function containsAssistantNode(node: AssistantNode, id: string): boolean {
+	return (
+		node.children?.some((child) => child.id === id || containsAssistantNode(child, id)) ?? false
+	);
+}
+function canPlaceAssistantNode(
+	node: AssistantNode,
+	source: AssistantNodeLocation,
+	destination: AssistantNodeLocation
+): boolean {
+	if (node.kind === 'manual')
+		return destination.parent === null || source.list === destination.list;
+	if (destination.bisDepth + maxBisDepth([node]) > 2) return false;
+	if (destination.parent === null) return true;
+	if (destination.parent === 'comment') return node.kind === 'text';
+	if (
+		destination.parent === 'bis' ||
+		destination.parent === 'verse' ||
+		destination.parent === 'chorus' ||
+		destination.parent === 'bridge'
+	)
+		return node.kind === 'text' || (node.kind === 'bis' && destination.bisDepth < 2);
+	return false;
+}
+function swappableLocations(
+	song: AssistantSong,
+	sourceId: string,
+	targetId: string
+): { source: AssistantNodeLocation; target: AssistantNodeLocation } | null {
+	if (sourceId === targetId) return null;
+	if (
+		song.metadataOrder.some(
+			(item) => item.kind === 'manual' && (item.id === sourceId || item.id === targetId)
+		)
+	)
+		return null;
+	const source = assistantNodeLocation(song.body, sourceId);
+	const target = assistantNodeLocation(song.body, targetId);
+	if (!source || !target) return null;
+	const sourceNode = source.list[source.index];
+	const targetNode = target.list[target.index];
+	if (
+		containsAssistantNode(sourceNode, targetId) ||
+		containsAssistantNode(targetNode, sourceId) ||
+		!canPlaceAssistantNode(sourceNode, source, target) ||
+		!canPlaceAssistantNode(targetNode, target, source)
+	)
+		return null;
+	return { source, target };
+}
+export function canSwapAssistantNodes(
+	song: AssistantSong,
+	sourceId: string,
+	targetId: string
+): boolean {
+	return swappableLocations(song, sourceId, targetId) !== null;
+}
+export function swapAssistantNodes(
+	song: AssistantSong,
+	sourceId: string,
+	targetId: string
+): boolean {
+	const locations = swappableLocations(song, sourceId, targetId);
+	if (!locations) return false;
+	const { source, target } = locations;
+	const sourceNode = source.list[source.index];
+	source.list[source.index] = target.list[target.index];
+	target.list[target.index] = sourceNode;
+	return true;
+}
 export function canReplaceAssistantNode(
 	node: AssistantNode,
 	kind: AssistantKind,

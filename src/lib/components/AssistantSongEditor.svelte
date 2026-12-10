@@ -13,6 +13,8 @@
 		parseAssistantSong,
 		replaceAssistantNode,
 		serializeAssistantSong,
+		canSwapAssistantNodes,
+		swapAssistantNodes,
 		validateAssistantSong,
 		wrapAssistantText,
 		type AssistantKind,
@@ -70,6 +72,7 @@
 	let labeling = $state<AssistantNode | null>(null);
 	let dragging = $state<string | null>(null);
 	let dropTarget = $state<string | null>(null);
+	let swapTarget = $state<string | null>(null);
 	let addMenu = $state<string | null>(null);
 	let typeMenu = $state<string | null>(null);
 	let songLabels = $derived(assistantSongLabels(song));
@@ -240,16 +243,25 @@
 		typeMenu = null;
 	}
 	const slotKey = (parentId: string | null, index: number) => `${parentId ?? 'root'}:${index}`;
-	function slotAtPoint(x: number, y: number): HTMLElement | null {
+	type DropDestination = { kind: 'slot'; element: HTMLElement } | { kind: 'node'; id: string };
+	function destinationAtPoint(x: number, y: number): DropDestination | null {
 		const hit = document
 			.elementFromPoint(x, y)
 			?.closest<HTMLElement>('.assistant-add-slot, .assistant-node');
-		if (!hit) return null;
-		if (hit.classList.contains('assistant-add-slot')) return hit;
+		if (!hit || !editorViewport.contains(hit)) return null;
+		if (hit.classList.contains('assistant-add-slot')) return { kind: 'slot', element: hit };
 		const rect = hit.getBoundingClientRect();
-		return (
-			y < rect.top + rect.height / 2 ? hit.previousElementSibling : hit.nextElementSibling
-		) as HTMLElement | null;
+		const edge = Math.min(20, rect.height / 4);
+		const slot =
+			y < rect.top + edge
+				? hit.previousElementSibling
+				: y > rect.bottom - edge
+					? hit.nextElementSibling
+					: null;
+		if (slot instanceof HTMLElement && slot.classList.contains('assistant-add-slot'))
+			return { kind: 'slot', element: slot };
+		const id = hit.dataset.nodeId;
+		return id ? { kind: 'node', id } : null;
 	}
 	function slotContext(
 		parentId: string | null
@@ -271,10 +283,6 @@
 		}
 		return visit(song.body, 0);
 	}
-	function pointerSlot(event: PointerEvent): HTMLElement | null {
-		const slot = slotAtPoint(event.clientX, event.clientY);
-		return slot?.classList.contains('assistant-add-slot') ? slot : null;
-	}
 	function canMoveToSlot(id: string, slot: HTMLElement): boolean {
 		const context = slotContext(slot.dataset.parentId || null);
 		if (!context) return false;
@@ -293,14 +301,22 @@
 		return true;
 	}
 	function updatePointerTarget(x: number, y: number) {
-		const slot = slotAtPoint(x, y);
-		if (
-			slot?.classList.contains('assistant-add-slot') &&
+		const destination = destinationAtPoint(x, y);
+		dropTarget =
+			destination?.kind === 'slot' &&
 			pointerDrag &&
-			canMoveToSlot(pointerDrag.id, slot)
-		)
-			dropTarget = slotKey(slot.dataset.parentId || null, Number(slot.dataset.index));
-		else dropTarget = null;
+			canMoveToSlot(pointerDrag.id, destination.element)
+				? slotKey(
+						destination.element.dataset.parentId || null,
+						Number(destination.element.dataset.index)
+					)
+				: null;
+		swapTarget =
+			destination?.kind === 'node' &&
+			pointerDrag &&
+			canSwapAssistantNodes(song, pointerDrag.id, destination.id)
+				? destination.id
+				: null;
 	}
 	function autoScrollDrag() {
 		if (!pointerDrag || !dragPointer) return;
@@ -320,11 +336,18 @@
 		dragPointer = null;
 		dragging = null;
 		dropTarget = null;
+		swapTarget = null;
 	}
 	function endPointerDrag(event: PointerEvent) {
 		if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
-		const slot = pointerSlot(event);
-		if (slot && canMoveToSlot(pointerDrag.id, slot)) moveToSlot(pointerDrag.id, slot);
+		const destination = destinationAtPoint(event.clientX, event.clientY);
+		if (destination?.kind === 'slot' && canMoveToSlot(pointerDrag.id, destination.element))
+			moveToSlot(pointerDrag.id, destination.element);
+		else if (
+			destination?.kind === 'node' &&
+			swapAssistantNodes(song, pointerDrag.id, destination.id)
+		)
+			changed();
 		cancelPointerDrag();
 	}
 	function moveToSlot(id: string, slot: HTMLElement) {
@@ -478,11 +501,16 @@
 		<div
 			class="assistant-node"
 			class:dragging={dragging === node.id}
+			class:swap-target={swapTarget === node.id}
+			data-node-id={node.id}
 			class:invalid={validationIssues.some(
 				(issue: AssistantValidationIssue) => issue.id === node.id
 			)}
 			use:textCardClick={node}
 		>
+			{#if swapTarget === node.id}<div class="assistant-swap-overlay" aria-hidden="true">
+					<Icon name="swap" size={64} />
+				</div>{/if}
 			<div class="assistant-node-head">
 				<button
 					type="button"
@@ -1109,6 +1137,24 @@
 	}
 	.assistant-node.dragging {
 		opacity: 0.55;
+	}
+	.assistant-node.swap-target {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.assistant-swap-overlay {
+		position: absolute;
+		z-index: 3;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		border-radius: inherit;
+		background: color-mix(in srgb, var(--accent) 16%, transparent);
+		color: var(--accent);
+		pointer-events: none;
+	}
+	.assistant-swap-overlay :global(svg) {
+		filter: drop-shadow(0 1px 2px var(--surface));
 	}
 	.assistant-node.invalid {
 		border-color: var(--danger);
