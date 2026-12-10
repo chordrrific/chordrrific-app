@@ -5,6 +5,7 @@
 		assistantLabelKind,
 		assistantSongLabels,
 		assistantTextWrapperKinds,
+		canInsertAssistantNode,
 		canReplaceAssistantNode,
 		canWrapAssistantText,
 		duplicateAssistantNode,
@@ -175,14 +176,6 @@
 		const parsed = Number(raw);
 		return raw?.trim() && Number.isFinite(parsed) ? parsed : null;
 	}
-	function allowed(kind: AssistantKind, parent: AssistantKind | null, bisDepth: number): boolean {
-		if (kind === 'manual') return parent === null;
-		if (parent === null) return true;
-		if (parent === 'comment') return kind === 'text';
-		if (parent === 'bis' || parent === 'verse' || parent === 'chorus' || parent === 'bridge')
-			return kind === 'text' || (kind === 'bis' && bisDepth < 2);
-		return false;
-	}
 	function add(list: AssistantNode[], index: number, kind: AssistantKind) {
 		list.splice(index, 0, newAssistantNode(kind));
 		changed();
@@ -293,7 +286,7 @@
 			!source ||
 			!(node.kind === 'manual'
 				? context.parent === null || source.list === context.list
-				: allowed(node.kind, context.parent, context.bisDepth)) ||
+				: canInsertAssistantNode(node.kind, context.parent, context.bisDepth)) ||
 			isDescendantList(node, context.list) ||
 			context.bisDepth + bisDepthOf(node) > 2
 		)
@@ -422,7 +415,7 @@
 			!source ||
 			!(node.kind === 'manual'
 				? parent === null || source.list === list
-				: allowed(node.kind, parent, bisDepth)) ||
+				: canInsertAssistantNode(node.kind, parent, bisDepth)) ||
 			isDescendantList(node, list) ||
 			bisDepth + bisDepthOf(node) > 2
 		)
@@ -465,7 +458,7 @@
 			{#if addMenu === slotKey(parentId, index)}
 				<div class="assistant-add-menu">
 					{#each Object.entries(labels) as [kind, label] (kind)}
-						{#if kind !== 'manual' && allowed(kind as AssistantKind, parent, bisDepth)}
+						{#if kind !== 'manual' && canInsertAssistantNode(kind as AssistantKind, parent, bisDepth)}
 							<button
 								type="button"
 								onclick={() => {

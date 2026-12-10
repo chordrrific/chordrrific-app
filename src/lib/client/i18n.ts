@@ -409,7 +409,8 @@ const strings = {
 		confirmDeleteAllNotifications: '¿Eliminar definitivamente todas las notificaciones?',
 		unsavedDiscard: 'Hay cambios sin guardar. Si sales de la edición, se perderán.',
 		assistantEmptyText: 'Hay elementos Texto vacíos.',
-		assistantEmptyBis: 'Hay elementos Bis sin un Texto con contenido.',
+		assistantEmptyBis: 'Cada Bis necesita un Texto propio con contenido.',
+		assistantBisEnvironment: 'Un Bis no puede contener otras directivas de entorno.',
 		assistantEmptySection: 'Hay estribillos, versos o puentes sin elementos internos.',
 		assistantBlockLabel: 'Etiqueta del bloque',
 		assistantNewLabel: 'Nueva etiqueta'
@@ -801,7 +802,8 @@ const strings = {
 		confirmDeleteAllNotifications: 'Permanently delete all notifications?',
 		unsavedDiscard: 'There are unsaved changes. Leaving the editor will discard them.',
 		assistantEmptyText: 'There are empty Text elements.',
-		assistantEmptyBis: 'There are Bis elements without nonempty Text.',
+		assistantEmptyBis: 'Each Bis needs its own nonempty Text element.',
+		assistantBisEnvironment: 'A Bis cannot contain other environment directives.',
 		assistantEmptySection: 'There are choruses, verses or bridges without inner elements.',
 		assistantBlockLabel: 'Block label',
 		assistantNewLabel: 'New label'

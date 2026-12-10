@@ -147,6 +147,11 @@ export function validateChordPro(content: string): void {
 	cleanSongContent(content);
 	const lines = content.replace(/\r\n?/g, '\n').split('\n');
 	const stack: { name: string; line: number; hasContent: boolean; hasText: boolean }[] = [];
+	function markLiteral(text: string): void {
+		if (!text.trim()) return;
+		for (const item of stack) item.hasContent = true;
+		if (stack.at(-1)?.name === 'bis') stack.at(-1)!.hasText = true;
+	}
 	let raw: string | null = null;
 	let title = false;
 	for (let index = 0; index < lines.length; index++) {
@@ -159,15 +164,13 @@ export function validateChordPro(content: string): void {
 			if (end?.name === `end_of_${raw}`) {
 				stack.pop();
 				raw = null;
-			} else if (line.trim()) {
-				for (const item of stack) {
-					item.hasContent = true;
-					item.hasText = true;
-				}
-			}
+			} else markLiteral(line);
 			continue;
 		}
+		let cursor = 0;
 		for (const token of tokens) {
+			markLiteral(line.slice(cursor, token.start));
+			cursor = token.end;
 			if (!token.closed) fail(number, `Incomplete directive {${token.name}}`);
 			const name = nameOf(token.name);
 			const value = token.value.replace(/^\s*:\s*|^\s+/, '').trim();
@@ -181,12 +184,19 @@ export function validateChordPro(content: string): void {
 				if (!metadata.has(name)) for (const item of stack) item.hasContent = true;
 				continue;
 			}
+			if (
+				stack.some((entry) => entry.name === 'bis') &&
+				name !== 'x_chordrrific_start_of_bis' &&
+				name !== 'x_chordrrific_end_of_bis'
+			)
+				fail(number, `{${name}} is not allowed inside Bis`);
 			if (env.kind === 'end') {
 				if (stack.at(-1)?.name !== env.name) fail(number, `Unmatched {${name}}`);
 				const closed = stack.pop()!;
 				if (sectionEnvironments.has(closed.name) && !closed.hasContent)
 					fail(closed.line, `Empty {start_of_${closed.name}}`);
-				if (closed.name === 'bis' && !closed.hasText) fail(closed.line, 'Empty bis');
+				if (closed.name === 'bis' && !closed.hasText)
+					fail(closed.line, 'Bis needs text outside nested Bis blocks');
 				continue;
 			}
 			if (env.name === 'chorus' && stack.some((entry) => entry.name === 'chorus'))
@@ -202,15 +212,7 @@ export function validateChordPro(content: string): void {
 			stack.push({ name: env.name, line: number, hasContent: false, hasText: false });
 			if (rawEnvironments.has(env.name)) raw = env.name;
 		}
-		const literal = tokens.reduceRight(
-			(result, token) => result.slice(0, token.start) + result.slice(token.end),
-			line
-		);
-		if (literal.trim())
-			for (const item of stack) {
-				item.hasContent = true;
-				item.hasText = true;
-			}
+		markLiteral(line.slice(cursor));
 	}
 	if (stack.length) fail(stack.at(-1)!.line, `Unclosed {start_of_${stack.at(-1)!.name}}`);
 	if (!title) fail(1, 'Add a {title: ...} directive');

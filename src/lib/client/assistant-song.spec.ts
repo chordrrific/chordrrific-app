@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	assistantSongLabels,
+	canInsertAssistantNode,
 	canReplaceAssistantNode,
 	canSwapAssistantNodes,
 	canWrapAssistantText,
@@ -170,13 +171,14 @@ describe('assistant ChordPro conversion', () => {
 
 		const outer = wrapAssistantText(text, 'bis');
 		outer.children![0] = wrapAssistantText(text, 'bis');
-		expect(outer.children?.[0].children?.[0]).toBe(text);
+		outer.children!.unshift({ ...newAssistantNode('text'), text: 'Fuera' });
+		expect(outer.children?.[1].children?.[0]).toBe(text);
 		const song = parseAssistantSong('{title: Prueba}');
 		song.body.push(outer);
 		expect(validateAssistantSong(song)).toEqual([]);
 		const parsed = parseAssistantSong(serializeAssistantSong(song));
-		expect(parsed.body[0].children?.map((node) => node.kind)).toEqual(['bis']);
-		expect(parsed.body[0].children?.[0].children?.[0].text).toBe('[C]Hola');
+		expect(parsed.body[0].children?.map((node) => node.kind)).toEqual(['text', 'bis']);
+		expect(parsed.body[0].children?.[1].children?.[0].text).toBe('[C]Hola');
 		expect(validateAssistantSong(parsed)).toEqual([]);
 	});
 	it('rejects empty text, bis without text, and empty sections', () => {
@@ -208,6 +210,61 @@ describe('assistant ChordPro conversion', () => {
 		expect(parsed.body[0].children).toEqual([]);
 		expect(parsed.body[1]).toMatchObject({ kind: 'text', text: 'Hola' });
 		expect(validateAssistantSong(parsed).map((issue) => issue.code)).toEqual(['emptyBis']);
+	});
+	it('requires direct Text in each Bis, even when a nested Bis has Text', () => {
+		const start = '{x_chordrrific_start_of_bis}';
+		const end = '{x_chordrrific_end_of_bis}';
+		for (const middle of [`${start}\nTexto\n${end}`, `{comment: hola}\n${start}\nTexto\n${end}`]) {
+			const song = parseAssistantSong(`{title: Prueba}\n${start}\n${middle}\n${end}`);
+			expect(validateAssistantSong(song)).toEqual([{ id: song.body[0].id, code: 'emptyBis' }]);
+		}
+		const valid = parseAssistantSong(
+			`{title: Prueba}\n${start}\nTexto\n${start}\nTexto\n${end}\n${end}`
+		);
+		expect(validateAssistantSong(valid)).toEqual([]);
+	});
+	it('allows comments inside Bis without counting them as its required Text', () => {
+		expect(canInsertAssistantNode('comment', 'bis', 1)).toBe(true);
+		expect(canInsertAssistantNode('chorus', 'bis', 1)).toBe(false);
+		expect(canInsertAssistantNode('comment', 'verse', 0)).toBe(false);
+		const bis = newAssistantNode('bis');
+		bis.children![0].text = 'Primero';
+		bis.children!.push({ ...newAssistantNode('text'), text: 'Segundo' });
+		expect(canReplaceAssistantNode(bis.children![1], 'comment', 'bis', 1, bis.children!)).toBe(
+			true
+		);
+		const source =
+			'{title: Prueba}\n{x_chordrrific_start_of_bis}\nTexto\n{comment: hola}\n{x_chordrrific_end_of_bis}';
+		const song = parseAssistantSong(source);
+		expect(song.body[0].children?.map((node) => node.kind)).toEqual(['text', 'comment']);
+		expect(validateAssistantSong(song)).toEqual([]);
+		expect(serializeAssistantSong(song)).toBe(
+			source.replace('\n{x_chordrrific_start_of_bis}', '\n\n{x_chordrrific_start_of_bis}')
+		);
+		const commentOnly = parseAssistantSong(
+			'{title: Prueba}\n{x_chordrrific_start_of_bis}\n{comment: hola}\n{x_chordrrific_end_of_bis}'
+		);
+		expect(validateAssistantSong(commentOnly)).toEqual([
+			{ id: commentOnly.body[0].id, code: 'emptyBis' }
+		]);
+	});
+	it('reports environment directives inside Bis with their own error', () => {
+		const song = parseAssistantSong(
+			'{title: Prueba}\n{x_chordrrific_start_of_bis}\nTexto\n{start_of_verse}\n{end_of_verse}\n{x_chordrrific_end_of_bis}'
+		);
+		expect(validateAssistantSong(song).map((issue) => issue.code)).toEqual([
+			'bisEnvironment',
+			'bisEnvironment'
+		]);
+		const bis = newAssistantNode('bis');
+		bis.children![0].text = 'Texto';
+		bis.children!.push(newAssistantNode('verse'));
+		const structured = parseAssistantSong('{title: Prueba}');
+		structured.body.push(bis);
+		expect(validateAssistantSong(structured).map((issue) => issue.code)).toEqual([
+			'bisEnvironment',
+			'emptyText'
+		]);
 	});
 	it('detects the same save errors in hand-written ChordPro', () => {
 		const source = [

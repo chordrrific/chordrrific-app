@@ -59,6 +59,36 @@ describe('ChordPro formatting', () => {
 		expect(() => formatChordPro(source)).toThrow(/Line \d+:/);
 	});
 
+	it('requires each Bis to have its own text outside nested Bis blocks', () => {
+		const start = '{x_chordrrific_start_of_bis}';
+		const end = '{x_chordrrific_end_of_bis}';
+		for (const middle of [`${start}\nTexto\n${end}`, `{comment: hola}\n${start}\nTexto\n${end}`]) {
+			expect(() => formatChordPro(`{title: Test}\n${start}\n${middle}\n${end}`)).toThrow(
+				'Line 2: Bis needs text outside nested Bis blocks'
+			);
+		}
+		expect(() =>
+			formatChordPro(`{title: Test}\n${start}\nTexto\n${start}\nTexto\n${end}\n${end}`)
+		).not.toThrow();
+		expect(() =>
+			formatChordPro(`{title: Test}\n${start}Texto${start}Texto${end}${end}`)
+		).not.toThrow();
+	});
+	it('reports environment directives inside Bis separately from missing text', () => {
+		for (const name of ['start_of_verse', 'start_of_tab', 'start_of_bis', 'end_of_verse']) {
+			expect(() =>
+				formatChordPro(
+					`{title: Test}\n{x_chordrrific_start_of_bis}\nTexto\n{${name}}\n{x_chordrrific_end_of_bis}`
+				)
+			).toThrow(`Line 4: {${name}} is not allowed inside Bis`);
+		}
+		expect(() =>
+			formatChordPro(
+				'{title: Test}\n{x_chordrrific_start_of_bis}\nTexto\n{comment: hola}\n{x_chordrrific_end_of_bis}'
+			)
+		).not.toThrow();
+	});
+
 	it('keeps literal content inside raw environments', () => {
 		const source = '{title: Test}\n{start_of_svg}\n<title>{title: Literal}</title>\n{end_of_svg}';
 		expect(formatChordPro(source)).toContain('<title>{title: Literal}</title>');

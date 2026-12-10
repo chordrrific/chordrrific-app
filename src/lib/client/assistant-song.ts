@@ -51,29 +51,34 @@ export interface AssistantSong {
 	body: AssistantNode[];
 }
 
-export type AssistantValidationCode = 'emptyText' | 'emptyBis' | 'emptySection';
+export type AssistantValidationCode = 'emptyText' | 'emptyBis' | 'emptySection' | 'bisEnvironment';
 export interface AssistantValidationIssue {
 	id: string;
 	code: AssistantValidationCode;
 }
-function containsText(nodes: AssistantNode[]): boolean {
-	return nodes.some(
-		(node) =>
-			(node.kind === 'text' && Boolean(node.text?.trim())) ||
-			Boolean(node.children && containsText(node.children))
-	);
-}
 export function validateAssistantSong(song: AssistantSong): AssistantValidationIssue[] {
 	const issues: AssistantValidationIssue[] = [];
-	function visit(nodes: AssistantNode[]) {
+	function visit(nodes: AssistantNode[], parent: AssistantKind | null = null) {
 		for (const node of nodes) {
+			if (
+				parent === 'bis' &&
+				((node.kind === 'manual' &&
+					/^(start|end)_of_[\w]+(?:-[\w!]+)?$/.test(canonicalDirective(node.name ?? ''))) ||
+					node.kind === 'chorus' ||
+					node.kind === 'verse' ||
+					node.kind === 'bridge')
+			)
+				issues.push({ id: node.id, code: 'bisEnvironment' });
 			if (node.kind === 'text' && !node.text?.trim())
 				issues.push({ id: node.id, code: 'emptyText' });
-			if (node.kind === 'bis' && !containsText(node.children ?? []))
+			if (
+				node.kind === 'bis' &&
+				!node.children?.some((child) => child.kind === 'text' && child.text?.trim())
+			)
 				issues.push({ id: node.id, code: 'emptyBis' });
 			if (['chorus', 'verse', 'bridge'].includes(node.kind) && !node.children?.length)
 				issues.push({ id: node.id, code: 'emptySection' });
-			if (node.children) visit(node.children);
+			if (node.children) visit(node.children, node.kind);
 		}
 	}
 	visit(song.body);
@@ -101,6 +106,20 @@ export function assistantSongLabels(song: AssistantSong): string[] {
 	}
 	visit(song.body);
 	return [...labels.values()].sort((a, b) => a.localeCompare(b));
+}
+export function canInsertAssistantNode(
+	kind: AssistantKind,
+	parent: AssistantKind | null,
+	bisDepth: number
+): boolean {
+	if (kind === 'manual') return parent === null;
+	if (parent === null) return true;
+	if (parent === 'comment') return kind === 'text';
+	if (parent === 'bis')
+		return kind === 'text' || kind === 'comment' || (kind === 'bis' && bisDepth < 2);
+	if (parent === 'verse' || parent === 'chorus' || parent === 'bridge')
+		return kind === 'text' || (kind === 'bis' && bisDepth < 2);
+	return false;
 }
 export const assistantTextWrapperKinds = ['chorus', 'verse', 'bridge', 'comment', 'bis'] as const;
 export function canWrapAssistantText(
@@ -176,16 +195,7 @@ function canPlaceAssistantNode(
 	if (node.kind === 'manual')
 		return destination.parent === null || source.list === destination.list;
 	if (destination.bisDepth + maxBisDepth([node]) > 2) return false;
-	if (destination.parent === null) return true;
-	if (destination.parent === 'comment') return node.kind === 'text';
-	if (
-		destination.parent === 'bis' ||
-		destination.parent === 'verse' ||
-		destination.parent === 'chorus' ||
-		destination.parent === 'bridge'
-	)
-		return node.kind === 'text' || (node.kind === 'bis' && destination.bisDepth < 2);
-	return false;
+	return canInsertAssistantNode(node.kind, destination.parent, destination.bisDepth);
 }
 function swappableLocations(
 	song: AssistantSong,
@@ -250,12 +260,7 @@ export function canReplaceAssistantNode(
 	)
 		return false;
 	if (parent === 'comment' && kind !== 'text') return false;
-	if (
-		(parent === 'bis' || parent === 'verse' || parent === 'chorus' || parent === 'bridge') &&
-		kind !== 'text' &&
-		!(kind === 'bis' && bisDepth < 2)
-	)
-		return false;
+	if (!canInsertAssistantNode(kind, parent, bisDepth)) return false;
 	if (
 		parent === 'bis' &&
 		node.kind === 'text' &&
@@ -269,7 +274,12 @@ export function canReplaceAssistantNode(
 		return children.length <= 1 && children.every((child) => child.kind === 'text');
 	if (kind === 'chorus' || kind === 'verse' || kind === 'bridge')
 		return bisDepth + maxBisDepth(children) <= 2;
-	if (kind !== 'bis' || !children.every((child) => child.kind === 'text' || child.kind === 'bis'))
+	if (
+		kind !== 'bis' ||
+		!children.every(
+			(child) => child.kind === 'text' || child.kind === 'bis' || child.kind === 'comment'
+		)
+	)
 		return false;
 	if (kind === 'bis' && !children.some((child) => child.kind === 'text')) return false;
 	return bisDepth + (kind === 'bis' ? 1 : 0) + maxBisDepth(children) <= 2;
@@ -499,7 +509,7 @@ export function parseAssistantSong(content: string): AssistantSong {
 			song.body.push(plainNode('chorus-reference', { label: attribute(directive.value, 'label') }));
 			continue;
 		}
-		if (['comment', 'comment_italic', 'comment_box'].includes(directive.name) && !bisStack.length) {
+		if (['comment', 'comment_italic', 'comment_box'].includes(directive.name)) {
 			const style =
 				directive.name === 'comment_box'
 					? 'box'
@@ -512,8 +522,7 @@ export function parseAssistantSong(content: string): AssistantSong {
 					? [plainNode('text', { text: unescapeText(directive.value) })]
 					: []
 			});
-			if (section) section.children!.push(node);
-			else song.body.push(node);
+			target().push(node);
 			continue;
 		}
 		if (['transpose', 'key', 'capo'].includes(directive.name) && !bisStack.length) {

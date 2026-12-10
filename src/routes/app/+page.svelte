@@ -983,7 +983,9 @@
 							? 'assistantEmptyText'
 							: issue.code === 'emptyBis'
 								? 'assistantEmptyBis'
-								: 'assistantEmptySection'
+								: issue.code === 'bisEnvironment'
+									? 'assistantBisEnvironment'
+									: 'assistantEmptySection'
 					)
 				)
 			)
