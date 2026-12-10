@@ -2368,6 +2368,16 @@ button.dialog-scrim.template-picker-scrim {
 .song-edit-form .chordpro-editor {
 	min-height: 0;
 }
+.song-text-editor {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+	gap: 0.75rem;
+	min-width: 0;
+	min-height: 0;
+}
+.song-text-editor .chordpro-editor {
+	min-height: 0;
+}
 .song-edit-form .assistant-song-editor {
 	min-height: 0;
 	overflow-y: auto;

@@ -58,7 +58,7 @@ export function cleanChordExtensions(input: unknown, minor: boolean): string[] {
 	const allowed: readonly string[] = minor ? minorChordExtensions : majorChordExtensions;
 	if (
 		!Array.isArray(input) ||
-		input.length > 6 ||
+		input.length > 12 ||
 		input.some((value) => typeof value !== 'string' || !allowed.includes(value)) ||
 		new Set(input).size !== input.length
 	)

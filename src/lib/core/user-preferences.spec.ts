@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { majorChordExtensions, minorChordExtensions } from './chord-extensions.js';
 import { cleanUserPreferencesPatch, defaultUserPreferences } from './user-preferences.js';
 
 describe('user preferences', () => {
@@ -19,7 +20,7 @@ describe('user preferences', () => {
 		expect(cleanUserPreferencesPatch({ metadataSeparator: '' })).toEqual({ metadataSeparator: '' });
 		expect(() => cleanUserPreferencesPatch({ metadataSeparator: '\n' })).toThrow();
 	});
-	it('accepts zero to six standard chord extensions per quality', () => {
+	it('accepts zero to twelve standard chord extensions per quality', () => {
 		expect(defaultUserPreferences.majorChordExtensions).toEqual([
 			'6',
 			'7',
@@ -42,8 +43,17 @@ describe('user preferences', () => {
 		expect(() => cleanUserPreferencesPatch({ majorChordExtensions: ['m7'] })).toThrow();
 		expect(() => cleanUserPreferencesPatch({ minorChordExtensions: ['m7', 'm7'] })).toThrow();
 		expect(() => cleanUserPreferencesPatch({ minorChordExtensions: ['m'] })).toThrow();
+		expect(
+			cleanUserPreferencesPatch({ majorChordExtensions: majorChordExtensions.slice(0, 12) })
+		).toEqual({ majorChordExtensions: majorChordExtensions.slice(0, 12) });
 		expect(() =>
-			cleanUserPreferencesPatch({ majorChordExtensions: ['5', '6', '7', '9', '11', '13', 'maj7'] })
+			cleanUserPreferencesPatch({ majorChordExtensions: majorChordExtensions.slice(0, 13) })
+		).toThrow();
+		expect(
+			cleanUserPreferencesPatch({ minorChordExtensions: minorChordExtensions.slice(0, 12) })
+		).toEqual({ minorChordExtensions: minorChordExtensions.slice(0, 12) });
+		expect(() =>
+			cleanUserPreferencesPatch({ minorChordExtensions: minorChordExtensions.slice(0, 13) })
 		).toThrow();
 	});
 	it('validates the radial picker order', () => {

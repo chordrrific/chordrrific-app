@@ -22,7 +22,7 @@
 		return chordExtensionLabel(suffix, id === 'minor');
 	}
 	async function add() {
-		if (!nextOption || value.length >= 6) return;
+		if (!nextOption || value.length >= 12) return;
 		const index = value.length;
 		onChange([...value, nextOption]);
 		expanded = true;
@@ -52,7 +52,7 @@
 		<button
 			type="button"
 			class="primary new-song-button"
-			disabled={!nextOption || value.length >= 6}
+			disabled={!nextOption || value.length >= 12}
 			aria-label={$locale === 'es' ? `Añadir extensión ${title}` : `Add ${title} extension`}
 			title={$locale === 'es' ? 'Añadir extensión' : 'Add extension'}
 			onclick={add}
@@ -98,9 +98,6 @@
 <style>
 	.chord-extension-section {
 		min-width: 0;
-	}
-	.chord-extension-section + .chord-extension-section {
-		margin-top: 0;
 	}
 	.extension-row {
 		min-width: 0;

@@ -28,6 +28,7 @@
 		type AssistantValidationIssue
 	} from '#lib/client/assistant-song.js';
 	import { editorZoom, initEditorZoom, setEditorZoom } from '#lib/client/editor-zoom.js';
+	import type { ChordProEditorController } from '#lib/client/chordpro-codemirror.js';
 	import { notify, notifyTransient } from '#lib/client/notifications.js';
 	import { buildChordProExport, deliverChordProExport } from '#lib/client/song-export.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
@@ -59,6 +60,7 @@
 	import type { Collection, Song, SongTemplate, TrashEntry } from '#lib/client/types.js';
 	import SongViewer from '#lib/components/SongViewer.svelte';
 	import ChordProEditor from '#lib/components/ChordProEditor.svelte';
+	import DynamicChordRow from '#lib/components/DynamicChordRow.svelte';
 	import AssistantSongEditor from '#lib/components/AssistantSongEditor.svelte';
 	import FacetSidebar from '#lib/components/FacetSidebar.svelte';
 	import SongCard from '#lib/components/SongCard.svelte';
@@ -108,6 +110,7 @@
 	let modalMode = $state<'view' | 'edit'>('view');
 	let viewerNotation = $state<Notation | null>(null);
 	let content = $state('');
+	let textEditorController = $state.raw<ChordProEditorController | null>(null);
 	let editorMode = $state<'assistant' | 'text'>('assistant');
 	let editorVersion = $state(0);
 	let assistantMetadataOpen = $state(true);
@@ -1981,16 +1984,26 @@
 								{/if}
 							</div>{/if}
 					</div>
-					{#if editorMode === 'text'}<ChordProEditor
-							value={content}
-							label={t($locale, 'content')}
-							zoom={$editorZoom}
-							initialScrollTop={textScrollTop}
-							onScroll={(scrollTop) => (textScrollTop = scrollTop)}
-							initialCursor={creating ? newSongDraft.cursor : undefined}
-							autoFocus={false}
-							onChange={(value) => (content = value)}
-						/>
+					{#if editorMode === 'text'}<div class="song-text-editor">
+							<DynamicChordRow
+								text={content}
+								notation={currentNotation}
+								songKey={parseAssistantSong(content).metadata.key}
+								onChordClick={(chord) =>
+									textEditorController?.insertAt(`[${chord}]`, textEditorController.getCursor())}
+							/>
+							<ChordProEditor
+								value={content}
+								label={t($locale, 'content')}
+								zoom={$editorZoom}
+								initialScrollTop={textScrollTop}
+								onScroll={(scrollTop) => (textScrollTop = scrollTop)}
+								initialCursor={creating ? newSongDraft.cursor : undefined}
+								autoFocus={false}
+								onChange={(value) => (content = value)}
+								onReady={(ready) => (textEditorController = ready)}
+							/>
+						</div>
 					{:else}{#key editorVersion}<AssistantSongEditor
 								value={content}
 								zoom={$editorZoom}

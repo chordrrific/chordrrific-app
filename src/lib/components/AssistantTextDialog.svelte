@@ -6,6 +6,7 @@
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 	import Icon from './Icon.svelte';
 	import TextZoomPopover from './TextZoomPopover.svelte';
+	import DynamicChordRow from './DynamicChordRow.svelte';
 	import type {
 		AssistantTextInteractionMode,
 		AssistantTokenDragState,
@@ -23,6 +24,7 @@
 	} from '#lib/core/chord-extensions.js';
 	let {
 		value,
+		songContent = '',
 		onSave,
 		onCancel,
 		zoom = 100,
@@ -35,6 +37,7 @@
 		chordPickerOrder = 'accidentals-first'
 	} = $props<{
 		value: string;
+		songContent?: string;
 		onSave: (value: string) => void;
 		onCancel: () => void;
 		zoom?: number;
@@ -165,7 +168,14 @@
 			aria-pressed={mode === 'chord'}
 			onclick={() => chooseMode('chord')}
 		>
-			[]
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle
+					cx="12"
+					cy="12"
+					r="1"
+					fill="currentColor"
+				/>
+			</svg>
 		</button>
 	</div>
 	<div class="viewer-menu-control assistant-zoom-control">
@@ -251,22 +261,24 @@
 			>
 				[]
 			</button>
-			{#if mode === 'chord'}<button
-					type="button"
-					title={ui.target}
-					aria-label={ui.target}
-					onclick={() => openPicker()}
-				>
-					<svg class="target-icon" viewBox="0 0 24 24" aria-hidden="true">
-						<circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle
-							cx="12"
-							cy="12"
-							r="1"
-							fill="currentColor"
-						/>
-					</svg>
-				</button>{/if}
+			<button type="button" title={ui.target} aria-label={ui.target} onclick={() => openPicker()}>
+				<svg class="target-icon" viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle
+						cx="12"
+						cy="12"
+						r="1"
+						fill="currentColor"
+					/>
+				</svg>
+			</button>
 		</div>
+		<DynamicChordRow
+			{text}
+			{songContent}
+			{notation}
+			{songKey}
+			onChordClick={(chord) => controller?.insertAt(`[${chord}]`, controller.getCursor())}
+		/>
 		<div class="assistant-editor-wrap">
 			<ChordProEditor
 				value={text}

@@ -26,6 +26,7 @@
 		type AssistantValidationIssue
 	} from '#lib/client/assistant-song.js';
 	import AssistantTextDialog from './AssistantTextDialog.svelte';
+	import { assistantOtherSongText } from '#lib/client/assistant-chord-row.js';
 	import AssistantBlockTagDialog from './AssistantBlockTagDialog.svelte';
 	import AssistantMetadataTextInput from './AssistantMetadataTextInput.svelte';
 	import Icon from './Icon.svelte';
@@ -800,6 +801,7 @@
 {#if editing}
 	<AssistantTextDialog
 		value={editing.text ?? ''}
+		songContent={assistantOtherSongText(song.body, editing.id)}
 		{zoom}
 		{onZoomChange}
 		{notation}
