@@ -550,6 +550,7 @@ describe('SQLite integration', () => {
 			await updateOwnPreferences(owner.id, {
 				defaultNotation: 'roman',
 				accidentalMode: 'directional',
+				minorChordDisplaySuffix: 'min',
 				defaultInstrument: 'piano',
 				defaultChorusMode: 'expanded',
 				defaultChordsMode: 'above',
@@ -564,6 +565,7 @@ describe('SQLite integration', () => {
 		).toMatchObject({
 			defaultNotation: 'roman',
 			accidentalMode: 'directional',
+			minorChordDisplaySuffix: 'min',
 			defaultInstrument: 'piano',
 			defaultChorusMode: 'expanded',
 			defaultChordsMode: 'above',

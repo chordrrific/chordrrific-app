@@ -2,48 +2,80 @@
 	import { locale } from '#lib/client/i18n.js';
 	import {
 		carouselChord,
+		isCarouselNoteAvailable,
 		isCarouselDoubleTap,
+		selectedCarouselExtension,
 		type CarouselNote,
 		type CarouselTap
 	} from '#lib/client/carousel-chord.js';
 	import { radialChordDisplayName, radialNotes } from '#lib/client/radial-chord.js';
 	import {
-		chordExtensionLabel,
-		majorChordExtensions,
-		minorChordExtensions
+		chordExtensionOptions,
+		chordExtensionSuffix,
+		type ChordExtensionCategory,
+		type ChordQuality
 	} from '#lib/core/chord-extensions.js';
 	import type { Notation } from '#lib/core/viewer-preferences.js';
+	import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 
 	let {
 		notation,
 		songKey = '',
+		minorChordDisplaySuffix = 'm',
 		onSelect,
 		onCancel
 	} = $props<{
 		notation: Notation;
 		songKey?: string;
+		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
 		onSelect: (chord: string) => void;
 		onCancel: () => void;
 	}>();
 
-	const accidentals = ['', '#', 'b'] as const;
+	const accidentals = ['b', '', '#'] as const;
+	const categories = ['basic', 'suspended', 'altered'] as const;
 	let note = $state<CarouselNote | null>(null);
-	let quality = $state<'major' | 'minor' | null>(null);
+	let quality = $state<ChordQuality | null>(null);
 	let majorSuffix = $state<string | null>(null);
 	let minorSuffix = $state<string | null>(null);
+	let specialSuffix = $state<string | null>(null);
+	let categoryEnabled = $state<Record<ChordExtensionCategory, boolean>>({
+		basic: true,
+		suspended: true,
+		altered: true
+	});
 	let bassEnabled = $state(false);
 	let bass = $state<CarouselNote | null>(null);
 	let active = $state(0);
 	let gesture: { pointerId: number; x: number; y: number } | null = null;
 	let suppressClick = false;
 	let lastOptionTap: CarouselTap | null = null;
+	let acceptAfterSelect = false;
 	let backdropPointerId: number | null = null;
 
-	let minor = $derived(quality === 'minor');
-	let extensions = $derived(minor ? minorChordExtensions : majorChordExtensions);
-	let suffix = $derived(minor ? minorSuffix : majorSuffix);
+	let categoryLabels = $derived(
+		$locale === 'es'
+			? { basic: 'Básico', suspended: 'Suspendido', altered: 'Alterado' }
+			: { basic: 'Basic', suspended: 'Suspended', altered: 'Altered' }
+	);
+	let extensions = $derived(
+		chordExtensionOptions[quality ?? 'major'].filter(
+			(option) => quality === 'special' || !option.category || categoryEnabled[option.category]
+		)
+	);
+	let suffix = $derived(
+		quality === 'minor' ? minorSuffix : quality === 'special' ? specialSuffix : majorSuffix
+	);
 	let chord = $derived(
-		carouselChord(note, quality, suffix, bassEnabled ? bass : null, notation, songKey)
+		carouselChord(
+			note,
+			quality,
+			suffix,
+			bassEnabled ? bass : null,
+			notation,
+			songKey,
+			minorChordDisplaySuffix
+		)
 	);
 	let pages = $derived(
 		$locale === 'es'
@@ -62,15 +94,58 @@
 			note = selected;
 			goTo(1);
 		}
+		if (acceptAfterSelect) {
+			acceptAfterSelect = false;
+			acceptChord(
+				isBass ? note : selected,
+				quality,
+				suffix,
+				isBass ? selected : bassEnabled ? bass : null
+			);
+		}
 	}
-	function selectQuality(next: 'major' | 'minor') {
+	function selectQuality(next: ChordQuality) {
 		quality = next;
 		goTo(2);
+		if (acceptAfterSelect) {
+			acceptAfterSelect = false;
+			acceptChord(
+				note,
+				next,
+				next === 'minor' ? minorSuffix : next === 'special' ? specialSuffix : majorSuffix,
+				bassEnabled ? bass : null
+			);
+		}
 	}
 	function selectExtension(next: string) {
-		if (minor) minorSuffix = minorSuffix === next ? null : next;
-		else majorSuffix = majorSuffix === next ? null : next;
+		const accepting = acceptAfterSelect;
+		acceptAfterSelect = false;
+		if (quality === 'minor') minorSuffix = selectedCarouselExtension(minorSuffix, next, accepting);
+		else if (quality === 'special')
+			specialSuffix = selectedCarouselExtension(specialSuffix, next, accepting);
+		else majorSuffix = selectedCarouselExtension(majorSuffix, next, accepting);
 		if (bassEnabled) goTo(3);
+		if (accepting) acceptChord(note, quality, next, bassEnabled ? bass : null);
+	}
+	function acceptChord(
+		selectedNote: CarouselNote | null,
+		selectedQuality: ChordQuality | null,
+		selectedSuffix: string | null,
+		selectedBass: CarouselNote | null
+	) {
+		const selected = carouselChord(
+			selectedNote,
+			selectedQuality,
+			selectedSuffix,
+			selectedBass,
+			notation,
+			songKey,
+			minorChordDisplaySuffix
+		);
+		if (selected) onSelect(selected.stored);
+	}
+	function toggleCategory(category: ChordExtensionCategory) {
+		categoryEnabled[category] = !categoryEnabled[category];
 	}
 	function toggleBass() {
 		lastOptionTap = null;
@@ -94,6 +169,7 @@
 		setTimeout(() => (suppressClick = false), 0);
 	}
 	function optionClickCapture(event: MouseEvent) {
+		acceptAfterSelect = false;
 		if (suppressClick) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -101,19 +177,20 @@
 			return;
 		}
 		if (event.detail === 0) return;
-		const tap = { x: event.clientX, y: event.clientY, time: performance.now() };
-		if (lastOptionTap && isCarouselDoubleTap(lastOptionTap, tap) && chord) {
-			event.preventDefault();
-			event.stopPropagation();
+		const option =
+			event.target instanceof Element &&
+			event.target.closest('.note-row button, .large-choices button, .extension-row button');
+		if (!option) {
 			lastOptionTap = null;
-			onSelect(chord.stored);
 			return;
 		}
-		lastOptionTap =
-			event.target instanceof Element &&
-			event.target.closest('.note-row button, .large-choices button')
-				? tap
-				: null;
+		const tap = { x: event.clientX, y: event.clientY, time: performance.now() };
+		if (lastOptionTap && isCarouselDoubleTap(lastOptionTap, tap) && note) {
+			acceptAfterSelect = true;
+			lastOptionTap = null;
+			return;
+		}
+		lastOptionTap = tap;
 	}
 	function openDialog(node: HTMLDialogElement) {
 		node.showModal();
@@ -212,21 +289,25 @@
 						{#each radialNotes as item (item.symbol)}
 							<div class="note-row">
 								{#each accidentals as accidental (accidental)}
-									<button
-										type="button"
-										class:selected={note?.root === item.symbol && note.accidental === accidental}
-										aria-pressed={note?.root === item.symbol && note.accidental === accidental}
-										onclick={() => selectNote(item.symbol, accidental)}
-									>
-										{radialChordDisplayName(
-											item.symbol,
-											accidental,
-											false,
-											null,
-											notation,
-											songKey
-										)}
-									</button>
+									{#if isCarouselNoteAvailable(item.symbol, accidental)}
+										<button
+											type="button"
+											class:selected={note?.root === item.symbol && note.accidental === accidental}
+											aria-pressed={note?.root === item.symbol && note.accidental === accidental}
+											onclick={() => selectNote(item.symbol, accidental)}
+										>
+											{radialChordDisplayName(
+												item.symbol,
+												accidental,
+												false,
+												null,
+												notation,
+												songKey
+											)}
+										</button>
+									{:else}
+										<span aria-hidden="true"></span>
+									{/if}
 								{/each}
 							</div>
 						{/each}
@@ -255,6 +336,14 @@
 						>
 							{$locale === 'es' ? 'Menor' : 'Minor'}
 						</button>
+						<button
+							type="button"
+							class:selected={quality === 'special'}
+							aria-pressed={quality === 'special'}
+							onclick={() => selectQuality('special')}
+						>
+							{$locale === 'es' ? 'Especial' : 'Special'}
+						</button>
 					</div>
 				</section>
 				<section
@@ -263,17 +352,50 @@
 					aria-hidden={active !== 2}
 					inert={active !== 2}
 				>
-					<div class="large-choices">
-						{#each extensions as option (option)}
-							<button
-								type="button"
-								class:selected={suffix === option}
-								aria-pressed={suffix === option}
-								onclick={() => selectExtension(option)}
+					<div class="extension-page">
+						{#if quality !== 'special'}
+							<div
+								class="category-filters"
+								role="group"
+								aria-label={$locale === 'es' ? 'Filtrar extensiones' : 'Filter extensions'}
 							>
-								{chordExtensionLabel(option, minor)}
-							</button>
-						{/each}
+								{#each categories as category (category)}
+									<button
+										type="button"
+										role="switch"
+										class:on={categoryEnabled[category]}
+										aria-checked={categoryEnabled[category]}
+										onclick={() => toggleCategory(category)}
+									>
+										<span class="switch-track" aria-hidden="true">
+											<span class="switch-thumb"></span>
+										</span>
+										<span>{categoryLabels[category]}</span>
+									</button>
+								{/each}
+							</div>
+						{/if}
+						<div class="extension-choices">
+							{#each extensions as option, index (option.value)}
+								<div
+									class="extension-row"
+									class:priority-break={index > 0 &&
+										option.priority !== extensions[index - 1]?.priority}
+								>
+									{#each [option.value, ...(option.variant ? [option.variant] : [])] as label (label)}
+										<button
+											type="button"
+											class:selected={suffix === chordExtensionSuffix(quality ?? 'major', label)}
+											aria-pressed={suffix === chordExtensionSuffix(quality ?? 'major', label)}
+											onclick={() =>
+												selectExtension(chordExtensionSuffix(quality ?? 'major', label))}
+										>
+											{label}
+										</button>
+									{/each}
+								</div>
+							{/each}
+						</div>
 					</div>
 				</section>
 				{#if bassEnabled}
@@ -287,21 +409,26 @@
 							{#each radialNotes as item (item.symbol)}
 								<div class="note-row">
 									{#each accidentals as accidental (accidental)}
-										<button
-											type="button"
-											class:selected={bass?.root === item.symbol && bass.accidental === accidental}
-											aria-pressed={bass?.root === item.symbol && bass.accidental === accidental}
-											onclick={() => selectNote(item.symbol, accidental, true)}
-										>
-											{radialChordDisplayName(
-												item.symbol,
-												accidental,
-												false,
-												null,
-												notation,
-												songKey
-											)}
-										</button>
+										{#if isCarouselNoteAvailable(item.symbol, accidental)}
+											<button
+												type="button"
+												class:selected={bass?.root === item.symbol &&
+													bass.accidental === accidental}
+												aria-pressed={bass?.root === item.symbol && bass.accidental === accidental}
+												onclick={() => selectNote(item.symbol, accidental, true)}
+											>
+												{radialChordDisplayName(
+													item.symbol,
+													accidental,
+													false,
+													null,
+													notation,
+													songKey
+												)}
+											</button>
+										{:else}
+											<span aria-hidden="true"></span>
+										{/if}
 									{/each}
 								</div>
 							{/each}
@@ -390,8 +517,12 @@
 	}
 	.carousel-steps {
 		display: flex;
-		gap: 0.2rem;
+		gap: 0.35rem;
 		min-width: 0;
+		padding: 0.4rem;
+		border: 1px solid var(--border);
+		border-radius: 0.7rem;
+		background: color-mix(in srgb, var(--ink) 10%, var(--surface));
 	}
 	.carousel-steps button {
 		flex: 1;
@@ -400,7 +531,7 @@
 		padding: 0.2rem;
 		border: 1px solid var(--border);
 		border-radius: 0.5rem;
-		background: var(--surface);
+		background: color-mix(in srgb, var(--ink) 5%, var(--surface));
 		color: var(--ink);
 		font-size: 0.85rem;
 		font-weight: 600;
@@ -442,7 +573,8 @@
 		gap: 0.4rem;
 	}
 	.note-row button,
-	.large-choices button {
+	.large-choices button,
+	.extension-row button {
 		min-height: 3.4rem;
 		padding: 0.35rem;
 		border: 2px solid var(--border);
@@ -454,7 +586,8 @@
 		touch-action: manipulation;
 	}
 	.note-row button.selected,
-	.large-choices button.selected {
+	.large-choices button.selected,
+	.extension-row button.selected {
 		border-color: var(--accent);
 		background: var(--soft);
 		color: var(--accent);
@@ -462,6 +595,88 @@
 	.large-choices {
 		display: grid;
 		gap: 0.5rem;
+	}
+	.extension-page {
+		display: grid;
+		gap: 0.65rem;
+	}
+	.category-filters {
+		position: sticky;
+		top: -0.2rem;
+		z-index: 1;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.3rem;
+		padding: 0.4rem;
+		border: 1px solid var(--border);
+		border-radius: 0.7rem;
+		background: color-mix(in srgb, var(--ink) 10%, var(--surface));
+	}
+	.category-filters button {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.3rem;
+		min-width: 0;
+		min-height: 3.8rem;
+		padding: 0.3rem 0.15rem;
+		border: 1px solid var(--border);
+		border-radius: 0.55rem;
+		background: var(--surface);
+		color: var(--ink);
+		font-size: 0.8rem;
+		font-weight: 600;
+		touch-action: manipulation;
+	}
+	.category-filters button.on {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+	.switch-track {
+		display: flex;
+		align-items: center;
+		width: 2rem;
+		height: 1.15rem;
+		padding: 0.12rem;
+		border-radius: 1rem;
+		background: color-mix(in srgb, var(--ink) 30%, var(--surface));
+		transition: background 0.15s ease;
+	}
+	.switch-thumb {
+		width: 0.9rem;
+		height: 0.9rem;
+		border-radius: 50%;
+		background: var(--surface);
+		box-shadow: 0 1px 3px #0004;
+		transition: transform 0.15s ease;
+	}
+	.category-filters button.on .switch-track {
+		background: var(--accent);
+	}
+	.category-filters button.on .switch-thumb {
+		transform: translateX(0.85rem);
+	}
+	.extension-choices {
+		display: grid;
+		gap: 0.4rem;
+	}
+	.extension-row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.35rem;
+	}
+	.extension-row.priority-break {
+		margin-top: 0.4rem;
+		padding-top: 0.8rem;
+		border-top: 2px solid var(--border);
+	}
+	.extension-row button {
+		min-width: 0;
+		min-height: 3.1rem;
+		padding: 0.25rem 0.15rem;
+		font-size: clamp(0.8rem, 3.2vw, 1rem);
+		overflow-wrap: anywhere;
 	}
 	footer {
 		display: grid;

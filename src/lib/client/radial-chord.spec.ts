@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { chordExtensionLabel } from '#lib/core/chord-extensions.js';
 import { radialChordDisplayName } from './radial-chord.js';
 
 describe('radial chord composition', () => {
@@ -25,9 +24,10 @@ describe('radial chord composition', () => {
 		expect(radialChordDisplayName('A', '#', true, null, 'roman', 'C')).toBe('#vi');
 		expect(radialChordDisplayName('A', '', true, null, 'roman', 'Am')).toBe('i');
 	});
-	it('omits the redundant minor prefix only from extension labels', () => {
-		expect(chordExtensionLabel('m7', true)).toBe('7');
-		expect(chordExtensionLabel('madd9', true)).toBe('add9');
-		expect(chordExtensionLabel('maj7', false)).toBe('maj7');
+	it('shows the chosen minor suffix without changing implied minor notations', () => {
+		expect(radialChordDisplayName('A', '', true, 'm7', 'symbol', 'C', 'min')).toBe('Amin7');
+		expect(radialChordDisplayName('A', '', true, 'm7', 'solfege', 'C', '-')).toBe('La-7');
+		expect(radialChordDisplayName('A', '', true, 'm7', 'number', 'C', 'mi')).toBe('6mi7');
+		expect(radialChordDisplayName('A', '', true, 'm7', 'roman', 'C', 'min')).toBe('vi7');
 	});
 });

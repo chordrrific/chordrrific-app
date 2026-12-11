@@ -20,6 +20,8 @@ export const defaultBisMarkerTemplate = '%{chordrrific.bis.repeat|(x%{})|(bis)}'
 export const bisMetadataNames = new Set(['chordrrific.bis.label', 'chordrrific.bis.repeat']);
 export const accidentalModes = ['sharp', 'flat', 'directional'] as const;
 export type AccidentalMode = (typeof accidentalModes)[number];
+export const minorChordDisplaySuffixes = ['m', 'mi', 'min', '-'] as const;
+export type MinorChordDisplaySuffix = (typeof minorChordDisplaySuffixes)[number];
 export const copyrightPositions = ['top', 'bottom', 'hidden'] as const;
 export type CopyrightPosition = (typeof copyrightPositions)[number];
 
@@ -30,6 +32,7 @@ export interface UserPreferences extends TransposeDisplayPreferences {
 	defaultNotation: (typeof viewerNotations)[number];
 	copyrightPosition: CopyrightPosition;
 	accidentalMode: AccidentalMode;
+	minorChordDisplaySuffix: MinorChordDisplaySuffix;
 	defaultInstrument: (typeof viewerInstruments)[number];
 	defaultChorusMode: (typeof chorusModes)[number];
 	defaultChordsMode: ChordsMode;
@@ -53,6 +56,7 @@ export const defaultUserPreferences: UserPreferences = {
 	defaultNotation: 'solfege',
 	copyrightPosition: 'top',
 	accidentalMode: 'sharp',
+	minorChordDisplaySuffix: 'm',
 	defaultInstrument: 'guitar',
 	defaultChorusMode: 'label',
 	defaultChordsMode: 'hidden',
@@ -115,6 +119,11 @@ export function cleanUserPreferencesPatch(
 				if (!accidentalModes.some((value) => value === input[key]))
 					throw new ValidationError('Invalid accidental mode');
 				patch.accidentalMode = input[key] as AccidentalMode;
+				break;
+			case 'minorChordDisplaySuffix':
+				if (!minorChordDisplaySuffixes.some((value) => value === input[key]))
+					throw new ValidationError('Invalid minor chord display suffix');
+				patch.minorChordDisplaySuffix = input[key] as MinorChordDisplaySuffix;
 				break;
 			case 'defaultInstrument':
 				if (!viewerInstruments.some((value) => value === input[key]))

@@ -17,6 +17,7 @@ import {
 import { minimalSetup } from 'codemirror';
 import * as chordSheetLibrary from 'chordsheetjs';
 import type { Notation } from '#lib/core/viewer-preferences.js';
+import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 import { assistantChordPreviews } from './assistant-chord-preview.js';
 import { chordProWrapIndicators } from './chordpro-wrap-indicators.js';
 import {
@@ -61,7 +62,11 @@ export interface ChordProEditorController {
 	setValue(value: string): void;
 	setLabel(label: string): void;
 	setChordCompletionConfig(config: ChordCompletionConfig): void;
-	setChordPreview(notation: Notation, songKey: string): void;
+	setChordPreview(
+		notation: Notation,
+		songKey: string,
+		minorChordDisplaySuffix?: MinorChordDisplaySuffix
+	): void;
 	insert(text: string, cursorOffset?: number): void;
 	moveCursor(direction: -1 | 1, unit: 'character' | 'word'): void;
 	setInteractionMode(mode: AssistantTextInteractionMode): void;
@@ -81,7 +86,11 @@ export interface ChordProEditorOptions {
 	onChordTap?: (position: number) => void;
 	onTokenDrag?: (state: AssistantTokenDragState | null) => void;
 	getTrashZone?: () => HTMLElement | undefined;
-	chordPreview?: { notation: Notation; songKey: string };
+	chordPreview?: {
+		notation: Notation;
+		songKey: string;
+		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
+	};
 }
 
 const hoveredDirective = StateEffect.define<number | null>();
@@ -220,6 +229,7 @@ export function createChordProEditor(
 	let currentChordConfig = chordConfig;
 	let previewNotation = options.chordPreview?.notation ?? 'hidden';
 	let previewSongKey = options.chordPreview?.songKey ?? '';
+	let previewMinorChordDisplaySuffix = options.chordPreview?.minorChordDisplaySuffix ?? 'm';
 	let interactionMode = options.interactionMode ?? 'text';
 	const interactionCompartment = new Compartment();
 	const previewChanged = StateEffect.define<void>();
@@ -232,9 +242,13 @@ export function createChordProEditor(
 			scan(view: EditorView): DecorationSet {
 				const content = view.state.doc.toString();
 				const previews = new Map(
-					assistantChordPreviews(content, previewNotation, previewSongKey, chordSheetLibrary).map(
-						(preview) => [preview.from, preview.label]
-					)
+					assistantChordPreviews(
+						content,
+						previewNotation,
+						previewSongKey,
+						chordSheetLibrary,
+						previewMinorChordDisplaySuffix
+					).map((preview) => [preview.from, preview.label])
 				);
 				return Decoration.set(
 					assistantInlineTokens(content).map((token) => {
@@ -666,10 +680,16 @@ export function createChordProEditor(
 		setChordCompletionConfig(config) {
 			currentChordConfig = config;
 		},
-		setChordPreview(notation, songKey) {
-			if (previewNotation === notation && previewSongKey === songKey) return;
+		setChordPreview(notation, songKey, minorChordDisplaySuffix = 'm') {
+			if (
+				previewNotation === notation &&
+				previewSongKey === songKey &&
+				previewMinorChordDisplaySuffix === minorChordDisplaySuffix
+			)
+				return;
 			previewNotation = notation;
 			previewSongKey = songKey;
+			previewMinorChordDisplaySuffix = minorChordDisplaySuffix;
 			if (options.chordOnly) view.dispatch({ effects: previewChanged.of(undefined) });
 		},
 		insert(text, cursorOffset = text.length) {

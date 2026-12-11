@@ -190,19 +190,17 @@ function displayParts(
 			...part,
 			segments: part.segments.map((segment) => {
 				const lineKey = part.key === undefined ? key : part.key;
-				const lineDisplay = part.accidental ? { accidental: part.accidental } : musicDisplay;
+				const lineDisplay = part.accidental
+					? { ...musicDisplay, accidental: part.accidental }
+					: musicDisplay;
 				let symbolChord: string | null = null;
 				if (segment.chord) {
 					try {
 						const parsed = library.Chord.parse(segment.chord);
 						if (parsed?.isChordSymbol() && parsed.root)
-							symbolChord = displayViewerChord(
-								library,
-								segment.chord,
-								'symbol',
-								lineKey,
-								lineDisplay
-							);
+							symbolChord = displayViewerChord(library, segment.chord, 'symbol', lineKey, {
+								accidental: lineDisplay.accidental
+							});
 					} catch {
 						// Keep rendering the displayed text if this token is not a chord symbol.
 					}
@@ -225,7 +223,8 @@ function displayCommentContent(
 	notation: Notation,
 	offset: number,
 	key: SongKey | null,
-	accidental: '#' | 'b'
+	accidental: '#' | 'b',
+	minorChordDisplaySuffix: ViewerMusicConfig['minorChordDisplaySuffix']
 ): { parts: PreviewCommentToken[] | undefined; chords: CommentChordDisplay[] } {
 	const tokens = chordProInlineTokens(value);
 	if (tokens.every((token) => token.kind === 'text')) return { parts: undefined, chords: [] };
@@ -242,7 +241,10 @@ function displayCommentContent(
 				chords.push({ chord: transposed, key, accidental });
 				return {
 					kind: 'chord',
-					text: displayViewerChord(library, transposed, notation, key, { accidental }),
+					text: displayViewerChord(library, transposed, notation, key, {
+						accidental,
+						minorChordDisplaySuffix
+					}),
 					symbolChord
 				};
 			}
@@ -310,7 +312,8 @@ function collectChordList(
 	const displayNotation = notation === 'hidden' ? 'symbol' : notation;
 	return entries.map((entry) => ({
 		label: displayViewerChord(library, entry.chord, displayNotation, entry.key, {
-			accidental: entry.accidental
+			accidental: entry.accidental,
+			minorChordDisplaySuffix: musicDisplay.minorChordDisplaySuffix
 		}),
 		symbol: displayViewerChord(library, entry.chord, 'symbol', entry.key, {
 			accidental: entry.accidental
@@ -572,7 +575,8 @@ function collectBlocks(
 					notation,
 					globalOffset + localOffset,
 					currentBaseKey ? transposeSongKey(currentBaseKey, localOffset) : null,
-					localAccidental
+					localAccidental,
+					musicDisplay.minorChordDisplaySuffix
 				);
 				if (comment.chords.length) {
 					commentChordDisplay.set(directive, comment.chords);

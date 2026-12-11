@@ -4,18 +4,21 @@
 	import { assistantChordRow } from '#lib/client/assistant-chord-row.js';
 	import { locale } from '#lib/client/i18n.js';
 	import type { Notation } from '#lib/core/viewer-preferences.js';
+	import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 
 	let {
 		text,
 		songContent = '',
 		notation,
 		songKey = '',
+		minorChordDisplaySuffix = 'm',
 		onChordClick
 	} = $props<{
 		text: string;
 		songContent?: string;
 		notation: Notation;
 		songKey?: string;
+		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
 		onChordClick: (chord: string) => void;
 	}>();
 	let library = $state.raw<typeof ChordSheetLibrary | null>(null);
@@ -23,7 +26,9 @@
 		void import('chordsheetjs').then((loaded) => (library = loaded));
 	});
 	let chords = $derived(
-		library ? assistantChordRow(text, songContent, notation, songKey, library) : []
+		library
+			? assistantChordRow(text, songContent, notation, songKey, library, minorChordDisplaySuffix)
+			: []
 	);
 </script>
 

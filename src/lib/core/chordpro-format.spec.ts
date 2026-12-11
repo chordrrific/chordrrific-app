@@ -151,4 +151,12 @@ describe('ChordPro formatting', () => {
 		expect(() => formatChordPro('{title: Test}\n[vi7]')).toThrow('song key is required');
 		expect(() => formatChordPro('{title: Test}\n[1/5]')).toThrow('song key is required');
 	});
+	it('normalizes chord qualities and extension aliases on save', () => {
+		const source =
+			'{title: Test}\n[La-7] [Cmi7] [Cmin9] [C^7] [C7-5] [Cm7-5] [la7-5] [Cm9^7] [C9^7] [C0] [C+] [Ch9]';
+		const formatted =
+			'{title: Test}\n[Am7] [Cm7] [Cm9] [Cmaj7] [C7b5] [Cm7b5] [Am7b5] [Cm9maj7] [Cm9maj7] [Cdim] [Caug] [Ch9]';
+		expect(formatChordPro(source)).toBe(formatted);
+		expect(formatChordPro(formatted)).toBe(formatted);
+	});
 });

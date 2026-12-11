@@ -8,52 +8,53 @@ datasource db {
 }
 
 model User {
-  id                String         @id @default(cuid())
-  email             String         @unique
-  passwordHash      String?
-  emailVerifiedAt   DateTime?
-  isActive          Boolean        @default(true)
-  googleSubject     String?        @unique
-  preferredLocale   String         @default("es")
-  isAdmin           Boolean        @default(false)
-  exportCollections Boolean        @default(true)
-  exportTags        Boolean        @default(true)
-  useTrash          Boolean        @default(true)
-  trashRetentionDays Int           @default(30)
-  preserveCreationDate Boolean     @default(true)
-  preserveModificationDate Boolean @default(true)
-  preserveImportationDate Boolean  @default(true)
-  timeZone          String         @default("local")
-  defaultNotation   String         @default("solfege")
-  copyrightPosition String         @default("top")
-  accidentalMode    String         @default("sharp")
-  defaultInstrument String         @default("guitar")
-  defaultChorusMode String         @default("label")
-  defaultChordsMode String         @default("hidden")
-  defaultChordsSize Int            @default(100)
-  defaultChordsRows Int            @default(0)
-  defaultChordsScrollGlow Boolean @default(true)
-  showTranspose Boolean @default(true)
-  showInitialTranspose Boolean @default(false)
-  showTransposeArrow Boolean @default(true)
-  transposeTextTemplate String @default("%{transpose}")
-  metadataSeparator String @default(" / ")
-  bisMarkerTemplate String         @default("%{chordrrific.bis.repeat|(x%{})|(bis)}")
-  viewerStyles      Json?
-  createdAt         DateTime       @default(now())
-  sessions          Session[]
-  songs             Song[]
-  templates         SongTemplate[]
-  collections       Collection[]
-  tags              Tag[]
-  notifications     Notification[]
-  trashItems        TrashItem[]
-  authTokens        AuthToken[]
+  id                       String         @id @default(cuid())
+  email                    String         @unique
+  passwordHash             String?
+  emailVerifiedAt          DateTime?
+  isActive                 Boolean        @default(true)
+  googleSubject            String?        @unique
+  preferredLocale          String         @default("es")
+  isAdmin                  Boolean        @default(false)
+  exportCollections        Boolean        @default(true)
+  exportTags               Boolean        @default(true)
+  useTrash                 Boolean        @default(true)
+  trashRetentionDays       Int            @default(30)
+  preserveCreationDate     Boolean        @default(true)
+  preserveModificationDate Boolean        @default(true)
+  preserveImportationDate  Boolean        @default(true)
+  timeZone                 String         @default("local")
+  defaultNotation          String         @default("solfege")
+  copyrightPosition        String         @default("top")
+  accidentalMode           String         @default("sharp")
+  minorChordDisplaySuffix  String         @default("m")
+  defaultInstrument        String         @default("guitar")
+  defaultChorusMode        String         @default("label")
+  defaultChordsMode        String         @default("hidden")
+  defaultChordsSize        Int            @default(100)
+  defaultChordsRows        Int            @default(0)
+  defaultChordsScrollGlow  Boolean        @default(true)
+  showTranspose            Boolean        @default(true)
+  showInitialTranspose     Boolean        @default(false)
+  showTransposeArrow       Boolean        @default(true)
+  transposeTextTemplate    String         @default("%{transpose}")
+  metadataSeparator        String         @default(" / ")
+  bisMarkerTemplate        String         @default("%{chordrrific.bis.repeat|(x%{})|(bis)}")
+  viewerStyles             Json?
+  createdAt                DateTime       @default(now())
+  sessions                 Session[]
+  songs                    Song[]
+  templates                SongTemplate[]
+  collections              Collection[]
+  tags                     Tag[]
+  notifications            Notification[]
+  trashItems               TrashItem[]
+  authTokens               AuthToken[]
 }
 
 model SiteSettings {
-  id               Int     @id @default(1)
-  registrationOpen Boolean @default(true)
+  id                Int     @id @default(1)
+  registrationOpen  Boolean @default(true)
   registrationLimit Int     @default(0)
   registrationCount Int     @default(0)
   passwordMinLength Int     @default(15)
@@ -74,9 +75,9 @@ model AuthToken {
 }
 
 model AuthRateLimit {
-  key           String   @id
-  windowStart   DateTime
-  count         Int
+  key         String   @id
+  windowStart DateTime
+  count       Int
 }
 
 model Provider {
@@ -118,24 +119,24 @@ model Session {
 }
 
 model Song {
-  id               String           @id @default(cuid())
-  ownerId          String
-  title            String
-  content          String
-  pinnedTone       Int?
-  pinnedNotation   String?
-  pinnedInstrument String?
-  pinnedChorusMode String?
-  pinnedChordsMode String?
-  pinnedChordsSize Int?
-  pinnedChordsRows Int?
+  id                     String           @id @default(cuid())
+  ownerId                String
+  title                  String
+  content                String
+  pinnedTone             Int?
+  pinnedNotation         String?
+  pinnedInstrument       String?
+  pinnedChorusMode       String?
+  pinnedChordsMode       String?
+  pinnedChordsSize       Int?
+  pinnedChordsRows       Int?
   pinnedChordsScrollGlow Boolean?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @default(now())
-  importedAt       DateTime?
-  owner            User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  collections      CollectionSong[]
-  tags             SongTag[]
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @default(now())
+  importedAt             DateTime?
+  owner                  User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  collections            CollectionSong[]
+  tags                   SongTag[]
 
   @@index([ownerId, title])
 }

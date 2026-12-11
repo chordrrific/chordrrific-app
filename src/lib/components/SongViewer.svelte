@@ -146,10 +146,12 @@
 	);
 	let musicDisplay = $derived({
 		accidental: accidentalForOffset(preferences.accidentalMode, semitones),
-		accidentalMode: preferences.accidentalMode
+		accidentalMode: preferences.accidentalMode,
+		minorChordDisplaySuffix: preferences.minorChordDisplaySuffix
 	});
 	let originalMusicDisplay = $derived({
-		accidental: accidentalForOffset(preferences.accidentalMode, 0)
+		accidental: accidentalForOffset(preferences.accidentalMode, 0),
+		minorChordDisplaySuffix: preferences.minorChordDisplaySuffix
 	});
 	let preview = $derived(
 		library

@@ -429,6 +429,32 @@ describe('song preview', () => {
 		expect(chords(sections(flat)[0])).toEqual(['Bb']);
 		expect(chords(sections(sharp)[0])).toEqual(['A#']);
 	});
+	it('changes only the visible minor suffix and keeps diagram symbols canonical', () => {
+		const preview = renderSongPreview(
+			library,
+			'{title: Test}\n[Am7]hola',
+			'solfege',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: '#', minorChordDisplaySuffix: 'min' }
+		);
+		expect(chords(sections(preview)[0])).toEqual(['Lamin7']);
+		expect(lines(sections(preview)[0])[0].segments[0].symbolChord).toBe('Am7');
+		expect(preview.chords[0]).toMatchObject({ label: 'Lamin7', symbol: 'Am7' });
+		const aliases = renderSongPreview(
+			library,
+			'{title: Test}\n[C-7]x [Cmaj7]y',
+			'symbol',
+			0,
+			'label',
+			defaultBisDisplayConfig,
+			{},
+			{ accidental: '#', minorChordDisplaySuffix: 'mi' }
+		);
+		expect(chords(sections(aliases)[0])).toEqual(['Cmi7', 'Cmaj7']);
+	});
 	it('keeps the displayed chord symbol for diagrams across notation and transposition', () => {
 		const solfege = renderSongPreview(library, '[C]Hola', 'solfege', 2);
 		const roman = renderSongPreview(library, '[C]Hola', 'roman', 2);

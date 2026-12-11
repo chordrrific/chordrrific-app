@@ -1,9 +1,21 @@
 import type { Notation } from '#lib/core/viewer-preferences.js';
+import type { ChordQuality } from '#lib/core/chord-extensions.js';
+import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 import { radialChordDisplayName } from './radial-chord.js';
 
 export interface CarouselNote {
 	root: string;
 	accidental: '' | '#' | 'b';
+}
+
+export function isCarouselNoteAvailable(
+	root: string,
+	accidental: CarouselNote['accidental']
+): boolean {
+	return !(
+		(accidental === 'b' && (root === 'C' || root === 'F')) ||
+		(accidental === '#' && (root === 'E' || root === 'B'))
+	);
 }
 
 export interface CarouselTap {
@@ -20,13 +32,22 @@ export function isCarouselDoubleTap(first: CarouselTap, second: CarouselTap): bo
 	);
 }
 
+export function selectedCarouselExtension(
+	current: string | null,
+	pressed: string,
+	accepting: boolean
+): string | null {
+	return accepting ? pressed : current === pressed ? null : pressed;
+}
+
 export function carouselChord(
 	note: CarouselNote | null,
-	quality: 'major' | 'minor' | null,
+	quality: ChordQuality | null,
 	suffix: string | null,
 	bass: CarouselNote | null,
 	notation: Notation,
-	songKey: string
+	songKey: string,
+	minorChordDisplaySuffix: MinorChordDisplaySuffix = 'm'
 ): { stored: string; display: string } | null {
 	if (!note) return null;
 	const minor = quality === 'minor';
@@ -36,6 +57,6 @@ export function carouselChord(
 		: '';
 	return {
 		stored: `${note.root}${note.accidental}${suffix ?? (minor ? 'm' : '')}${bassSymbol}`,
-		display: `${radialChordDisplayName(note.root, note.accidental, minor, suffix, notation, songKey)}${bassDisplay}`
+		display: `${radialChordDisplayName(note.root, note.accidental, minor, suffix, notation, songKey, minorChordDisplaySuffix)}${bassDisplay}`
 	};
 }

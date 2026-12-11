@@ -33,6 +33,7 @@
 	import NumericValueControl from './NumericValueControl.svelte';
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Notation } from '#lib/core/viewer-preferences.js';
+	import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 	let {
 		value,
 		onChange,
@@ -41,6 +42,7 @@
 		zoom = 100,
 		onZoomChange,
 		notation = 'solfege',
+		minorChordDisplaySuffix = 'm',
 		initialMetadataOpen = true,
 		initialBodyOpen = true,
 		initialScrollTop = 0,
@@ -54,6 +56,7 @@
 		zoom?: number;
 		onZoomChange: (value: number) => void;
 		notation?: Notation;
+		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
 		initialMetadataOpen?: boolean;
 		initialBodyOpen?: boolean;
 		initialScrollTop?: number;
@@ -799,6 +802,7 @@
 		{zoom}
 		{onZoomChange}
 		{notation}
+		{minorChordDisplaySuffix}
 		songKey={song.metadata.key}
 		singleLine={isCommentText(editing.id)}
 		onCancel={() => (editing = null)}

@@ -18,6 +18,7 @@
 	} from '#lib/client/chord-completion.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Notation } from '#lib/core/viewer-preferences.js';
+	import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 	let {
 		value,
 		songContent = '',
@@ -27,6 +28,7 @@
 		onZoomChange,
 		notation = 'solfege',
 		songKey = '',
+		minorChordDisplaySuffix = 'm',
 		singleLine = false
 	} = $props<{
 		value: string;
@@ -37,6 +39,7 @@
 		onZoomChange: (value: number) => void;
 		notation?: Notation;
 		songKey?: string;
+		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
 		singleLine?: boolean;
 	}>();
 	function initialText() {
@@ -267,6 +270,7 @@
 			{songContent}
 			{notation}
 			{songKey}
+			{minorChordDisplaySuffix}
 			onChordClick={(chord) => controller?.insertAt(`[${chord}]`, controller.getCursor())}
 		/>
 		<div class="assistant-editor-wrap">
@@ -278,6 +282,7 @@
 				chordOnly
 				chordPreviewNotation={notation}
 				chordPreviewSongKey={songKey}
+				chordPreviewMinorChordDisplaySuffix={minorChordDisplaySuffix}
 				autoFocus
 				interactionMode={mode}
 				onChordTap={openPicker}
@@ -314,6 +319,7 @@
 	<CarouselChordPicker
 		{notation}
 		{songKey}
+		{minorChordDisplaySuffix}
 		onCancel={() => {
 			pickerOpen = false;
 			void tick().then(() => controller?.focus());

@@ -23,4 +23,12 @@ describe('assisted editor chord preview', () => {
 		expect(assistantChordPreviews('[Am]', 'roman', 'C', chordSheetLibrary)[0]?.label).toBe('vi');
 		expect(assistantChordPreviews('[Am]', 'hidden', 'C', chordSheetLibrary)).toEqual([]);
 	});
+	it('uses the visual minor suffix while leaving the source text untouched', () => {
+		expect(assistantChordPreviews('[Am7]', 'symbol', 'C', chordSheetLibrary, 'min')).toEqual([
+			{ from: 0, to: 5, label: 'Amin7' }
+		]);
+		expect(assistantChordPreviews('[La-7]', 'symbol', 'C', chordSheetLibrary, 'min')).toEqual([
+			{ from: 0, to: 6, label: 'Amin7' }
+		]);
+	});
 });

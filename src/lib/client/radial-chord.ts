@@ -1,4 +1,6 @@
 import type { Notation } from '#lib/core/viewer-preferences.js';
+import { minorChordSuffixForDisplay } from '#lib/core/chord-display.js';
+import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 import { parseSongKey } from './viewer-music.js';
 
 const notes = [
@@ -22,15 +24,20 @@ export function radialChordDisplayName(
 	minor: boolean,
 	suffix: string | null,
 	notation: Notation,
-	songKey: string
+	songKey: string,
+	minorChordDisplaySuffix: MinorChordDisplaySuffix = 'm'
 ): string {
 	const note = notes.find((item) => item.symbol === root);
-	const symbol = `${root}${accidental}${suffix ?? (minor ? 'm' : '')}`;
+	const storedSuffix = suffix ?? (minor ? 'm' : '');
+	const shownMinorSuffix = minor
+		? minorChordSuffixForDisplay(storedSuffix, minorChordDisplaySuffix)
+		: storedSuffix;
+	const symbol = `${root}${accidental}${shownMinorSuffix}`;
 	if (!note || notation === 'symbol' || notation === 'hidden') return symbol;
 	const shownSuffix =
 		(notation === 'special-solfege' || notation === 'roman') && minor
-			? (suffix ?? 'm').replace(/^m/, '')
-			: (suffix ?? (minor ? 'm' : ''));
+			? storedSuffix.replace(/^m/, '')
+			: shownMinorSuffix;
 	if (notation === 'solfege') return `${note.solfege}${accidental}${shownSuffix}`;
 	if (notation === 'special-solfege') {
 		const name = minor ? note.solfege.toLowerCase() : note.solfege.toUpperCase();

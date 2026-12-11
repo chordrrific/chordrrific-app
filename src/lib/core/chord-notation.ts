@@ -1,3 +1,5 @@
+import { chordExtensionOptions } from './chord-extensions.js';
+
 const solfege = [
 	['sol', 'G'],
 	['do', 'C'],
@@ -12,7 +14,18 @@ const naturalPitches: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A
 const majorSteps = [0, 2, 4, 5, 7, 9, 11];
 const minorSteps = [0, 2, 3, 5, 7, 8, 10];
 const romanDegrees = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-const suffixPattern = /^(?:(?:maj|min|dim|aug|sus|add|alt|omit|no)|[mM0-9+#b♯♭°øΔ()/-])*$/i;
+const suffixPattern = /^(?:(?:maj|min|mi|dim|aug|sus|add|alt|omit|no)|[mMh0-9+#b♯♭°øΔ()/^-])*$/i;
+const majorVariantValues = new Map(
+	[...chordExtensionOptions.major, ...chordExtensionOptions.special]
+		.filter((option) => option.variant !== null)
+		.map((option) => [option.variant!, option.value])
+);
+const minorVariantValues = new Map(
+	chordExtensionOptions.minor
+		.filter((option) => option.variant !== null)
+		.map((option) => [option.variant!, option.value])
+);
+const minorQualifier = /^(?:min|mi|m(?!a)|-)/i;
 
 interface AbsoluteChord {
 	root: string;
@@ -24,20 +37,37 @@ function normalizedAccidental(value: string): string {
 	return value.replaceAll('♯', '#').replaceAll('♭', 'b');
 }
 
+function canonicalSuffix(value: string): string {
+	const suffix = normalizedAccidental(value);
+	const qualifier = minorQualifier.exec(suffix)?.[0];
+	if (qualifier) {
+		const rest = suffix.slice(qualifier.length);
+		return `m${minorVariantValues.get(rest) ?? rest}`;
+	}
+	const minorVariant = minorVariantValues.get(suffix);
+	return majorVariantValues.get(suffix) ?? (minorVariant ? `m${minorVariant}` : suffix);
+}
+
 function absoluteChord(value: string): AbsoluteChord | null {
 	const solfegeRoot = solfege.find(([name]) => value.slice(0, name.length).toLowerCase() === name);
-	const rootLength = solfegeRoot?.[0].length ?? 1;
-	const root = solfegeRoot?.[1] ?? (/^[A-Ga-g]/.test(value) ? value[0].toUpperCase() : null);
+	const letterRoot = /^[A-Ga-g]/.test(value) ? value[0].toUpperCase() : null;
+	const letterRest = value.slice(1).replace(/^[#b♯♭]{1,2}/, '');
+	const useSolfege = Boolean(solfegeRoot && (!letterRoot || !suffixPattern.test(letterRest)));
+	const rootLength = useSolfege ? solfegeRoot![0].length : 1;
+	const root = useSolfege ? solfegeRoot![1] : letterRoot;
 	if (!root) return null;
 	const accidental = /^[#b♯♭]{1,2}/.exec(value.slice(rootLength))?.[0] ?? '';
 	let suffix = value.slice(rootLength + accidental.length);
 	if (!suffixPattern.test(suffix)) return null;
-	const implicitMinor = Boolean(solfegeRoot && value.slice(0, rootLength) === solfegeRoot[0]);
-	if (implicitMinor && !/^m(?!aj)/i.test(suffix)) suffix = `m${suffix}`;
+	const implicitMinor = Boolean(
+		useSolfege && solfegeRoot && value.slice(0, rootLength) === solfegeRoot[0]
+	);
+	if (implicitMinor && !minorQualifier.test(suffix)) suffix = `m${suffix}`;
+	suffix = canonicalSuffix(suffix);
 	return {
 		root: `${root}${normalizedAccidental(accidental)}`,
-		suffix: normalizedAccidental(suffix),
-		minor: /^m(?!aj)/i.test(suffix)
+		suffix,
+		minor: minorQualifier.test(suffix)
 	};
 }
 
@@ -72,9 +102,10 @@ function relativeChord(value: string, key: string): string | null {
 	const letter = letters[(letters.indexOf(tonic.root[0] as (typeof letters)[number]) + degree) % 7];
 	const spellingOffset = ((pitch - naturalPitches[letter] + 18) % 12) - 6;
 	const root = `${letter}${spellingOffset < 0 ? 'b'.repeat(-spellingOffset) : '#'.repeat(spellingOffset)}`;
-	let suffix = normalizedAccidental(match[3]);
-	if (roman && match[2] === match[2].toLowerCase() && !/^m(?!aj)/i.test(suffix))
+	let suffix = match[3];
+	if (roman && match[2] === match[2].toLowerCase() && !minorQualifier.test(suffix))
 		suffix = `m${suffix}`;
+	suffix = canonicalSuffix(suffix);
 	return `${root}${suffix}`;
 }
 

@@ -17,6 +17,7 @@
 		bisMetadataNames,
 		cleanUserPreferencesPatch,
 		defaultUserPreferences,
+		minorChordDisplaySuffixes,
 		type UserPreferences
 	} from '#lib/core/user-preferences.js';
 	import {
@@ -162,6 +163,7 @@
 					defaultNotation: value.defaultNotation,
 					copyrightPosition: value.copyrightPosition,
 					accidentalMode: value.accidentalMode,
+					minorChordDisplaySuffix: value.minorChordDisplaySuffix,
 					defaultInstrument: value.defaultInstrument,
 					defaultChorusMode: value.defaultChorusMode,
 					defaultChordsMode: value.defaultChordsMode,
@@ -201,6 +203,7 @@
 		draft.defaultNotation !== saved.defaultNotation ||
 			draft.copyrightPosition !== saved.copyrightPosition ||
 			draft.accidentalMode !== saved.accidentalMode ||
+			draft.minorChordDisplaySuffix !== saved.minorChordDisplaySuffix ||
 			draft.defaultInstrument !== saved.defaultInstrument ||
 			draft.defaultChorusMode !== saved.defaultChorusMode ||
 			draft.defaultChordsMode !== saved.defaultChordsMode ||
@@ -267,7 +270,9 @@
 		blocks.find((block) => block.id === activeBlock)?.label ?? 'profilePreferences'
 	);
 	let mobileMenuOpen = $state(false);
-	let openSelect = $state<'notation' | 'instrument' | 'chorus' | 'chords' | null>(null);
+	let openSelect = $state<
+		'notation' | 'minorChordDisplaySuffix' | 'instrument' | 'chorus' | 'chords' | null
+	>(null);
 	let busy = $state(false);
 	let message = $state('');
 	let pendingNavigation = $state<{ url: string; delta: number | null } | null>(null);
@@ -573,6 +578,18 @@
 							</label>
 						{/each}
 					</PreferenceGroup>
+					<PreferenceSelect
+						id="preference-minor-chord-suffix"
+						label={t($locale, 'minorChordDisplaySuffix')}
+						value={draft.minorChordDisplaySuffix}
+						options={minorChordDisplaySuffixes.map((suffix) => ({
+							value: suffix,
+							label: suffix
+						}))}
+						open={openSelect === 'minorChordDisplaySuffix'}
+						onOpenChange={(open) => (openSelect = open ? 'minorChordDisplaySuffix' : null)}
+						onChange={(value) => (draft.minorChordDisplaySuffix = value)}
+					/>
 					<PreferenceGroup title={t($locale, 'transposeDisplayPreferences')}>
 						<label class="choice">
 							<input type="checkbox" bind:checked={draft.showTranspose} />{t(

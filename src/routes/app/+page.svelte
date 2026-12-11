@@ -1989,6 +1989,8 @@
 								text={content}
 								notation={currentNotation}
 								songKey={parseAssistantSong(content).metadata.key}
+								minorChordDisplaySuffix={data.user?.minorChordDisplaySuffix ??
+									defaultUserPreferences.minorChordDisplaySuffix}
 								onChordClick={(chord) =>
 									textEditorController?.insertAt(`[${chord}]`, textEditorController.getCursor())}
 							/>
@@ -2019,6 +2021,8 @@
 								}}
 								onScroll={(scrollTop) => (assistantScrollTop = scrollTop)}
 								notation={currentNotation}
+								minorChordDisplaySuffix={data.user?.minorChordDisplaySuffix ??
+									defaultUserPreferences.minorChordDisplaySuffix}
 								onChange={(value) => (content = value)}
 								onValidationChange={(issues) => {
 									assistantIssues = issues;

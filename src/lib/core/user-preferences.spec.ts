@@ -23,8 +23,8 @@ describe('user preferences', () => {
 		for (const key of ['majorChordExtensions', 'minorChordExtensions', 'chordPickerOrder']) {
 			expect(defaultUserPreferences).not.toHaveProperty(key);
 			expect(() => cleanUserPreferencesPatch({ [key]: [] })).toThrow(
-			`Unknown user preference: ${key}`
-		);
+				`Unknown user preference: ${key}`
+			);
 		}
 	});
 	it('defines the requested defaults and validates updates', () => {
@@ -32,6 +32,7 @@ describe('user preferences', () => {
 			defaultNotation: 'solfege',
 			copyrightPosition: 'top',
 			accidentalMode: 'sharp',
+			minorChordDisplaySuffix: 'm',
 			defaultInstrument: 'guitar',
 			defaultChorusMode: 'label',
 			defaultChordsMode: 'hidden',
@@ -86,6 +87,14 @@ describe('user preferences', () => {
 		});
 		expect(() => cleanUserPreferencesPatch({ defaultChordsScrollGlow: 'no' })).toThrow(
 			'defaultChordsScrollGlow must be a boolean'
+		);
+		for (const suffix of ['m', 'mi', 'min', '-']) {
+			expect(cleanUserPreferencesPatch({ minorChordDisplaySuffix: suffix })).toEqual({
+				minorChordDisplaySuffix: suffix
+			});
+		}
+		expect(() => cleanUserPreferencesPatch({ minorChordDisplaySuffix: 'minor' })).toThrow(
+			'Invalid minor chord display suffix'
 		);
 		expect(() => cleanUserPreferencesPatch({ bisMarkerTemplate: '%{other}' })).toThrow();
 		expect(cleanUserPreferencesPatch({ showTranspose: false, showInitialTranspose: true })).toEqual(
