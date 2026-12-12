@@ -25,6 +25,14 @@ describe('global file importers in SQLite', () => {
 	it('registers, encrypts, orders, disables and converts without exposing tokens', async () => {
 		process.env.PROVIDER_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString('base64');
 		let firstAvailable = true;
+		let documentAvailable = true;
+		let formatsAvailable = true;
+		const pdfFormat = { id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] };
+		const docxFormat = {
+			id: 'docx',
+			extensions: ['.docx'],
+			mediaTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+		};
 		const requests: { path: string; authorization: string | null }[] = [];
 		vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
 			const url = new URL(input);
@@ -43,13 +51,18 @@ describe('global file importers in SQLite', () => {
 				return new Response(null, { status: firstAvailable ? 204 : 503 });
 			}
 			if (url.pathname.endsWith('/api/importer/file/v0/formats')) {
+				if (url.hostname === 'converter-one.test' && !formatsAvailable)
+					return new Response(null, { status: 503 });
 				return Response.json({
-					formats: [{ id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] }]
+					formats:
+						url.hostname === 'converter-one.test' && documentAvailable
+							? [pdfFormat, docxFormat]
+							: [pdfFormat]
 				});
 			}
 			if (url.pathname.endsWith('/api/importer/file/v0/convert')) {
 				const form = init?.body as FormData;
-				expect((form.get('file') as File).name).toBe('example.pdf');
+				expect(['example.pdf', 'example.docx']).toContain((form.get('file') as File).name);
 				return Response.json({ content: '{title: Converted}\n[C]Lyrics' });
 			}
 			return new Response(null, { status: 404 });
@@ -73,18 +86,49 @@ describe('global file importers in SQLite', () => {
 			first.id,
 			second.id
 		]);
+		expect((await listEnabledFileImporters())[0].formats).toEqual([pdfFormat, docxFormat]);
+		documentAvailable = false;
+		expect((await listEnabledFileImporters())[0].formats).toEqual([pdfFormat]);
+		expect((await listProviders())[0].formats).toEqual([pdfFormat]);
+		expect(await refreshProviderStatus(first.id)).toEqual({
+			available: true,
+			formats: [pdfFormat]
+		});
+		await expect(convertProviderFile(first.id, new File(['docx'], 'example.docx'))).rejects.toThrow(
+			'Provider does not support this file extension'
+		);
+		expect(await convertProviderFile(first.id, new File(['pdf'], 'example.pdf'))).toBe(
+			'{title: Converted}\n[C]Lyrics'
+		);
+		documentAvailable = true;
+		expect((await listEnabledFileImporters())[0].formats).toEqual([pdfFormat, docxFormat]);
+		expect(await convertProviderFile(first.id, new File(['docx'], 'example.docx'))).toBe(
+			'{title: Converted}\n[C]Lyrics'
+		);
+		formatsAvailable = false;
+		expect((await listEnabledFileImporters()).map((provider) => provider.id)).toEqual([second.id]);
+		await expect(convertProviderFile(first.id, new File(['pdf'], 'example.pdf'))).rejects.toThrow(
+			'Provider unavailable'
+		);
+		formatsAvailable = true;
 		expect((await reorderProviders([second.id, first.id])).map((provider) => provider.id)).toEqual([
 			second.id,
 			first.id
 		]);
 		firstAvailable = false;
-		expect(await refreshProviderStatus(first.id)).toEqual({ available: false });
+		expect(await refreshProviderStatus(first.id)).toEqual({
+			available: false,
+			formats: [pdfFormat, docxFormat]
+		});
 		expect((await listEnabledFileImporters()).map((provider) => provider.id)).toEqual([second.id]);
 		await expect(convertProviderFile(first.id, new File(['pdf'], 'example.pdf'))).rejects.toThrow(
 			'Provider unavailable'
 		);
 		firstAvailable = true;
-		expect(await refreshProviderStatus(first.id)).toEqual({ available: true });
+		expect(await refreshProviderStatus(first.id)).toEqual({
+			available: true,
+			formats: [pdfFormat, docxFormat]
+		});
 		expect((await listEnabledFileImporters()).map((provider) => provider.id)).toEqual([
 			second.id,
 			first.id

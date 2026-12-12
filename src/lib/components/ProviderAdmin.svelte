@@ -3,7 +3,7 @@
 	import { request } from '#lib/client/api.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
-	import type { ProviderView } from '#lib/core/provider.js';
+	import type { ProviderFormat, ProviderView } from '#lib/core/provider.js';
 
 	let providers = $state<ProviderView[]>([]);
 	let baseUrl = $state('');
@@ -67,9 +67,13 @@
 		refreshingId = provider.id;
 		message = '';
 		try {
-			const status = await request<{ available: boolean }>(`/api/providers/${provider.id}/status`);
+			const status = await request<{ available: boolean; formats: ProviderFormat[] }>(
+				`/api/providers/${provider.id}/status`
+			);
 			providers = providers.map((item) =>
-				item.id === provider.id ? { ...item, available: status.available } : item
+				item.id === provider.id
+					? { ...item, available: status.available, formats: status.formats }
+					: item
 			);
 			window.dispatchEvent(new Event('chordrrific-providers-changed'));
 		} catch (cause) {

@@ -2,6 +2,7 @@ import { ValidationError } from '#lib/core/validation.js';
 import {
 	parseFormats,
 	type FileImporterRegistration,
+	type ProviderFormat,
 	type ProviderView
 } from '#lib/core/provider.js';
 import { db } from './db.js';
@@ -9,21 +10,34 @@ import { decryptProviderToken, encryptProviderToken } from './provider-crypto.js
 import {
 	checkProviderHealth,
 	convertWithProvider,
+	fetchProviderFormats,
 	inspectFileImporter,
 	normalizeProviderUrl
 } from './provider-client.js';
 
-function view(
-	provider: {
-		id: string;
-		name: string;
-		baseUrl: string;
-		enabled: boolean;
-		position: number;
-		formatsJson: string;
-	},
-	available: boolean
-): ProviderView {
+async function liveFormats(provider: {
+	baseUrl: string;
+	tokenCiphertext: string;
+}): Promise<ProviderFormat[] | null> {
+	try {
+		const token = decryptProviderToken(provider.tokenCiphertext);
+		if (!(await checkProviderHealth(provider.baseUrl, token))) return null;
+		return await fetchProviderFormats(provider.baseUrl, token);
+	} catch {
+		return null;
+	}
+}
+
+async function view(provider: {
+	id: string;
+	name: string;
+	baseUrl: string;
+	tokenCiphertext: string;
+	enabled: boolean;
+	position: number;
+	formatsJson: string;
+}): Promise<ProviderView> {
+	const formats = await liveFormats(provider);
 	return {
 		id: provider.id,
 		name: provider.name,
@@ -31,25 +45,14 @@ function view(
 		baseUrl: provider.baseUrl,
 		enabled: provider.enabled,
 		position: provider.position,
-		available,
-		formats: parseFormats(JSON.parse(provider.formatsJson))
+		available: formats !== null,
+		formats: formats ?? parseFormats(JSON.parse(provider.formatsJson))
 	};
-}
-
-async function available(provider: { baseUrl: string; tokenCiphertext: string }): Promise<boolean> {
-	try {
-		return await checkProviderHealth(
-			provider.baseUrl,
-			decryptProviderToken(provider.tokenCiphertext)
-		);
-	} catch {
-		return false;
-	}
 }
 
 export async function listProviders(): Promise<ProviderView[]> {
 	const providers = await db.provider.findMany({ orderBy: [{ position: 'asc' }, { id: 'asc' }] });
-	return Promise.all(providers.map(async (provider) => view(provider, await available(provider))));
+	return Promise.all(providers.map(view));
 }
 
 export async function listEnabledFileImporters(): Promise<FileImporterRegistration[]> {
@@ -57,17 +60,18 @@ export async function listEnabledFileImporters(): Promise<FileImporterRegistrati
 		where: { enabled: true },
 		orderBy: [{ position: 'asc' }, { id: 'asc' }]
 	});
-	return (
-		await Promise.all(providers.map(async (provider) => view(provider, await available(provider))))
-	)
-		.filter((provider) => provider.available)
+	return (await Promise.all(providers.map(view)))
+		.filter((provider) => provider.available && provider.formats.length > 0)
 		.map(({ id, name, formats, outputFormat }) => ({ id, name, formats, outputFormat }));
 }
 
-export async function refreshProviderStatus(id: string): Promise<{ available: boolean }> {
+export async function refreshProviderStatus(
+	id: string
+): Promise<{ available: boolean; formats: ProviderFormat[] }> {
 	const provider = await db.provider.findUnique({ where: { id } });
 	if (!provider) throw new ValidationError('Provider not found');
-	return { available: await available(provider) };
+	const current = await view(provider);
+	return { available: current.available, formats: current.formats };
 }
 
 export async function createProvider(input: Record<string, unknown>): Promise<ProviderView> {
@@ -85,7 +89,7 @@ export async function createProvider(input: Record<string, unknown>): Promise<Pr
 			position: count
 		}
 	});
-	return view(provider, await available(provider));
+	return view(provider);
 }
 
 function cleanToken(value: unknown): string {
@@ -125,7 +129,7 @@ export async function updateProvider(
 				: {})
 		}
 	});
-	return view(provider, await available(provider));
+	return view(provider);
 }
 
 export async function deleteProvider(id: string): Promise<void> {
@@ -161,14 +165,14 @@ export async function convertProviderFile(id: string, file: File): Promise<strin
 	if (!provider || !provider.enabled) throw new ValidationError('Provider unavailable');
 	if (!file.name || file.size === 0 || file.size > 20_000_000)
 		throw new ValidationError('File must be between 1 byte and 20 MB');
-	const formats = parseFormats(JSON.parse(provider.formatsJson));
+	const formats = await liveFormats(provider);
+	if (formats === null) throw new ValidationError('Provider unavailable');
 	if (
 		!formats.some((format) =>
 			format.extensions.some((extension) => file.name.toLowerCase().endsWith(extension))
 		)
 	)
 		throw new ValidationError('Provider does not support this file extension');
-	if (!(await available(provider))) throw new ValidationError('Provider unavailable');
 	return convertWithProvider(
 		provider.baseUrl,
 		decryptProviderToken(provider.tokenCiphertext),

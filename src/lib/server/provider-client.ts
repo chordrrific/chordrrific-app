@@ -1,5 +1,10 @@
 import { ValidationError } from '#lib/core/validation.js';
-import { parseConversion, parseDiscovery, parseFormats } from '#lib/core/provider.js';
+import {
+	parseConversion,
+	parseDiscovery,
+	parseFormats,
+	type ProviderFormat
+} from '#lib/core/provider.js';
 
 const requestTimeout = 60_000;
 const healthTimeout = 3_000;
@@ -59,7 +64,8 @@ async function callProvider(
 	baseUrl: string,
 	path: string,
 	token?: string,
-	file?: File
+	file?: File,
+	timeout = requestTimeout
 ): Promise<Response> {
 	const body = file ? new FormData() : undefined;
 	if (body && file) body.set('file', file, file.name);
@@ -68,7 +74,7 @@ async function callProvider(
 		response = await fetch(endpoint(baseUrl, path), {
 			method: file ? 'POST' : 'GET',
 			redirect: 'error',
-			signal: AbortSignal.timeout(requestTimeout),
+			signal: AbortSignal.timeout(timeout),
 			headers: {
 				Accept: 'application/json',
 				...(token ? { Authorization: `Bearer ${token}` } : {})
@@ -82,15 +88,24 @@ async function callProvider(
 	return response;
 }
 
+export async function fetchProviderFormats(
+	baseUrl: string,
+	token: string
+): Promise<ProviderFormat[]> {
+	return parseFormats(
+		await readLimitedJson(
+			await callProvider(baseUrl, 'api/importer/file/v0/formats', token, undefined, healthTimeout)
+		)
+	);
+}
+
 export async function inspectFileImporter(baseUrl: string, token: string) {
 	const discovery = parseDiscovery(await readLimitedJson(await callProvider(baseUrl, 'api')));
 	if (!discovery.fileImporter)
 		throw new ValidationError('Provider does not support file importer v0');
 	const auth = await callProvider(baseUrl, 'api/auth/v0', token);
 	if (auth.status !== 204) throw new ValidationError('Provider auth check must return 204');
-	const formats = parseFormats(
-		await readLimitedJson(await callProvider(baseUrl, 'api/importer/file/v0/formats', token))
-	);
+	const formats = await fetchProviderFormats(baseUrl, token);
 	if (!formats.length) throw new ValidationError('Provider has no supported file formats');
 	return { name: discovery.name, formats };
 }
