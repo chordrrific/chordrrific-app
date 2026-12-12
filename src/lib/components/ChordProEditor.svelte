@@ -20,12 +20,12 @@
 		autoFocus = false,
 		zoom = 100,
 		chordCompletionConfig = defaultChordCompletionConfig,
-		chordOnly = false,
+		fragment = false,
 		chordPreviewNotation = 'hidden',
 		chordPreviewSongKey = '',
 		chordPreviewMinorChordDisplaySuffix = 'm',
 		interactionMode = 'text',
-		onChordTap,
+		onInteractionModeChange,
 		onTokenDrag,
 		getTrashZone,
 		onReady,
@@ -39,12 +39,12 @@
 		autoFocus?: boolean;
 		zoom?: number;
 		chordCompletionConfig?: ChordCompletionConfig;
-		chordOnly?: boolean;
+		fragment?: boolean;
 		chordPreviewNotation?: Notation;
 		chordPreviewSongKey?: string;
 		chordPreviewMinorChordDisplaySuffix?: MinorChordDisplaySuffix;
 		interactionMode?: AssistantTextInteractionMode;
-		onChordTap?: (position: number) => void;
+		onInteractionModeChange?: (mode: AssistantTextInteractionMode) => void;
 		onTokenDrag?: (state: AssistantTokenDragState | null) => void;
 		getTrashZone?: () => HTMLElement | undefined;
 		onReady?: (controller: ChordProEditorController | null) => void;
@@ -70,14 +70,14 @@
 					controller = createChordProEditor(host, value, onChange, label, chordCompletionConfig, {
 						initialCursor,
 						autoFocus,
-						chordOnly,
+						fragment,
 						chordPreview: {
 							notation: chordPreviewNotation,
 							songKey: chordPreviewSongKey,
 							minorChordDisplaySuffix: chordPreviewMinorChordDisplaySuffix
 						},
 						interactionMode,
-						onChordTap,
+						onInteractionModeChange,
 						onTokenDrag,
 						getTrashZone
 					});

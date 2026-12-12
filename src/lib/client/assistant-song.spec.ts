@@ -7,6 +7,7 @@ import {
 	canSwapAssistantNodes,
 	canWrapAssistantText,
 	duplicateAssistantNode,
+	formatAssistantTextFragment,
 	isAssistantCodeComment,
 	moveAssistantNodeToSlot,
 	newAssistantNode,
@@ -20,6 +21,12 @@ import {
 } from './assistant-song.js';
 
 describe('assistant ChordPro conversion', () => {
+	it('formats only the edited fragment while retaining literal hashes and directives', () => {
+		expect(formatAssistantTextFragment('#Nota\n{comment: literal}\n[La-7]Hola')).toBe(
+			'#Nota\n{comment: literal}\n[Am7]Hola'
+		);
+		expect(formatAssistantTextFragment('[1]Hola', 'C')).toBe('[C]Hola');
+	});
 	it('hides code comments, but treats indented and escaped hashes as Text', () => {
 		const source = '{title: Prueba}\n\nUno\n# código\n # texto\n\\# literal';
 		const song = parseAssistantSong(source);

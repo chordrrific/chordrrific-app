@@ -28,7 +28,10 @@
 		type AssistantValidationIssue
 	} from '#lib/client/assistant-song.js';
 	import { editorZoom, initEditorZoom, setEditorZoom } from '#lib/client/editor-zoom.js';
-	import type { ChordProEditorController } from '#lib/client/chordpro-codemirror.js';
+	import type {
+		AssistantTextInteractionMode,
+		ChordProEditorController
+	} from '#lib/client/chordpro-codemirror.js';
 	import { notify, notifyTransient } from '#lib/client/notifications.js';
 	import { buildChordProExport, deliverChordProExport } from '#lib/client/song-export.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
@@ -59,8 +62,8 @@
 	import { defaultUserPreferences } from '#lib/core/user-preferences.js';
 	import type { Collection, Song, SongTemplate, TrashEntry } from '#lib/client/types.js';
 	import SongViewer from '#lib/components/SongViewer.svelte';
-	import ChordProEditor from '#lib/components/ChordProEditor.svelte';
-	import DynamicChordRow from '#lib/components/DynamicChordRow.svelte';
+	import SongTextEditor from '#lib/components/SongTextEditor.svelte';
+	import TextEditorModeSwitch from '#lib/components/TextEditorModeSwitch.svelte';
 	import AssistantSongEditor from '#lib/components/AssistantSongEditor.svelte';
 	import FacetSidebar from '#lib/components/FacetSidebar.svelte';
 	import SongCard from '#lib/components/SongCard.svelte';
@@ -111,6 +114,12 @@
 	let viewerNotation = $state<Notation | null>(null);
 	let content = $state('');
 	let textEditorController = $state.raw<ChordProEditorController | null>(null);
+	let textInteractionMode = $state<AssistantTextInteractionMode>('text');
+	function setTextInteractionMode(mode: AssistantTextInteractionMode) {
+		textInteractionMode = mode;
+		textEditorController?.setInteractionMode(mode);
+		textEditorController?.focus();
+	}
 	let editorMode = $state<'assistant' | 'text'>('assistant');
 	let editorVersion = $state(0);
 	let assistantMetadataOpen = $state(true);
@@ -1968,7 +1977,11 @@
 								{t($locale, 'textMode')}
 							</button>
 						</div>
-						{#if editorMode === 'text'}<div class="viewer-menu-control editor-zoom-control">
+						{#if editorMode === 'text'}<TextEditorModeSwitch
+								mode={textInteractionMode}
+								onChange={setTextInteractionMode}
+							/>
+							<div class="viewer-menu-control editor-zoom-control">
 								<button
 									type="button"
 									class="viewer-control-button"
@@ -1985,19 +1998,15 @@
 							</div>{/if}
 					</div>
 					{#if editorMode === 'text'}<div class="song-text-editor">
-							<DynamicChordRow
-								text={content}
+							<SongTextEditor
+								value={content}
+								label={t($locale, 'content')}
 								notation={currentNotation}
 								songKey={parseAssistantSong(content).metadata.key}
 								minorChordDisplaySuffix={data.user?.minorChordDisplaySuffix ??
 									defaultUserPreferences.minorChordDisplaySuffix}
-								onChordClick={(chord) =>
-									textEditorController?.insertAt(`[${chord}]`, textEditorController.getCursor())}
-							/>
-							<ChordProEditor
-								value={content}
-								label={t($locale, 'content')}
 								zoom={$editorZoom}
+								bind:mode={textInteractionMode}
 								initialScrollTop={textScrollTop}
 								onScroll={(scrollTop) => (textScrollTop = scrollTop)}
 								initialCursor={creating ? newSongDraft.cursor : undefined}

@@ -224,6 +224,7 @@ export function scanDirectives(content: string): DirectiveToken[] {
 		const line = lineMatch[0].replace(/\r?\n$/, '');
 		const lineStart = lineMatch.index;
 		if (!line && lineMatch[0] === '') break;
+		if (line.startsWith('#')) continue;
 		for (const match of line.matchAll(/\{([A-Za-z_][\w-]*)([^}\r\n]*)(\})?/g)) {
 			const at = match.index;
 			if (at > 0 && line[at - 1] === '\\') continue;

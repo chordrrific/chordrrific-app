@@ -1,4 +1,5 @@
 import { formatChordPro } from '#lib/core/chordpro-format.js';
+import { canonicalSongKey } from '#lib/core/chord-notation.js';
 
 export const metadataFields = [
 	'title',
@@ -452,6 +453,17 @@ function unescapeLyricLine(line: string): string {
 }
 function escapeText(text: string): string {
 	return text.replace(/(?<!\\)\{(?=[A-Za-z_][\w-]*(?:\s|:|\}))/g, '\\{').replace(/^#/gm, '\\#');
+}
+export function formatAssistantTextFragment(text: string, songKey = ''): string {
+	const title = '{title: __fragment__}';
+	const key = canonicalSongKey(songKey);
+	const header = `${title}${key ? `\n{key: ${key}}` : ''}`;
+	const formatted = formatChordPro(`${header}\n${escapeText(text)}`);
+	if (!formatted.startsWith(title)) throw new Error('Fragment formatting lost its title');
+	const lines = formatted.split('\n');
+	while (lines[0] === title || (key && lines[0] === `{key: ${key}}`)) lines.shift();
+	if (lines[0] === '') lines.shift();
+	return lines.map(unescapeLyricLine).join('\n');
 }
 function attribute(value: string, name: string): string {
 	const match = new RegExp(`(?:^|\\s)${name}=(?:"([^"]*)"|'([^']*)'|([^\\s]+))`).exec(value);

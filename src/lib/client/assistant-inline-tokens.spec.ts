@@ -3,6 +3,7 @@ import {
 	assistantCursorTarget,
 	assistantInlineTokens,
 	assistantInsertionPoint,
+	assistantSelectableTokens,
 	assistantTokenAt,
 	moveAssistantInlineToken,
 	moveSelectedAssistantInlineToken,
@@ -15,6 +16,22 @@ describe('assistant inline blocks', () => {
 		expect(assistantInlineTokens(text).map((token) => token.text)).toEqual(['[C]', '[*rit.]']);
 		expect(assistantTokenAt(text, 3)?.text).toBe('[C]');
 		expect(assistantTokenAt(text, 9)?.text).toBe('[*rit.]');
+	});
+	it('ignores apparent chords inside code comments and directive values', () => {
+		expect(
+			assistantInlineTokens('# [C] hidden\n{comment: [D] hidden}\n[E]shown').map(
+				(token) => token.text
+			)
+		).toEqual(['[E]']);
+		expect(assistantCursorTarget('{comment: x} next', 0, 1, 'word', true)).toBe(
+			'{comment: x}'.length
+		);
+		expect(
+			assistantSelectableTokens('# {comment: ignored}\n{comment: active}').map(
+				(token) => token.text
+			)
+		).toEqual(['{comment: active}']);
+		expect(assistantInsertionPoint('Before {comment: hi} after', 12)).toBe(7);
 	});
 	it('moves blocks without splitting another block', () => {
 		const text = '[C]Hola [G]mundo';

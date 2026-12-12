@@ -8,6 +8,7 @@
 		onConfirm,
 		wide = false,
 		fixedHeight = false,
+		fullScreenMobile = false,
 		contentScroll = true,
 		headerActions,
 		children
@@ -17,6 +18,7 @@
 		onConfirm?: () => void;
 		wide?: boolean;
 		fixedHeight?: boolean;
+		fullScreenMobile?: boolean;
 		contentScroll?: boolean;
 		headerActions?: Snippet;
 		children: Snippet;
@@ -35,6 +37,7 @@
 	class="app-dialog"
 	class:wide
 	class:fixed-height={fixedHeight}
+	class:full-screen-mobile={fullScreenMobile}
 	data-dialog-layer
 	use:openDialog
 	aria-label={title}
@@ -137,5 +140,20 @@
 	}
 	.app-dialog.fixed-height .app-dialog-content :global(.membership-list) {
 		min-height: 0;
+	}
+	@media (max-width: 800px) {
+		.app-dialog.full-screen-mobile {
+			inset: 0;
+			width: 100vw;
+			max-width: 100vw;
+			height: 100dvh;
+			max-height: 100dvh;
+			transform: none;
+			border-radius: 0;
+		}
+		.app-dialog.full-screen-mobile .app-dialog-content {
+			max-height: none;
+			height: calc(100dvh - 3.5rem);
+		}
 	}
 </style>

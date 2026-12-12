@@ -2369,9 +2369,6 @@ button.dialog-scrim.template-picker-scrim {
 	min-height: 0;
 }
 .song-text-editor {
-	display: grid;
-	grid-template-rows: auto minmax(0, 1fr);
-	gap: 0.75rem;
 	min-width: 0;
 	min-height: 0;
 }

@@ -12,7 +12,8 @@
 		notation,
 		songKey = '',
 		minorChordDisplaySuffix = 'm',
-		onChordClick
+		onChordClick,
+		onChordDrag
 	} = $props<{
 		text: string;
 		songContent?: string;
@@ -20,7 +21,68 @@
 		songKey?: string;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
 		onChordClick: (chord: string) => void;
+		onChordDrag?: (state: {
+			chord: string;
+			label: string;
+			x: number;
+			y: number;
+			release: boolean;
+		}) => void;
 	}>();
+	let pointer = $state<{
+		id: number;
+		chord: string;
+		label: string;
+		x: number;
+		y: number;
+		dragging: boolean;
+	} | null>(null);
+	let suppressClick = false;
+	function pointerDown(event: PointerEvent, chord: string, label: string) {
+		if (event.button !== 0 || !onChordDrag) return;
+		pointer = {
+			id: event.pointerId,
+			chord,
+			label,
+			x: event.clientX,
+			y: event.clientY,
+			dragging: false
+		};
+		(event.currentTarget as HTMLButtonElement).setPointerCapture(event.pointerId);
+	}
+	function pointerMove(event: PointerEvent) {
+		if (!pointer || pointer.id !== event.pointerId) return;
+		if (!pointer.dragging && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 6)
+			pointer.dragging = true;
+		if (pointer.dragging)
+			onChordDrag?.({
+				chord: pointer.chord,
+				label: pointer.label,
+				x: event.clientX,
+				y: event.clientY,
+				release: false
+			});
+	}
+	function pointerUp(event: PointerEvent) {
+		if (!pointer || pointer.id !== event.pointerId) return;
+		if (pointer.dragging) {
+			suppressClick = true;
+			onChordDrag?.({
+				chord: pointer.chord,
+				label: pointer.label,
+				x: event.clientX,
+				y: event.clientY,
+				release: true
+			});
+			setTimeout(() => (suppressClick = false), 0);
+		}
+		pointer = null;
+	}
+	function pointerCancel() {
+		if (pointer?.dragging)
+			onChordDrag?.({ chord: pointer.chord, label: pointer.label, x: -1, y: -1, release: false });
+		pointer = null;
+	}
 	let library = $state.raw<typeof ChordSheetLibrary | null>(null);
 	onMount(() => {
 		void import('chordsheetjs').then((loaded) => (library = loaded));
@@ -41,8 +103,16 @@
 		{#each chords as item (item.label)}
 			<button
 				type="button"
+				class:dragging={pointer?.dragging && pointer.label === item.label}
 				aria-label={$locale === 'es' ? `Insertar ${item.label}` : `Insert ${item.label}`}
-				onclick={() => onChordClick(item.chord)}
+				onpointerdown={(event) => pointerDown(event, item.chord, item.label)}
+				onpointermove={pointerMove}
+				onpointerup={pointerUp}
+				onpointercancel={pointerCancel}
+				oncontextmenu={(event) => event.preventDefault()}
+				onclick={() => {
+					if (!suppressClick) onChordClick(item.chord);
+				}}
 			>
 				{item.label}
 			</button>
@@ -70,5 +140,13 @@
 		font-size: 1.5rem;
 		font-weight: 700;
 		cursor: pointer;
+		touch-action: pan-x;
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+	.dynamic-chord-row button.dragging {
+		border-radius: 0.35rem;
+		background: var(--soft);
+		box-shadow: inset 0 0 0 2px var(--accent);
 	}
 </style>

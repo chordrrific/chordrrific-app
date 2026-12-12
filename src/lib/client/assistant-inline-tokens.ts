@@ -1,3 +1,5 @@
+import { scanDirectives } from './chordpro-language.js';
+
 export interface AssistantInlineToken {
 	from: number;
 	to: number;
@@ -6,10 +8,28 @@ export interface AssistantInlineToken {
 
 export function assistantInlineTokens(text: string): AssistantInlineToken[] {
 	const tokens: AssistantInlineToken[] = [];
+	const directives = scanDirectives(text);
 	for (const match of text.matchAll(/(?<!\\)\[[^\]\r\n]*\]/g)) {
+		const lineStart = text.lastIndexOf('\n', match.index - 1) + 1;
+		if (
+			text[lineStart] === '#' ||
+			directives.some((directive) => match.index >= directive.from && match.index < directive.to)
+		)
+			continue;
 		tokens.push({ from: match.index, to: match.index + match[0].length, text: match[0] });
 	}
 	return tokens;
+}
+
+export function assistantSelectableTokens(text: string): AssistantInlineToken[] {
+	return [
+		...assistantInlineTokens(text),
+		...scanDirectives(text).map((token) => ({
+			from: token.from,
+			to: token.to,
+			text: text.slice(token.from, token.to)
+		}))
+	].sort((a, b) => a.from - b.from);
 }
 
 export function assistantTokenAt(text: string, position: number): AssistantInlineToken | null {
@@ -21,7 +41,7 @@ export function assistantTokenAt(text: string, position: number): AssistantInlin
 
 export function assistantInsertionPoint(text: string, position: number): number {
 	const at = Math.max(0, Math.min(text.length, position));
-	const inside = assistantInlineTokens(text).find((token) => at > token.from && at < token.to);
+	const inside = assistantSelectableTokens(text).find((token) => at > token.from && at < token.to);
 	return inside ? (at - inside.from <= inside.to - at ? inside.from : inside.to) : at;
 }
 
@@ -33,6 +53,15 @@ export function assistantCursorTarget(
 	protectTokens: boolean
 ): number {
 	const head = Math.max(0, Math.min(text.length, position));
+	const tokens = assistantSelectableTokens(text);
+	if (unit === 'word') {
+		const inside = tokens.find((token) => head > token.from && head < token.to);
+		if (inside) return direction < 0 ? inside.from : inside.to;
+		const adjacent = tokens.find((token) =>
+			direction < 0 ? token.to === head : token.from === head
+		);
+		if (adjacent) return direction < 0 ? adjacent.from : adjacent.to;
+	}
 	let next = head + direction;
 	if (unit === 'word') {
 		const open = text.lastIndexOf('[', head);
@@ -62,7 +91,7 @@ export function assistantCursorTarget(
 		}
 	}
 	if (protectTokens) {
-		const token = assistantTokenAt(text, next);
+		const token = tokens.find((item) => next > item.from && next < item.to);
 		if (token && next > token.from && next < token.to) next = direction < 0 ? token.from : token.to;
 	}
 	return Math.max(0, Math.min(text.length, next));
