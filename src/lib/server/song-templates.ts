@@ -65,21 +65,25 @@ export async function deleteTemplate(user: { id: string; isAdmin: boolean }, id:
 		where: { id: user.id },
 		select: { useTrash: true }
 	});
-	await db.$transaction(async (tx) => {
+	return db.$transaction(async (tx) => {
+		let trashId: string | null = null;
 		if (preference.useTrash)
-			await tx.trashItem.create({
-				data: {
-					ownerId: user.id,
-					kind: 'template',
-					title: template.title,
-					content: template.content,
-					snapshot: {
-						global: template.ownerId === null,
-						createdAt: template.createdAt.toISOString(),
-						updatedAt: template.updatedAt.toISOString()
+			trashId = (
+				await tx.trashItem.create({
+					data: {
+						ownerId: user.id,
+						kind: 'template',
+						title: template.title,
+						content: template.content,
+						snapshot: {
+							global: template.ownerId === null,
+							createdAt: template.createdAt.toISOString(),
+							updatedAt: template.updatedAt.toISOString()
+						}
 					}
-				}
-			});
+				})
+			).id;
 		await tx.songTemplate.delete({ where: { id } });
+		return trashId;
 	});
 }

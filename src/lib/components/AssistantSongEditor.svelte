@@ -29,6 +29,7 @@
 	import { assistantOtherSongText } from '#lib/client/assistant-chord-row.js';
 	import AssistantBlockTagDialog from './AssistantBlockTagDialog.svelte';
 	import AssistantMetadataTextInput from './AssistantMetadataTextInput.svelte';
+	import { createUndoHistory } from '#lib/client/undo-history.js';
 	import Icon from './Icon.svelte';
 	import NumericValueControl from './NumericValueControl.svelte';
 	import { locale, t } from '#lib/client/i18n.js';
@@ -47,7 +48,9 @@
 		initialBodyOpen = true,
 		initialScrollTop = 0,
 		onAccordionChange,
-		onScroll
+		onScroll,
+		onHistoryChange,
+		onHistoryReady
 	} = $props<{
 		value: string;
 		onChange: (value: string) => void;
@@ -62,14 +65,24 @@
 		initialScrollTop?: number;
 		onAccordionChange?: (metadataOpen: boolean, bodyOpen: boolean) => void;
 		onScroll?: (scrollTop: number) => void;
+		onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
+		onHistoryReady?: (actions: { undo: () => void; redo: () => void } | null) => void;
 	}>();
 	function initialSong() {
 		return parseAssistantSong(value);
+	}
+	function initialHistory() {
+		return createUndoHistory(value);
+	}
+	function initialPublishedValue() {
+		return value;
 	}
 	function initialAccordionState() {
 		return { metadata: initialMetadataOpen, body: initialBodyOpen };
 	}
 	let song = $state(initialSong());
+	let history = initialHistory();
+	let lastPublished = initialPublishedValue();
 	let editing = $state<AssistantNode | null>(null);
 	let labeling = $state<AssistantNode | null>(null);
 	let dragging = $state<string | null>(null);
@@ -87,8 +100,11 @@
 	onMount(() => {
 		editorViewport.scrollTop = initialScrollTop;
 		onValidationChange?.(validateAssistantSong(song));
+		onHistoryReady?.({ undo, redo });
+		updateHistoryButtons();
 		return () => {
 			if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+			onHistoryReady?.(null);
 		};
 	});
 	const labelsEs: Record<AssistantKind, string> = {
@@ -169,9 +185,59 @@
 					chooseLabel: 'Choose label'
 				}
 	);
-	function changed() {
-		onChange(serializeAssistantSong(song));
+	function updateHistoryButtons() {
+		onHistoryChange?.({ canUndo: history.canUndo, canRedo: history.canRedo });
+	}
+	function undo() {
+		restoreHistory(history.undo());
+	}
+	function redo() {
+		restoreHistory(history.redo());
+	}
+	function changed(group?: string) {
+		const next = serializeAssistantSong(song);
+		history.push(next, group);
+		updateHistoryButtons();
+		lastPublished = next;
+		onChange(next);
 		onValidationChange?.(validateAssistantSong(song));
+	}
+	function restoreHistory(next: string | null) {
+		if (next === null) return;
+		editing = null;
+		labeling = null;
+		addMenu = null;
+		typeMenu = null;
+		song = parseAssistantSong(next);
+		lastPublished = next;
+		updateHistoryButtons();
+		onChange(next);
+		onValidationChange?.(validateAssistantSong(song));
+	}
+	$effect(() => {
+		if (value === lastPublished) return;
+		song = parseAssistantSong(value);
+		history = createUndoHistory(value);
+		lastPublished = value;
+		updateHistoryButtons();
+		onValidationChange?.(validateAssistantSong(song));
+	});
+	function historyKeydown(event: KeyboardEvent) {
+		if (
+			!(event.target instanceof Node) ||
+			!editorViewport?.contains(event.target) ||
+			!(event.ctrlKey || event.metaKey) ||
+			event.altKey ||
+			(event.target instanceof Element &&
+				event.target.closest('input, textarea, [contenteditable="true"]'))
+		)
+			return;
+		const isRedo =
+			(event.key.toLowerCase() === 'z' && event.shiftKey) || event.key.toLowerCase() === 'y';
+		if (!isRedo && (event.key.toLowerCase() !== 'z' || event.shiftKey)) return;
+		event.preventDefault();
+		if (isRedo) redo();
+		else undo();
 	}
 	function numericValue(raw: string | undefined): number | null {
 		const parsed = Number(raw);
@@ -599,7 +665,7 @@
 							label={labels.transpose}
 							onChange={(value) => {
 								node.value = value === null ? '' : String(value);
-								changed();
+								changed(`node:${node.id}:transpose`);
 							}}
 						/>
 					{:else if node.kind === 'capo'}
@@ -610,7 +676,7 @@
 							value={node.value || '0'}
 							oninput={(event) => {
 								node.value = event.currentTarget.value;
-								changed();
+								changed(`node:${node.id}:capo`);
 							}}
 							aria-label="Cejilla"
 						/>
@@ -626,7 +692,7 @@
 							label={ui.repeat}
 							onChange={(value) => {
 								node.repeat = value === null ? '' : String(value);
-								changed();
+								changed(`node:${node.id}:repeat`);
 							}}
 						/>
 					{:else if node.kind === 'key'}
@@ -636,7 +702,7 @@
 							value={node.value}
 							oninput={(event) => {
 								node.value = event.currentTarget.value;
-								changed();
+								changed(`node:${node.id}:key`);
 							}}
 						/>
 					{/if}
@@ -667,6 +733,7 @@
 {/snippet}
 
 <svelte:window
+	onkeydown={historyKeydown}
 	onclick={(event) => {
 		if (!(event.target as Element)?.closest('.assistant-add-slot')) addMenu = null;
 		if (!(event.target as Element)?.closest('.assistant-type-control')) typeMenu = null;
@@ -674,6 +741,8 @@
 />
 <div
 	class="assistant-song-editor"
+	role="group"
+	aria-label={$locale === 'es' ? 'Editor asistido' : 'Assisted editor'}
 	bind:this={editorViewport}
 	onscroll={(event) => onScroll?.(event.currentTarget.scrollTop)}
 >
@@ -707,7 +776,7 @@
 									oninput={(event) => {
 										song.metadata.capo =
 											event.currentTarget.value === '0' ? '' : event.currentTarget.value;
-										changed();
+										changed('metadata:capo');
 									}}
 								/><output>{song.metadata.capo || 0}</output>
 							</div>
@@ -722,7 +791,7 @@
 								maxlength={field === 'year' ? 4 : undefined}
 								onChange={(value) => {
 									song.metadata[field] = value;
-									changed();
+									changed(`metadata:${field}`);
 								}}
 							/>
 						{/if}
@@ -739,7 +808,7 @@
 								value={item.name}
 								onChange={(value) => {
 									item.name = value;
-									changed();
+									changed(`meta:${item.id}:name`);
 								}}
 							/><AssistantMetadataTextInput
 								placeholder={ui.value}
@@ -748,7 +817,7 @@
 								value={item.value}
 								onChange={(value) => {
 									item.value = value;
-									changed();
+									changed(`meta:${item.id}:value`);
 								}}
 							/><button
 								type="button"

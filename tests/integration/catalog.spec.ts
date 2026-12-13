@@ -15,6 +15,7 @@ import {
 	createSong,
 	createTag,
 	deleteSong,
+	deleteSongs,
 	getSong,
 	listCollections,
 	listSongs,
@@ -30,6 +31,7 @@ import {
 	emptyTrash,
 	listTrash,
 	permanentlyDeleteTrash,
+	pruneExpiredTemporaryTrash,
 	restoreTrash
 } from '../../src/lib/server/trash';
 import { prepareImportedChordPro } from '../../src/lib/core/song-import';
@@ -60,10 +62,11 @@ describe('SQLite integration', () => {
 		await setSongTags(owner.id, song.id, [tag.id]);
 		const collection = await createCollection(owner.id, { name: 'Concert' });
 		await setCollectionSongs(owner.id, collection.id, [song.id]);
-		await deleteSong(owner.id, song.id);
+		const deletedSongId = await deleteSong(owner.id, song.id);
 		expect(await listSongs(owner.id)).toEqual([]);
 		expect(await listCollections(owner.id)).toEqual([]);
 		const trashedSong = (await listTrash(owner.id))[0];
+		expect(deletedSongId).toBe(trashedSong.id);
 		expect(trashedSong.kind).toBe('song');
 		expect(await listTrash(other.id)).toEqual([]);
 		await expect(
@@ -77,7 +80,8 @@ describe('SQLite integration', () => {
 
 		for (let index = 0; index < 2; index++) {
 			const template = await createTemplate(member, 'user', { content: '{title: Draft}' });
-			await deleteTemplate(member, template.id);
+			const deletedTemplateId = await deleteTemplate(member, template.id);
+			expect(deletedTemplateId).toBeTruthy();
 		}
 		await createTemplate(member, 'user', { content: '{title: Draft}' });
 		const templateIds = (await listTrash(owner.id))
@@ -134,10 +138,57 @@ describe('SQLite integration', () => {
 		expect(await listTrash(owner.id)).toEqual([]);
 		await updateOwnPreferences(other.id, { useTrash: false });
 		const second = await createSong(other.id, { content: '{title: Direct}' });
-		await deleteSong(other.id, second.id);
+		const temporaryId = await deleteSong(other.id, second.id);
+		if (!temporaryId) throw new Error('Temporary trash item was not created');
+		expect((await db.trashItem.findUnique({ where: { id: temporaryId } }))?.kind).toBe(
+			'temporary-song'
+		);
 		expect((await listTrash(other.id)).map((item) => item.id)).toEqual([foreignItem.id]);
+		await restoreTrash({ id: other.id, isAdmin: false }, [temporaryId]);
+		const restoredDirect = (await listSongs(other.id)).find((item) => item.title === 'Direct');
+		if (!restoredDirect) throw new Error('Temporary song was not restored');
+		const expired = await deleteSong(other.id, restoredDirect.id);
+		if (!expired) throw new Error('Temporary trash item was not created');
+		await db.trashItem.update({
+			where: { id: expired },
+			data: {
+				snapshot: { undoUntil: new Date(Date.now() - 1000).toISOString() },
+				deletedAt: new Date(Date.now() - 61_000)
+			}
+		});
+		await expect(restoreTrash({ id: other.id, isAdmin: false }, [expired])).rejects.toThrow();
+		await pruneExpiredTemporaryTrash();
+		expect(await db.trashItem.findUnique({ where: { id: expired } })).toBeNull();
 		await emptyTrash(other.id);
 		expect(await listTrash(other.id)).toEqual([]);
+		await deleteUser(owner.id);
+		await deleteUser(other.id);
+	});
+	it('deletes a song selection atomically and restores every song in the batch', async () => {
+		const owner = await createUser({
+			email: 'trash-batch@example.com',
+			password: 'long-test-password-trash'
+		});
+		const other = await createUser({
+			email: 'trash-batch-other@example.com',
+			password: 'long-test-password-trash'
+		});
+		await updateOwnPreferences(owner.id, { useTrash: false });
+		const first = await createSong(owner.id, { content: '{title: First batch}' });
+		const second = await createSong(owner.id, { content: '{title: Second batch}' });
+		const foreign = await createSong(other.id, { content: '{title: Foreign batch}' });
+		await expect(deleteSongs(owner.id, [first.id, foreign.id])).rejects.toThrow();
+		expect((await listSongs(owner.id)).map((song) => song.id)).toEqual([first.id, second.id]);
+		const deleted = await deleteSongs(owner.id, [first.id, second.id]);
+		expect(deleted.trashIds).toHaveLength(2);
+		expect(deleted.temporaryUndoUntil).toBeTruthy();
+		expect(await listSongs(owner.id)).toEqual([]);
+		expect(await listTrash(owner.id)).toEqual([]);
+		await restoreTrash({ id: owner.id, isAdmin: false }, deleted.trashIds);
+		expect((await listSongs(owner.id)).map((song) => song.title)).toEqual([
+			'First batch',
+			'Second batch'
+		]);
 		await deleteUser(owner.id);
 		await deleteUser(other.id);
 	});

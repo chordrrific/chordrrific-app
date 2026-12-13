@@ -2382,6 +2382,8 @@ button.dialog-scrim.template-picker-scrim {
 }
 .editor-mode-tabs {
 	display: flex;
+	flex: 0 1 auto;
+	min-width: 0;
 	gap: 0.2rem;
 	border-bottom: 1px solid var(--border);
 }
@@ -2391,18 +2393,76 @@ button.dialog-scrim.template-picker-scrim {
 	background: transparent;
 	padding: 0.5rem 0.9rem;
 }
+.editor-mode-tabs button:first-child {
+	flex: none;
+	min-width: 0;
+}
+.editor-mode-tabs button:first-child[aria-selected='false'] {
+	--assistant-tab-duration: 440ms;
+}
+.editor-mode-tabs button:nth-child(2) {
+	flex: none;
+}
 .editor-mode-tabs button.active {
 	color: var(--accent);
 	background: var(--soft);
 	box-shadow: inset 0 -2px var(--accent);
 }
+.assistant-tab-caption {
+	display: block;
+	max-width: 12rem;
+	overflow: hidden;
+	white-space: nowrap;
+	transition: max-width var(--assistant-tab-duration, 240ms) ease-in-out;
+}
 .editor-toolbar {
 	position: relative;
 	z-index: 4;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) max-content;
+	align-items: center;
+	gap: 0.75rem;
+}
+.editor-toolbar-leading,
+.editor-toolbar-actions {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 0.75rem;
+	min-width: 0;
+}
+.editor-toolbar-leading {
+	gap: 0.65rem;
+}
+.editor-toolbar-leading .text-editor-mode-switch {
+	flex: none;
+	position: relative;
+	z-index: 1;
+	background: var(--surface);
+}
+.editor-toolbar-actions {
+	flex: none;
+	gap: 0.35rem;
+	position: relative;
+	z-index: 1;
+	background: var(--surface);
+}
+@media (max-width: 600px) {
+	.editor-toolbar {
+		gap: 0.15rem;
+	}
+	.editor-toolbar-leading {
+		gap: 0.35rem;
+	}
+	.editor-toolbar-actions {
+		gap: 0.15rem;
+	}
+	.editor-mode-tabs button {
+		padding-inline: 0.55rem;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.assistant-tab-caption {
+		transition: none;
+	}
 }
 .song-edit-form .chordpro-editor .cm-editor {
 	height: 100%;
@@ -2731,6 +2791,12 @@ body:has(dialog[open]) .toast-stack {
 .notification-toast .icon-button {
 	width: 1.4rem;
 	height: 1.4rem;
+}
+.notification-toast .toast-action {
+	margin-top: 0.45rem;
+	padding: 0.3rem 0.5rem;
+	color: var(--accent);
+	font-weight: 700;
 }
 .unsaved-dialog {
 	position: fixed;

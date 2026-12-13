@@ -32,7 +32,7 @@
 		AssistantTextInteractionMode,
 		ChordProEditorController
 	} from '#lib/client/chordpro-codemirror.js';
-	import { notify, notifyTransient } from '#lib/client/notifications.js';
+	import { notify, notifyTransient, notifyUndoable } from '#lib/client/notifications.js';
 	import { buildChordProExport, deliverChordProExport } from '#lib/client/song-export.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
@@ -65,6 +65,7 @@
 	import SongTextEditor from '#lib/components/SongTextEditor.svelte';
 	import TextEditorModeSwitch from '#lib/components/TextEditorModeSwitch.svelte';
 	import AssistantSongEditor from '#lib/components/AssistantSongEditor.svelte';
+	import EditorHistoryButtons from '#lib/components/EditorHistoryButtons.svelte';
 	import FacetSidebar from '#lib/components/FacetSidebar.svelte';
 	import SongCard from '#lib/components/SongCard.svelte';
 	import SongIndexMenu from '#lib/components/SongIndexMenu.svelte';
@@ -114,6 +115,9 @@
 	let viewerNotation = $state<Notation | null>(null);
 	let content = $state('');
 	let textEditorController = $state.raw<ChordProEditorController | null>(null);
+	let textHistory = $state({ canUndo: false, canRedo: false });
+	let assistantHistory = $state({ canUndo: false, canRedo: false });
+	let assistantHistoryActions = $state.raw<{ undo: () => void; redo: () => void } | null>(null);
 	let textInteractionMode = $state<AssistantTextInteractionMode>('text');
 	function setTextInteractionMode(mode: AssistantTextInteractionMode) {
 		textInteractionMode = mode;
@@ -163,6 +167,61 @@
 	const newSongDraft = insertDirective('title');
 	function focusOnMount(node: HTMLElement) {
 		node.focus();
+	}
+	function fitAssistantTab(
+		toolbar: HTMLElement,
+		options: { mode: 'assistant' | 'text'; label: string }
+	) {
+		let current = options;
+		let frame = 0;
+		function measure() {
+			const leading = toolbar.querySelector<HTMLElement>('.editor-toolbar-leading');
+			const actions = toolbar.querySelector<HTMLElement>('.editor-toolbar-actions');
+			const tabs = toolbar.querySelector<HTMLElement>('.editor-mode-tabs');
+			const caption = toolbar.querySelector<HTMLElement>('.assistant-tab-caption');
+			const assistantTab = tabs?.querySelector<HTMLButtonElement>('button:first-child');
+			const textTab = tabs?.querySelector<HTMLButtonElement>('button:nth-child(2)');
+			if (!leading || !actions || !tabs || !caption || !assistantTab || !textTab) return;
+			const fullWidth = caption.scrollWidth;
+			const modeSwitch = leading.querySelector<HTMLElement>('.text-editor-mode-switch');
+			const buttonStyle = getComputedStyle(assistantTab);
+			const buttonChrome =
+				Number.parseFloat(buttonStyle.paddingLeft) +
+				Number.parseFloat(buttonStyle.paddingRight) +
+				Number.parseFloat(buttonStyle.borderLeftWidth) +
+				Number.parseFloat(buttonStyle.borderRightWidth);
+			const gap = (element: HTMLElement) =>
+				Number.parseFloat(getComputedStyle(element).columnGap) || 0;
+			const available =
+				toolbar.clientWidth -
+				actions.getBoundingClientRect().width -
+				gap(toolbar) -
+				textTab.getBoundingClientRect().width -
+				gap(tabs) -
+				buttonChrome -
+				(modeSwitch ? modeSwitch.getBoundingClientRect().width + gap(leading) : 0);
+			caption.style.maxWidth = `${current.mode === 'text' ? Math.min(fullWidth, Math.max(0, Math.floor(available))) : fullWidth}px`;
+		}
+		function schedule() {
+			if (frame) cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => {
+				frame = 0;
+				measure();
+			});
+		}
+		const observer = new ResizeObserver(schedule);
+		observer.observe(toolbar);
+		schedule();
+		return {
+			update(next: typeof options) {
+				current = next;
+				schedule();
+			},
+			destroy() {
+				observer.disconnect();
+				if (frame) cancelAnimationFrame(frame);
+			}
+		};
 	}
 	function revealActiveSort(node: HTMLElement) {
 		const frame = requestAnimationFrame(() => {
@@ -595,6 +654,26 @@
 		else userTemplatesOpen = true;
 		editTemplate(scope);
 	}
+	function offerDeleteUndo(trashIds: readonly string[], temporaryUndoUntil: string | null = null) {
+		if (!trashIds.length) return;
+		notifyUndoable(
+			t($locale, 'deleted'),
+			t($locale, 'undo'),
+			async () => {
+				await request('/api/trash', 'POST', { items: trashIds });
+				await loadCatalog();
+				await loadTemplates();
+			},
+			temporaryUndoUntil
+				? {
+						durationMs: Math.min(10_000, Math.max(0, Date.parse(temporaryUndoUntil) - Date.now())),
+						onDismiss: async () => {
+							await request('/api/trash', 'DELETE', { items: trashIds });
+						}
+					}
+				: {}
+		);
+	}
 	async function deleteTemplateItem(template: SongTemplate) {
 		if (
 			!(await confirmAction(
@@ -607,10 +686,14 @@
 			return;
 		busy = true;
 		try {
-			await request(`/api/templates/${template.id}`, 'DELETE');
+			const result = await request<{ trashId: string | null }>(
+				`/api/templates/${template.id}`,
+				'DELETE'
+			);
 			await loadTemplates();
 			await loadCatalog();
-			notifyTransient('success', t($locale, 'deleted'));
+			if (result.trashId) offerDeleteUndo([result.trashId]);
+			else notifyTransient('success', t($locale, 'deleted'));
 		} catch (cause) {
 			void notify(
 				'error',
@@ -1134,11 +1217,16 @@
 			return;
 		busy = true;
 		try {
-			for (const id of ids) await request(`/api/songs/${id}`, 'DELETE');
+			const result = await request<{ trashIds: string[]; temporaryUndoUntil: string | null }>(
+				'/api/songs',
+				'DELETE',
+				{ items: ids }
+			);
 			if (modalId && ids.includes(modalId)) forceCloseSong();
 			selectedIds = [];
 			await loadCatalog();
-			void notify('success', t($locale, 'deleted'));
+			if (result.trashIds.length) offerDeleteUndo(result.trashIds, result.temporaryUndoUntil);
+			else void notify('success', t($locale, 'deleted'));
 		} catch (cause) {
 			void notify(
 				'error',
@@ -1942,60 +2030,83 @@
 						}
 					}}
 				>
-					<div class="editor-toolbar">
-						<div class="editor-mode-tabs" role="tablist" aria-label={t($locale, 'assistantMode')}>
-							<button
-								type="button"
-								role="tab"
-								aria-selected={editorMode === 'assistant'}
-								class:active={editorMode === 'assistant'}
-								onclick={() => {
-									if (editorMode !== 'assistant') {
-										editorZoomOpen = false;
-										editorMode = 'assistant';
-										editorVersion++;
-									}
-								}}
-							>
-								{t($locale, 'assistantMode')}
-							</button>
-							<button
-								type="button"
-								role="tab"
-								aria-selected={editorMode === 'text'}
-								class:active={editorMode === 'text'}
-								onclick={() => {
-									if (editorMode === 'assistant')
-										content = serializeAssistantSong(parseAssistantSong(content));
-									if (!textViewVisited) {
-										textScrollTop = assistantScrollTop;
-										textViewVisited = true;
-									}
-									editorMode = 'text';
-								}}
-							>
-								{t($locale, 'textMode')}
-							</button>
-						</div>
-						{#if editorMode === 'text'}<TextEditorModeSwitch
-								mode={textInteractionMode}
-								onChange={setTextInteractionMode}
-							/>
-							<div class="viewer-menu-control editor-zoom-control">
+					<div
+						class="editor-toolbar"
+						use:fitAssistantTab={{ mode: editorMode, label: t($locale, 'assistantMode') }}
+					>
+						<div class="editor-toolbar-leading">
+							<div class="editor-mode-tabs" role="tablist" aria-label={t($locale, 'assistantMode')}>
 								<button
 									type="button"
-									class="viewer-control-button"
-									aria-label={`${t($locale, 'zoom')}: ${$editorZoom}%`}
-									title={`${t($locale, 'zoom')}: ${$editorZoom}%`}
-									aria-expanded={editorZoomOpen}
-									onclick={() => (editorZoomOpen = !editorZoomOpen)}
+									role="tab"
+									aria-label={t($locale, 'assistantMode')}
+									aria-selected={editorMode === 'assistant'}
+									class:active={editorMode === 'assistant'}
+									onclick={() => {
+										if (editorMode !== 'assistant') {
+											editorZoomOpen = false;
+											editorMode = 'assistant';
+											assistantHistory = { canUndo: false, canRedo: false };
+											editorVersion++;
+										}
+									}}
 								>
-									<Icon name="search" size={20} />
+									<span class="assistant-tab-caption">{t($locale, 'assistantMode')}</span>
 								</button>
-								{#if editorZoomOpen}
-									<TextZoomPopover value={$editorZoom} onChange={setEditorZoom} />
-								{/if}
-							</div>{/if}
+								<button
+									type="button"
+									role="tab"
+									aria-selected={editorMode === 'text'}
+									class:active={editorMode === 'text'}
+									onclick={() => {
+										if (editorMode === 'assistant')
+											content = serializeAssistantSong(parseAssistantSong(content));
+										if (!textViewVisited) {
+											textScrollTop = assistantScrollTop;
+											textViewVisited = true;
+										}
+										editorMode = 'text';
+										textHistory = { canUndo: false, canRedo: false };
+									}}
+								>
+									{t($locale, 'textMode')}
+								</button>
+							</div>
+							{#if editorMode === 'text'}<TextEditorModeSwitch
+									mode={textInteractionMode}
+									onChange={setTextInteractionMode}
+								/>{/if}
+						</div>
+						<div class="editor-toolbar-actions">
+							<EditorHistoryButtons
+								canUndo={editorMode === 'text' ? textHistory.canUndo : assistantHistory.canUndo}
+								canRedo={editorMode === 'text' ? textHistory.canRedo : assistantHistory.canRedo}
+								onUndo={() =>
+									editorMode === 'text'
+										? textEditorController?.undo()
+										: assistantHistoryActions?.undo()}
+								onRedo={() =>
+									editorMode === 'text'
+										? textEditorController?.redo()
+										: assistantHistoryActions?.redo()}
+							/>
+							{#if editorMode === 'text'}
+								<div class="viewer-menu-control editor-zoom-control">
+									<button
+										type="button"
+										class="viewer-control-button"
+										aria-label={`${t($locale, 'zoom')}: ${$editorZoom}%`}
+										title={`${t($locale, 'zoom')}: ${$editorZoom}%`}
+										aria-expanded={editorZoomOpen}
+										onclick={() => (editorZoomOpen = !editorZoomOpen)}
+									>
+										<Icon name="search" size={20} />
+									</button>
+									{#if editorZoomOpen}
+										<TextZoomPopover value={$editorZoom} onChange={setEditorZoom} />
+									{/if}
+								</div>{/if}
+						</div>
 					</div>
 					{#if editorMode === 'text'}<div class="song-text-editor">
 							<SongTextEditor
@@ -2012,6 +2123,7 @@
 								initialCursor={creating ? newSongDraft.cursor : undefined}
 								autoFocus={false}
 								onChange={(value) => (content = value)}
+								onHistoryChange={(state) => (textHistory = state)}
 								onReady={(ready) => (textEditorController = ready)}
 							/>
 						</div>
@@ -2033,6 +2145,8 @@
 								minorChordDisplaySuffix={data.user?.minorChordDisplaySuffix ??
 									defaultUserPreferences.minorChordDisplaySuffix}
 								onChange={(value) => (content = value)}
+								onHistoryChange={(state) => (assistantHistory = state)}
+								onHistoryReady={(actions) => (assistantHistoryActions = actions)}
 								onValidationChange={(issues) => {
 									assistantIssues = issues;
 									if (!issues.length) showAssistantErrors = false;

@@ -10,6 +10,6 @@ export const PATCH: RequestHandler = (event) =>
 
 export const DELETE: RequestHandler = (event) =>
 	api(event, async () => {
-		await deleteTemplate(requireUser(event), event.params.id);
-		return { ok: true };
+		const trashId = await deleteTemplate(requireUser(event), event.params.id);
+		return { ok: true, trashId };
 	});

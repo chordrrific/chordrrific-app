@@ -3,8 +3,10 @@ import { titleFromChordPro } from '#lib/core/song-title.js';
 import { cleanIds } from '#lib/core/validation.js';
 import { db } from './db.js';
 import { syncSongTags } from './catalog.js';
+import { temporarySongKind, temporarySongRetentionMs } from './temporary-trash.js';
 
 interface SongSnapshot {
+	undoUntil?: string;
 	createdAt: string;
 	updatedAt: string;
 	importedAt: string | null;
@@ -31,7 +33,27 @@ export async function pruneExpiredTrash(userId: string) {
 		select: { trashRetentionDays: true }
 	});
 	const before = new Date(Date.now() - user.trashRetentionDays * 86400000);
-	await db.trashItem.deleteMany({ where: { ownerId: userId, deletedAt: { lte: before } } });
+	await db.trashItem.deleteMany({
+		where: {
+			ownerId: userId,
+			OR: [
+				{
+					kind: temporarySongKind,
+					deletedAt: { lte: new Date(Date.now() - temporarySongRetentionMs) }
+				},
+				{ kind: { not: temporarySongKind }, deletedAt: { lte: before } }
+			]
+		}
+	});
+}
+
+export function pruneExpiredTemporaryTrash() {
+	return db.trashItem.deleteMany({
+		where: {
+			kind: temporarySongKind,
+			deletedAt: { lte: new Date(Date.now() - temporarySongRetentionMs) }
+		}
+	});
 }
 
 export async function pruneAllExpiredTrash() {
@@ -44,7 +66,10 @@ export async function pruneAllExpiredTrash() {
 
 export async function listTrash(userId: string) {
 	await pruneExpiredTrash(userId);
-	return db.trashItem.findMany({ where: { ownerId: userId }, orderBy: { deletedAt: 'desc' } });
+	return db.trashItem.findMany({
+		where: { ownerId: userId, kind: { not: temporarySongKind } },
+		orderBy: { deletedAt: 'desc' }
+	});
 }
 
 function appendTitleSuffix(content: string, suffix: string): string {
@@ -61,8 +86,10 @@ export async function restoreTrash(user: { id: string; isAdmin: boolean }, input
 		for (const id of ids) {
 			const item = await tx.trashItem.findFirst({ where: { id, ownerId: user.id } });
 			if (!item) error(404, 'Trash item not found');
-			if (item.kind === 'song') {
+			if (item.kind === 'song' || item.kind === temporarySongKind) {
 				const snapshot = item.snapshot as unknown as SongSnapshot;
+				if (item.kind === temporarySongKind && !(Date.parse(snapshot.undoUntil ?? '') > Date.now()))
+					error(404, 'Trash item not found');
 				const song = await tx.song.create({
 					data: {
 						ownerId: user.id,

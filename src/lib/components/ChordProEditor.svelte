@@ -26,6 +26,7 @@
 		chordPreviewMinorChordDisplaySuffix = 'm',
 		interactionMode = 'text',
 		onInteractionModeChange,
+		onHistoryChange,
 		onTokenDrag,
 		getTrashZone,
 		onReady,
@@ -45,6 +46,7 @@
 		chordPreviewMinorChordDisplaySuffix?: MinorChordDisplaySuffix;
 		interactionMode?: AssistantTextInteractionMode;
 		onInteractionModeChange?: (mode: AssistantTextInteractionMode) => void;
+		onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
 		onTokenDrag?: (state: AssistantTokenDragState | null) => void;
 		getTrashZone?: () => HTMLElement | undefined;
 		onReady?: (controller: ChordProEditorController | null) => void;
@@ -78,6 +80,7 @@
 						},
 						interactionMode,
 						onInteractionModeChange,
+						onHistoryChange,
 						onTokenDrag,
 						getTrashZone
 					});

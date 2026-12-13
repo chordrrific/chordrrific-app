@@ -5,6 +5,7 @@
 	import Icon from './Icon.svelte';
 	import TextZoomPopover from './TextZoomPopover.svelte';
 	import SongTextEditor from './SongTextEditor.svelte';
+	import EditorHistoryButtons from './EditorHistoryButtons.svelte';
 	import TextEditorModeSwitch from './TextEditorModeSwitch.svelte';
 	import { formatAssistantTextFragment } from '#lib/client/assistant-song.js';
 	import type {
@@ -42,6 +43,7 @@
 	}
 	let text = $state(initialText());
 	let controller = $state.raw<ChordProEditorController | null>(null);
+	let history = $state({ canUndo: false, canRedo: false });
 	let mode = $state<AssistantTextInteractionMode>('text');
 	let zoomOpen = $state(false);
 	let pendingExit = $state(false);
@@ -88,18 +90,26 @@
 	>
 		<div class="fragment-editor-heading">
 			<TextEditorModeSwitch {mode} onChange={chooseMode} />
-			<div class="viewer-menu-control fragment-zoom-control">
-				<button
-					type="button"
-					class="viewer-control-button"
-					aria-label={`${t($locale, 'zoom')}: ${zoom}%`}
-					title={`${t($locale, 'zoom')}: ${zoom}%`}
-					aria-expanded={zoomOpen}
-					onclick={() => (zoomOpen = !zoomOpen)}
-				>
-					<Icon name="search" size={20} />
-				</button>
-				{#if zoomOpen}<TextZoomPopover value={zoom} onChange={onZoomChange} />{/if}
+			<div class="fragment-editor-heading-actions">
+				<EditorHistoryButtons
+					canUndo={history.canUndo}
+					canRedo={history.canRedo}
+					onUndo={() => controller?.undo()}
+					onRedo={() => controller?.redo()}
+				/>
+				<div class="viewer-menu-control fragment-zoom-control">
+					<button
+						type="button"
+						class="viewer-control-button"
+						aria-label={`${t($locale, 'zoom')}: ${zoom}%`}
+						title={`${t($locale, 'zoom')}: ${zoom}%`}
+						aria-expanded={zoomOpen}
+						onclick={() => (zoomOpen = !zoomOpen)}
+					>
+						<Icon name="search" size={20} />
+					</button>
+					{#if zoomOpen}<TextZoomPopover value={zoom} onChange={onZoomChange} />{/if}
+				</div>
 			</div>
 		</div>
 		<SongTextEditor
@@ -114,6 +124,7 @@
 			{zoom}
 			bind:mode
 			autoFocus
+			onHistoryChange={(state) => (history = state)}
 			onReady={(ready) => (controller = ready)}
 		/>
 		{#if formatError}<p class="error" role="alert">{formatError}</p>{/if}
@@ -153,6 +164,11 @@
 		justify-content: space-between;
 		align-items: center;
 		flex: none;
+	}
+	.fragment-editor-heading-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
 	}
 	.fragment-editor-dialog :global(.song-text-editor-shared) {
 		flex: 1;

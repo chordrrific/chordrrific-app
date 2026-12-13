@@ -9,6 +9,10 @@ export interface AppNotification {
 	body: string;
 	readAt: string | null;
 	createdAt: string;
+	action?: { label: string; run: () => Promise<void> };
+	onDismiss?: () => Promise<void>;
+	durationMs?: number;
+	expiresAt?: number;
 }
 
 export const notifications = writable<AppNotification[]>([]);
@@ -43,20 +47,55 @@ export async function initializeNotifications(userId: string | null): Promise<vo
 	}
 }
 
-export function dismissToast(id: string): void {
-	toasts.update((current) => current.filter((item) => item.id !== id));
+function finalizeDismissal(entry: AppNotification, restored: boolean): void {
+	if (!restored && entry.onDismiss)
+		void entry
+			.onDismiss()
+			.catch((cause: unknown) => console.error('Temporary deletion cleanup failed', cause));
+}
+
+export function dismissToast(id: string, restored = false): void {
+	let dismissed: AppNotification | undefined;
+	toasts.update((current) => {
+		dismissed = current.find((item) => item.id === id);
+		return current.filter((item) => item.id !== id);
+	});
+	holdToast(id);
+	if (dismissed) finalizeDismissal(dismissed, restored);
+}
+
+export function holdToast(id: string): void {
 	const timer = timers.get(id);
 	if (timer) clearTimeout(timer);
 	timers.delete(id);
 }
 
+export function resumeToast(entry: AppNotification): void {
+	const remaining = (entry.expiresAt ?? Date.now()) - Date.now();
+	if (remaining <= 0) {
+		dismissToast(entry.id);
+		return;
+	}
+	holdToast(entry.id);
+	timers.set(
+		entry.id,
+		setTimeout(() => dismissToast(entry.id), remaining)
+	);
+}
+
 function showToast(entry: AppNotification): void {
-	toasts.update((current) => [entry, ...current].slice(0, 4));
 	if (entry.kind !== 'error')
-		timers.set(
-			entry.id,
-			setTimeout(() => dismissToast(entry.id), 6000)
-		);
+		entry.expiresAt = Date.now() + (entry.durationMs ?? (entry.action ? 10_000 : 6000));
+	let evicted: AppNotification[] = [];
+	toasts.update((current) => {
+		const next = [entry, ...current];
+		evicted = next.slice(4);
+		return next.slice(0, 4);
+	});
+	for (const removed of evicted) {
+		holdToast(removed.id);
+	}
+	if (entry.kind !== 'error') resumeToast(entry);
 }
 
 export function notifyTransient(kind: NotificationKind, title: string, body = ''): void {
@@ -67,6 +106,24 @@ export function notifyTransient(kind: NotificationKind, title: string, body = ''
 		body,
 		readAt: null,
 		createdAt: new Date().toISOString()
+	});
+}
+
+export function notifyUndoable(
+	title: string,
+	label: string,
+	run: () => Promise<void>,
+	options: { onDismiss?: () => Promise<void>; durationMs?: number } = {}
+): void {
+	showToast({
+		id: localNotificationId(),
+		kind: 'success',
+		title,
+		body: '',
+		readAt: null,
+		createdAt: new Date().toISOString(),
+		action: { label, run },
+		...options
 	});
 }
 

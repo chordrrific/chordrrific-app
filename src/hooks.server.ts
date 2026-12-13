@@ -1,11 +1,16 @@
 import { error } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { readSession } from '#lib/server/auth.js';
-import { pruneAllExpiredTrash, pruneExpiredTrash } from '#lib/server/trash.js';
+import {
+	pruneAllExpiredTrash,
+	pruneExpiredTemporaryTrash,
+	pruneExpiredTrash
+} from '#lib/server/trash.js';
 
 const lastTrashPrune = new Map<string, number>();
 const trashTimerState = globalThis as typeof globalThis & {
 	chordrrificTrashTimer?: ReturnType<typeof setInterval>;
+	chordrrificTemporaryTrashTimer?: ReturnType<typeof setInterval>;
 };
 if (!trashTimerState.chordrrificTrashTimer) {
 	trashTimerState.chordrrificTrashTimer = setInterval(
@@ -17,6 +22,14 @@ if (!trashTimerState.chordrrificTrashTimer) {
 		60 * 60 * 1000
 	);
 	trashTimerState.chordrrificTrashTimer.unref();
+}
+if (!trashTimerState.chordrrificTemporaryTrashTimer) {
+	trashTimerState.chordrrificTemporaryTrashTimer = setInterval(() => {
+		void pruneExpiredTemporaryTrash().catch((cause: unknown) =>
+			console.error('Temporary trash cleanup failed', cause)
+		);
+	}, 30_000);
+	trashTimerState.chordrrificTemporaryTrashTimer.unref();
 }
 
 export const handle: Handle = async ({ event, resolve }) => {

@@ -9,6 +9,6 @@ export const PATCH: RequestHandler = (event) =>
 	api(event, async () => updateSong(requireUser(event).id, event.params.id, await readBody(event)));
 export const DELETE: RequestHandler = (event) =>
 	api(event, async () => {
-		await deleteSong(requireUser(event).id, event.params.id);
-		return { ok: true };
+		const trashId = await deleteSong(requireUser(event).id, event.params.id);
+		return { ok: true, trashId };
 	});

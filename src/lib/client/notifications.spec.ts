@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { notifications, notifyTransient, toasts } from './notifications.js';
+import {
+	dismissToast,
+	notifications,
+	notifyTransient,
+	notifyUndoable,
+	toasts
+} from './notifications.js';
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -30,5 +36,22 @@ describe('transient notifications', () => {
 		expect(ids).toHaveLength(2);
 		expect(ids[0]).not.toBe(ids[1]);
 		expect(ids.every((id) => id.startsWith('local-'))).toBe(true);
+	});
+
+	it('finalizes a temporary deletion when the undo toast expires but not after restoration', async () => {
+		vi.useFakeTimers();
+		const finalize = vi.fn(async () => {});
+		notifyUndoable('Deleted', 'Undo', async () => {}, {
+			onDismiss: finalize,
+			durationMs: 1000
+		});
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(get(toasts)).toEqual([]);
+		expect(finalize).toHaveBeenCalledOnce();
+		notifyUndoable('Deleted again', 'Undo', async () => {}, { onDismiss: finalize });
+		const id = get(toasts)[0].id;
+		dismissToast(id, true);
+		await vi.runAllTicks();
+		expect(finalize).toHaveBeenCalledOnce();
 	});
 });

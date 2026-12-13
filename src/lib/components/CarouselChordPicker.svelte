@@ -79,8 +79,8 @@
 	);
 	let pages = $derived(
 		$locale === 'es'
-			? ['Nota', 'Calidad', 'Extensión', ...(bassEnabled ? ['Bajo'] : [])]
-			: ['Note', 'Quality', 'Extension', ...(bassEnabled ? ['Bass'] : [])]
+			? ['Raíz', 'Calidad', 'Extensión', ...(bassEnabled ? ['Bajo'] : [])]
+			: ['Root', 'Quality', 'Extension', ...(bassEnabled ? ['Bass'] : [])]
 	);
 
 	function goTo(index: number) {

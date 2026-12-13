@@ -26,6 +26,7 @@
 		zoom = 100,
 		mode = $bindable('text'),
 		onReady,
+		onHistoryChange,
 		initialCursor,
 		initialScrollTop = 0,
 		onScroll,
@@ -42,6 +43,7 @@
 		zoom?: number;
 		mode?: AssistantTextInteractionMode;
 		onReady?: (controller: ChordProEditorController | null) => void;
+		onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
 		initialCursor?: number;
 		initialScrollTop?: number;
 		onScroll?: (scrollTop: number) => void;
@@ -210,6 +212,7 @@
 			chordPreviewMinorChordDisplaySuffix={minorChordDisplaySuffix}
 			interactionMode={mode}
 			onInteractionModeChange={(next) => (mode = next)}
+			{onHistoryChange}
 			onTokenDrag={(state) => (drag = state)}
 			getTrashZone={() => trashZone}
 			{onChange}
@@ -311,6 +314,10 @@
 	.song-text-tools button:hover {
 		color: var(--accent);
 		background: var(--soft);
+	}
+	.song-text-tools button:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
 	}
 	.cursor-tools svg {
 		width: 1.25rem;
@@ -435,6 +442,7 @@
 	@media (max-width: 600px) {
 		.song-text-tools {
 			gap: 0.1rem;
+			flex-wrap: wrap;
 		}
 		.song-text-tools button {
 			width: clamp(1.95rem, 12vw, 2.5rem);

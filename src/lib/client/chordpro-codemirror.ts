@@ -5,6 +5,7 @@ import {
 	type Completion,
 	type CompletionContext
 } from '@codemirror/autocomplete';
+import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { Compartment, EditorState, StateEffect, Prec } from '@codemirror/state';
 import {
 	Decoration,
@@ -13,6 +14,7 @@ import {
 	ViewPlugin,
 	gutter,
 	keymap,
+	type Command,
 	type DecorationSet,
 	type ViewUpdate
 } from '@codemirror/view';
@@ -69,6 +71,8 @@ export interface AssistantTokenDragState {
 }
 
 export interface ChordProEditorController {
+	undo(): void;
+	redo(): void;
 	setValue(value: string): void;
 	setLabel(label: string): void;
 	setChordCompletionConfig(config: ChordCompletionConfig): void;
@@ -91,6 +95,7 @@ export interface ChordProEditorController {
 }
 
 export interface ChordProEditorOptions {
+	onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
 	initialCursor?: number;
 	autoFocus?: boolean;
 	fragment?: boolean;
@@ -585,6 +590,36 @@ export function createChordProEditor(
 		return true;
 	}
 
+	function runHistory(view: EditorView, action: Command): boolean {
+		const inSelectionMode = interactionMode === 'select';
+		if (inSelectionMode)
+			view.dispatch({
+				effects: interactionCompartment.reconfigure([
+					EditorView.editable.of(false),
+					EditorState.readOnly.of(false)
+				])
+			});
+		let changed: boolean;
+		try {
+			changed = action(view);
+		} finally {
+			if (inSelectionMode)
+				view.dispatch({
+					effects: interactionCompartment.reconfigure([
+						EditorView.editable.of(false),
+						EditorState.readOnly.of(true)
+					])
+				});
+		}
+		if (changed) {
+			selectedLines.clear();
+			view.dispatch({ effects: selectedLinesChanged.of(undefined) });
+			drawAssistantCaret();
+			view.focus();
+		}
+		return true;
+	}
+
 	const view = new EditorView({
 		state: EditorState.create({
 			doc: initialValue,
@@ -617,6 +652,9 @@ export function createChordProEditor(
 				]),
 				Prec.highest(
 					keymap.of([
+						{ key: 'Mod-z', run: (view) => runHistory(view, undo) },
+						{ key: 'Mod-Shift-z', run: (view) => runHistory(view, redo) },
+						{ key: 'Mod-y', run: (view) => runHistory(view, redo) },
 						{
 							key: 'ArrowUp',
 							run: (view) => moveLineSelection(view, -1) || moveTokenSelection(view, -1, 'line')
@@ -669,6 +707,10 @@ export function createChordProEditor(
 				assistantTokenHighlight,
 				chordProWrapIndicators,
 				EditorView.updateListener.of((update) => {
+					options.onHistoryChange?.({
+						canUndo: undoDepth(update.state) > 0,
+						canRedo: redoDepth(update.state) > 0
+					});
 					if (update.docChanged) {
 						if (pendingTab)
 							pendingTab = {
@@ -1077,6 +1119,12 @@ export function createChordProEditor(
 	}
 
 	return {
+		undo() {
+			runHistory(view, undo);
+		},
+		redo() {
+			runHistory(view, redo);
+		},
 		setValue(value) {
 			if (view.state.doc.toString() !== value) {
 				view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });

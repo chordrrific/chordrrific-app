@@ -6,6 +6,7 @@ import { stripTransferMetadata, utcSeconds } from '#lib/core/song-transfer-metad
 import { cleanSongViewerPins } from '#lib/core/viewer-preferences.js';
 import type { Prisma } from './generated/prisma/client';
 import { db } from './db';
+import { temporarySongKind, temporarySongRetentionMs } from './temporary-trash.js';
 
 export async function syncSongTags(
 	tx: Prisma.TransactionClient,
@@ -125,21 +126,28 @@ export async function updateSong(ownerId: string, id: string, input: Record<stri
 	});
 }
 
-export async function deleteSong(ownerId: string, id: string) {
-	const song = await getSong(ownerId, id);
+export async function deleteSongs(ownerId: string, input: unknown) {
+	const ids = cleanIds(input, 'songs');
+	if (!ids.length) return { trashIds: [], temporaryUndoUntil: null };
+	const songs = await Promise.all(ids.map((id) => getSong(ownerId, id)));
 	const user = await db.user.findUniqueOrThrow({
 		where: { id: ownerId },
 		select: { useTrash: true }
 	});
-	await db.$transaction(async (tx) => {
-		if (user.useTrash)
-			await tx.trashItem.create({
+	const temporaryUndoUntil = user.useTrash
+		? null
+		: new Date(Date.now() + temporarySongRetentionMs).toISOString();
+	const trashIds = await db.$transaction(async (tx) => {
+		const savedIds: string[] = [];
+		for (const song of songs) {
+			const item = await tx.trashItem.create({
 				data: {
 					ownerId,
-					kind: 'song',
+					kind: user.useTrash ? 'song' : temporarySongKind,
 					title: song.title,
 					content: song.content,
 					snapshot: {
+						...(temporaryUndoUntil ? { undoUntil: temporaryUndoUntil } : {}),
 						createdAt: song.createdAt.toISOString(),
 						updatedAt: song.updatedAt.toISOString(),
 						importedAt: song.importedAt?.toISOString() ?? null,
@@ -159,26 +167,35 @@ export async function deleteSong(ownerId: string, id: string) {
 					}
 				}
 			});
-		await tx.song.delete({ where: { id } });
-		if (song.tags.length) {
-			await tx.tag.deleteMany({
-				where: {
-					ownerId,
-					id: { in: song.tags.map((link) => link.tagId) },
-					songs: { none: {} }
-				}
-			});
+			savedIds.push(item.id);
+			await tx.song.delete({ where: { id: song.id } });
+			if (song.tags.length) {
+				await tx.tag.deleteMany({
+					where: {
+						ownerId,
+						id: { in: song.tags.map((link) => link.tagId) },
+						songs: { none: {} }
+					}
+				});
+			}
+			if (song.collections.length) {
+				await tx.collection.deleteMany({
+					where: {
+						ownerId,
+						id: { in: song.collections.map((link) => link.collectionId) },
+						songs: { none: {} }
+					}
+				});
+			}
 		}
-		if (song.collections.length) {
-			await tx.collection.deleteMany({
-				where: {
-					ownerId,
-					id: { in: song.collections.map((link) => link.collectionId) },
-					songs: { none: {} }
-				}
-			});
-		}
+		return savedIds;
 	});
+	return { trashIds, temporaryUndoUntil };
+}
+
+export async function deleteSong(ownerId: string, id: string) {
+	const result = await deleteSongs(ownerId, [id]);
+	return result.trashIds[0] ?? null;
 }
 
 export function listCollections(ownerId: string) {

@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types';
 import { requireUser } from '#lib/server/auth.js';
 import { api, readBody } from '#lib/server/http.js';
-import { createSong, listSongs } from '#lib/server/catalog.js';
+import { createSong, deleteSongs, listSongs } from '#lib/server/catalog.js';
 
 export const GET: RequestHandler = (event) =>
 	api(event, async () => {
@@ -23,3 +23,6 @@ export const POST: RequestHandler = (event) =>
 		},
 		201
 	);
+
+export const DELETE: RequestHandler = (event) =>
+	api(event, async () => deleteSongs(requireUser(event).id, (await readBody(event)).items));
