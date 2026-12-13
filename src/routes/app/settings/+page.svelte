@@ -57,7 +57,7 @@
 		try {
 			await request('/api/auth/password', 'POST', { currentPassword, newPassword });
 			await refreshAll();
-			await goto(resolve('/login'));
+			await goto(resolve('/login'), { replace: true });
 		} catch (cause) {
 			message = authError(cause, $locale, 'error');
 		}
@@ -76,7 +76,7 @@
 		try {
 			await request('/api/account', 'DELETE');
 			await refreshAll();
-			await goto(resolve('/login'));
+			await goto(resolve('/login'), { replace: true });
 		} catch (cause) {
 			deleting = false;
 			accountFailed = true;

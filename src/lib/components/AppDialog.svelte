@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { locale, t } from '#lib/client/i18n.js';
 	import Icon from './Icon.svelte';
+	import { appBackDialog } from '#lib/client/app-back.js';
 	let {
 		title,
 		onClose,
@@ -40,6 +41,7 @@
 	class:full-screen-mobile={fullScreenMobile}
 	data-dialog-layer
 	use:openDialog
+	use:appBackDialog={onClose}
 	aria-label={title}
 	oncancel={(event) => {
 		event.preventDefault();

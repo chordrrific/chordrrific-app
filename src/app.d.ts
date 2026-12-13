@@ -16,7 +16,9 @@ declare global {
 				| null;
 		}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			__chordrrificAppBack?: boolean;
+		}
 		// interface Platform {}
 	}
 }

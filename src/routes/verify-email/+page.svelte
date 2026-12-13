@@ -30,7 +30,7 @@
 			success = true;
 			message = t($locale, 'emailVerified');
 			await refreshAll();
-			await goto(resolve('/app'));
+			await goto(resolve('/app'), { replace: true });
 		} catch (cause) {
 			if (!success) message = authError(cause, $locale, 'invalidAuthLink');
 		} finally {

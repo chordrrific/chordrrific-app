@@ -44,7 +44,7 @@
 				message = t($locale, 'verificationSent');
 			} else {
 				await refreshAll();
-				await goto(resolve('/app'));
+				await goto(resolve('/app'), { replace: true });
 			}
 		} catch (cause) {
 			failed = true;

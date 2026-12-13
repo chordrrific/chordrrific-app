@@ -4,6 +4,7 @@
 	import { ApiError, request } from '#lib/client/api.js';
 	import { collectionSongIds, shiftSelectedSongs, withSongOrder } from '#lib/client/catalog.js';
 	import { catalogRevision } from '#lib/client/catalog-state.js';
+	import { registerAppBackHandler } from '#lib/client/app-back.js';
 	import {
 		createSongSearch,
 		contextualLibraryFacets,
@@ -112,6 +113,7 @@
 	let templateId = $state<string | null>(null);
 	let templateScope = $state<'global' | 'user'>('user');
 	let modalMode = $state<'view' | 'edit'>('view');
+	let editorReturn = $state<'close' | 'view'>('close');
 	let viewerNotation = $state<Notation | null>(null);
 	let content = $state('');
 	let textEditorController = $state.raw<ChordProEditorController | null>(null);
@@ -419,6 +421,7 @@
 		sessionStorage.removeItem('chordrrific-select-import-songId');
 	}
 	onMount(() => {
+		const unregisterBack = registerAppBackHandler(handleLibraryBack);
 		initEditorZoom();
 		assistantMetadataOpen = localStorage.getItem(assistantMetadataStorageKey) !== 'false';
 		assistantBodyOpen = localStorage.getItem(assistantBodyStorageKey) !== 'false';
@@ -436,6 +439,7 @@
 		}
 		const unsubscribe = catalogRevision.subscribe(() => void loadCatalog());
 		return () => {
+			unregisterBack();
 			unsubscribe();
 			cancelDrag();
 			if (pendingLibraryIndexFrame !== null) cancelAnimationFrame(pendingLibraryIndexFrame);
@@ -570,7 +574,11 @@
 		assistantIssues = [];
 		showAssistantErrors = false;
 	}
-	function openSong(song: Song, mode: 'view' | 'edit' = 'view') {
+	function openSong(
+		song: Song,
+		mode: 'view' | 'edit' = 'view',
+		returnTo: 'close' | 'view' = 'close'
+	) {
 		resetEditorViewState();
 		viewerNotation = null;
 		editorMode = 'assistant';
@@ -583,6 +591,7 @@
 		modalId = song.id;
 		creating = false;
 		modalMode = mode;
+		editorReturn = returnTo;
 		content = song.content;
 		savedContent = song.content;
 		modalOpen = true;
@@ -625,6 +634,7 @@
 		modalId = null;
 		creating = true;
 		modalMode = 'edit';
+		editorReturn = 'close';
 		content = template?.content ?? newSongDraft.text;
 		savedContent = content;
 		modalOpen = true;
@@ -644,6 +654,7 @@
 		modalId = null;
 		creating = true;
 		modalMode = 'edit';
+		editorReturn = 'close';
 		content = template?.content ?? newSongDraft.text;
 		savedContent = content;
 		modalOpen = true;
@@ -706,6 +717,7 @@
 	}
 	function forceCloseSong() {
 		modalOpen = false;
+		editorReturn = 'close';
 		positionMenuOpen = false;
 		editorZoomOpen = false;
 		shareMenu = null;
@@ -736,6 +748,12 @@
 		}
 		finishLeavingEditor(action);
 	}
+	function currentEditorExitAction(): 'close' | 'view' {
+		return creating ? 'close' : editorReturn;
+	}
+	function leaveCurrentEditor() {
+		requestLeaveEditor(currentEditorExitAction());
+	}
 	function stayInEditor() {
 		if (busy) return;
 		pendingSongId = null;
@@ -746,7 +764,7 @@
 		const target = pendingSongId;
 		if (target) {
 			const song = songs.find((item) => item.id === target);
-			if (song) openSong(song, 'edit');
+			if (song) openSong(song, 'edit', editorReturn);
 			else stayInEditor();
 			return;
 		}
@@ -765,6 +783,7 @@
 			content = modalSong?.content ?? '';
 			savedContent = content;
 			modalMode = 'edit';
+			editorReturn = 'view';
 		}
 	}
 	function goToSong(song: Song) {
@@ -774,7 +793,60 @@
 			pendingSongId = song.id;
 			return;
 		}
-		openSong(song, modalMode);
+		openSong(song, modalMode, editorReturn);
+	}
+	function handleLibraryBack(): boolean {
+		if (drag) {
+			cancelDrag();
+			return true;
+		}
+		if (busy) return true;
+		if (classificationOpen) {
+			classificationOpen = false;
+			return true;
+		}
+		if (editorZoomOpen) {
+			editorZoomOpen = false;
+			return true;
+		}
+		if (positionMenuOpen) {
+			positionMenuOpen = false;
+			return true;
+		}
+		if (shareMenu) {
+			shareMenu = null;
+			return true;
+		}
+		if (libraryIndexOpen) {
+			libraryIndexOpen = false;
+			return true;
+		}
+		if (sortMenuOpen) {
+			sortMenuOpen = false;
+			return true;
+		}
+		if (templatePickerOpen) {
+			closeTemplatePicker();
+			return true;
+		}
+		if (modalOpen) {
+			if (modalMode === 'edit') leaveCurrentEditor();
+			else forceCloseSong();
+			return true;
+		}
+		if (sidebarOpen) {
+			sidebarOpen = false;
+			return true;
+		}
+		if (selectedIds.length) {
+			selectedIds = [];
+			return true;
+		}
+		if (hasActiveFilters || trashMode) {
+			clearAllFilters();
+			return true;
+		}
+		return false;
 	}
 	function dialogLayerOpen() {
 		return document.querySelector('[data-dialog-layer]') !== null;
@@ -845,9 +917,10 @@
 				if (!busy) pendingSongId = null;
 			} else if (classificationOpen) {
 				if (!busy) classificationOpen = false;
-			} else if (modalOpen)
-				requestLeaveEditor(modalMode === 'edit' && !creating ? 'view' : 'close');
-			else if (templatePickerOpen) templatePickerOpen = false;
+			} else if (modalOpen) {
+				if (modalMode === 'edit') leaveCurrentEditor();
+				else forceCloseSong();
+			} else if (templatePickerOpen) templatePickerOpen = false;
 			else if (sortMenuOpen) sortMenuOpen = false;
 			else sidebarOpen = false;
 			return;
@@ -1190,7 +1263,7 @@
 		if ((!target && !exit) || busy || !(await persistSong())) return;
 		if (target) {
 			const song = songs.find((item) => item.id === target);
-			if (song) openSong(song, 'edit');
+			if (song) openSong(song, 'edit', editorReturn);
 			else stayInEditor();
 		} else if (exit) finishLeavingEditor(exit);
 	}
@@ -2012,7 +2085,7 @@
 						<Icon name="trash" />
 					</button>{/if}<button
 					class="icon-button"
-					onclick={() => requestLeaveEditor('close')}
+					onclick={() => (modalMode === 'edit' ? leaveCurrentEditor() : forceCloseSong())}
 					aria-label={t($locale, 'close')}
 				>
 					<Icon name="close" />
@@ -2026,7 +2099,7 @@
 					use:keyboardShortcuts={{
 						onCancel: () => {
 							if (editorZoomOpen) editorZoomOpen = false;
-							else requestLeaveEditor(creating ? 'close' : 'view');
+							else leaveCurrentEditor();
 						}
 					}}
 				>
@@ -2162,7 +2235,7 @@
 								{t($locale, 'formatSong')}
 							</button>{/if}
 						<div class="actions dialog-actions-main">
-							<button type="button" onclick={() => requestLeaveEditor(creating ? 'close' : 'view')}>
+							<button type="button" onclick={leaveCurrentEditor}>
 								{t($locale, 'cancel')}
 							</button>
 							<button class="primary" disabled={busy}>{t($locale, 'save')}</button>

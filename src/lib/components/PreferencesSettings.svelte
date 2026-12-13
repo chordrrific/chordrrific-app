@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto, refreshAll } from '$app/navigation';
+	import { registerAppBackHandler } from '#lib/client/app-back.js';
 	import { request } from '#lib/client/api.js';
 	import { bisTemplateHelp } from '#lib/client/bis-template-help.js';
 	import { confirmAction } from '#lib/client/confirmation.js';
@@ -229,12 +230,26 @@
 	let activeBlock = $state<Block>('profile');
 	let styleTheme = $state<ViewerTheme>('light');
 	onMount(() => {
+		const unregisterBack = registerAppBackHandler(() => {
+			if (openSelect) {
+				const select = openSelect;
+				openSelect = null;
+				document.getElementById(`preference-${select}-trigger`)?.focus();
+				return true;
+			}
+			if (!mobileMenuOpen) return false;
+			mobileMenuOpen = false;
+			return true;
+		});
 		const root = document.documentElement;
 		const syncTheme = () => (styleTheme = root.dataset.theme === 'dark' ? 'dark' : 'light');
 		syncTheme();
 		const observer = new MutationObserver(syncTheme);
 		observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-		return () => observer.disconnect();
+		return () => {
+			unregisterBack();
+			observer.disconnect();
+		};
 	});
 	function updateTextStyle(key: ViewerStyleKey, value: ViewerTextStyle) {
 		const otherTheme: ViewerTheme = styleTheme === 'light' ? 'dark' : 'light';

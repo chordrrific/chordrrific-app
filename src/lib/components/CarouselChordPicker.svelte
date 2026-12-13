@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { locale } from '#lib/client/i18n.js';
+	import { appBackDialog } from '#lib/client/app-back.js';
 	import {
 		carouselChord,
 		isCarouselNoteAvailable,
@@ -206,6 +207,7 @@
 	class="carousel-backdrop"
 	data-dialog-layer
 	use:openDialog
+	use:appBackDialog={onCancel}
 	aria-label={$locale === 'es' ? 'Seleccionar acorde' : 'Choose chord'}
 	oncancel={(event) => {
 		event.preventDefault();

@@ -27,7 +27,7 @@
 			passwordConfirmation = '';
 			message = t($locale, 'passwordReset');
 			await refreshAll();
-			await goto(resolve('/app'));
+			await goto(resolve('/app'), { replace: true });
 		} catch (cause) {
 			if (!success) message = authError(cause, $locale, 'invalidAuthLink');
 		} finally {

@@ -165,7 +165,7 @@
 			);
 			if (user.id === data.user?.id) {
 				await refreshAll();
-				await goto(resolve('/login'));
+				await goto(resolve('/login'), { replace: true });
 				return;
 			}
 			await load();

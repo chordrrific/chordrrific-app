@@ -13,6 +13,7 @@
 		ChordProEditorController
 	} from '#lib/client/chordpro-codemirror.js';
 	import { locale, t } from '#lib/client/i18n.js';
+	import { registerAppBackHandler } from '#lib/client/app-back.js';
 	import type { Notation } from '#lib/core/viewer-preferences.js';
 	import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 	let {
@@ -46,6 +47,13 @@
 	let history = $state({ canUndo: false, canRedo: false });
 	let mode = $state<AssistantTextInteractionMode>('text');
 	let zoomOpen = $state(false);
+	$effect(() => {
+		if (!zoomOpen) return;
+		return registerAppBackHandler(() => {
+			zoomOpen = false;
+			return true;
+		}, 100);
+	});
 	let pendingExit = $state(false);
 	let formatError = $state('');
 	function requestClose() {

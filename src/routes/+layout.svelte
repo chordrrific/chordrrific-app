@@ -8,7 +8,9 @@
 	import NotificationCenter from '#lib/components/NotificationCenter.svelte';
 	import ToastStack from '#lib/components/ToastStack.svelte';
 	import ConfirmationDialog from '#lib/components/ConfirmationDialog.svelte';
+	import AppBackNavigation from '#lib/components/AppBackNavigation.svelte';
 	import { confirmation, resolveConfirmation } from '#lib/client/confirmation.js';
+	import { registerAppBackHandler } from '#lib/client/app-back.js';
 	import { initializeNotifications } from '#lib/client/notifications.js';
 	import { refreshCatalog } from '#lib/client/catalog-state.js';
 	import { chordProFileAccept } from '#lib/client/song-import.js';
@@ -25,12 +27,19 @@
 	let importCheckId = 0;
 	let importInput: HTMLInputElement;
 	onMount(() => {
+		const unregisterBack = registerAppBackHandler(() => {
+			if (!openMenu) return false;
+			openMenu = null;
+			return true;
+		}, 10);
 		initLocale();
 		dark = localStorage.getItem('chordrrific-theme') === 'dark';
 		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 		window.addEventListener('chordrrific-providers-changed', refreshImportFileAccept);
-		return () =>
+		return () => {
+			unregisterBack();
 			window.removeEventListener('chordrrific-providers-changed', refreshImportFileAccept);
+		};
 	});
 	$effect(() => {
 		if (data.user?.id) void refreshImportFileAccept();
@@ -121,10 +130,11 @@
 		await request('/api/auth/logout', 'POST');
 		await initializeNotifications(null);
 		await refreshAll();
-		await goto(resolve('/login'));
+		await goto(resolve('/login'), { replace: true });
 	}
 </script>
 
+{#if data.user}<AppBackNavigation />{/if}
 <svelte:window onpointerdown={outsideMenu} onkeydown={closeMenuOnEscape} />
 <header class="site-header">
 	<a class="brand" href={resolve(data.user ? '/app' : '/login')}>

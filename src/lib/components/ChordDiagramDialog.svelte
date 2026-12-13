@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ChordDiagramShape } from '#lib/client/chord-diagram-types.js';
+	import { appBackDialog } from '#lib/client/app-back.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import ChordDiagram from './ChordDiagram.svelte';
 	import Icon from './Icon.svelte';
@@ -54,6 +55,7 @@
 	class="chord-diagram-dialog"
 	data-dialog-layer
 	use:openDialog
+	use:appBackDialog={onClose}
 	aria-label={`${t($locale, 'chordDiagram')}: ${label}`}
 	onpointerdown={startSwipe}
 	onpointerup={endSwipe}

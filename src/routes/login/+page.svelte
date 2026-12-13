@@ -20,7 +20,7 @@
 		try {
 			await request('/api/auth/login', 'POST', { email, password, locale: $locale });
 			await refreshAll();
-			await goto(resolve('/app'));
+			await goto(resolve('/app'), { replace: true });
 		} catch (cause) {
 			message = authError(cause, $locale, 'loginFailed');
 		} finally {
@@ -40,7 +40,7 @@
 				message = t($locale, 'verificationSent');
 			} else {
 				await refreshAll();
-				await goto(resolve('/app'));
+				await goto(resolve('/app'), { replace: true });
 			}
 		} catch (cause) {
 			message = authError(cause, $locale, 'loginFailed');

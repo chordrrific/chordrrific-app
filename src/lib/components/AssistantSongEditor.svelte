@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { registerAppBackHandler } from '#lib/client/app-back.js';
 	import {
 		assistantId,
 		assistantLabelKind,
@@ -98,11 +99,25 @@
 	let scrollFrame: number | null = null;
 	let editorViewport: HTMLDivElement;
 	onMount(() => {
+		const unregisterBack = registerAppBackHandler(() => {
+			if (pointerDrag || dragging) {
+				cancelPointerDrag();
+				return true;
+			}
+			if (typeMenu) {
+				typeMenu = null;
+				return true;
+			}
+			if (!addMenu) return false;
+			addMenu = null;
+			return true;
+		}, 20);
 		editorViewport.scrollTop = initialScrollTop;
 		onValidationChange?.(validateAssistantSong(song));
 		onHistoryReady?.({ undo, redo });
 		updateHistoryButtons();
 		return () => {
+			unregisterBack();
 			if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
 			onHistoryReady?.(null);
 		};

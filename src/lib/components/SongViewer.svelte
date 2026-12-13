@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { registerAppBackHandler } from '#lib/client/app-back.js';
 	import { preventChordOverlap } from '#lib/client/chord-layout.js';
 	import { chordDiagramShapes, type ChordDiagramInstrument } from '#lib/client/chord-diagrams.js';
 	import type { ChordDiagramShape } from '#lib/client/chord-diagram-types.js';
@@ -123,6 +124,11 @@
 	} as const;
 
 	onMount(() => {
+		const unregisterBack = registerAppBackHandler(() => {
+			if (!openMenu) return false;
+			openMenu = null;
+			return true;
+		}, 20);
 		initViewerZoom();
 		chorusDisplay = song.pinnedChorusMode ?? preferences.defaultChorusMode;
 		chordsMode = song.pinnedChordsMode ?? preferences.defaultChordsMode;
@@ -137,6 +143,7 @@
 				loadError = cause instanceof Error ? cause.message : String(cause);
 			});
 		return () => {
+			unregisterBack();
 			if (pendingChorusFrame !== null) cancelAnimationFrame(pendingChorusFrame);
 		};
 	});
