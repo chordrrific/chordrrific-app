@@ -137,6 +137,7 @@
 	/>
 	<div
 		class="song-text-tools"
+		data-tour="text-tools"
 		role="toolbar"
 		aria-label={$locale === 'es' ? 'Herramientas de texto' : 'Text tools'}
 	>
@@ -191,12 +192,18 @@
 			>
 				［］
 			</button>
-			<button type="button" title={ui.music} aria-label={ui.music} onclick={() => openPicker()}>
+			<button
+				type="button"
+				title={ui.music}
+				aria-label={ui.music}
+				data-tour="open-chord-picker"
+				onclick={() => openPicker()}
+			>
 				<Icon name="music" size={21} />
 			</button>
 		</div>
 	</div>
-	<div class="shared-editor-frame">
+	<div class="shared-editor-frame" data-tour="text-frame">
 		<ChordProEditor
 			{value}
 			{fragment}

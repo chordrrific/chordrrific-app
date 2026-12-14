@@ -122,6 +122,7 @@
 	<button
 		type="button"
 		class="song-select-toggle"
+		data-tour="song-select"
 		class:selected
 		onclick={onSelect}
 		aria-label={`${t($locale, selected ? 'removeFromSelection' : 'addToSelection')}: ${displayTitle}`}
@@ -141,6 +142,7 @@
 		{#if author && !trashed}<button
 				type="button"
 				class="song-card-author song-card-meta-button"
+				data-tour="card-filter"
 				onclick={() => onFilter(author.key, author.value)}
 				aria-label={`${t($locale, 'addFilter')}: ${t($locale, author.key)} ${author.value}`}
 			>
@@ -150,6 +152,7 @@
 				{#if metadata.album[0] && !trashed}<button
 						type="button"
 						class="song-card-meta-button"
+						data-tour="card-filter"
 						onclick={() => onFilter('album', metadata.album[0])}
 						aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'album')} ${metadata.album[0]}`}
 					>
@@ -159,6 +162,7 @@
 				{#if metadata.year[0] && !trashed}<button
 						type="button"
 						class="song-card-meta-button"
+						data-tour="card-filter"
 						onclick={() => onFilter('year', metadata.year[0])}
 						aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'year')} ${metadata.year[0]}`}
 					>
@@ -174,6 +178,7 @@
 					</span>{:else}<button
 						type="button"
 						class="collection-chip song-card-chip-button"
+						data-tour="card-filter"
 						onclick={() => onFilter('collection', link.collection.name)}
 						aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'collection')} ${link.collection.name}`}
 					>
@@ -186,6 +191,7 @@
 					</span>{:else}<button
 						type="button"
 						class="tag-chip song-card-chip-button"
+						data-tour="card-filter"
 						onclick={() => onFilter('tag', link.tag.name)}
 						aria-label={`${t($locale, 'addFilter')}: ${t($locale, 'tag')} ${link.tag.name}`}
 					>
@@ -194,7 +200,7 @@
 		</div>{/if}
 	<div class="song-card-footer">
 		<span class="song-card-number">{number}</span>
-		<div class="song-card-actions">
+		<div class="song-card-actions" data-tour="card-actions">
 			<button
 				type="button"
 				class="icon-button"
@@ -207,6 +213,7 @@
 			{#if !trashed}<button
 					type="button"
 					class="icon-button"
+					data-tour="card-edit"
 					onclick={onEdit}
 					aria-label={`${t($locale, 'edit')}: ${displayTitle}`}
 					title={t($locale, 'edit')}
@@ -216,6 +223,7 @@
 				<button
 					type="button"
 					class="icon-button"
+					data-tour="card-classify"
 					onclick={onClassify}
 					aria-label={`${t($locale, 'classify')}: ${displayTitle}`}
 					title={t($locale, 'classify')}

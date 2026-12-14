@@ -86,7 +86,7 @@
 </script>
 
 <svelte:head><title>{t($locale, 'settings')} · Chordrrific</title></svelte:head>
-<section class="card" style="max-width:500px">
+<section class="card" data-tour="account-settings" style="max-width:500px">
 	<h1>{t($locale, 'settings')}</h1>
 	{#if data.user && !data.user.emailVerified}
 		<p>{t($locale, 'emailNotVerified')}</p>

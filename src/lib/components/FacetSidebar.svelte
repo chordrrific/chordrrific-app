@@ -92,9 +92,13 @@
 	}
 </script>
 
-<div class="facet-list">
+<div class="facet-list" data-tour="facet-list">
 	{#each ordered as facet (facet.key)}
-		<section class:pinned={pinned.includes(facet.key)} class="facet-section">
+		<section
+			class:pinned={pinned.includes(facet.key)}
+			class="facet-section"
+			data-tour="facet-section"
+		>
 			<div class="facet-heading">
 				<button
 					type="button"
@@ -108,6 +112,7 @@
 				<button
 					type="button"
 					class="facet-selection-toggle"
+					data-tour="facet-toggle"
 					class:included={facetState(facet.key) === 'include'}
 					class:excluded={facetState(facet.key) === 'exclude'}
 					onclick={() => onChoose(facet.key, undefined, true)}
@@ -134,6 +139,7 @@
 				<button
 					type="button"
 					class="facet-pin"
+					data-tour="facet-pin"
 					class:active={pinned.includes(facet.key)}
 					onclick={() => onPin(facet.key)}
 					aria-label={`${t($locale, pinned.includes(facet.key) ? 'unpin' : 'pin')} ${t($locale, facet.key)}`}

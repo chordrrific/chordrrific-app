@@ -450,7 +450,7 @@
 </script>
 
 <svelte:window onpointerdown={outsideMenu} onkeydown={escapeMenu} />
-<section class="card preferences-card">
+<section class="card preferences-card" data-tour="preferences-card">
 	<div class="preferences-heading">
 		<h1>{t($locale, 'preferences')}</h1>
 		<div class="preferences-mobile-navigation">
@@ -505,7 +505,11 @@
 		}}
 	>
 		<div class="preferences-layout">
-			<nav class="preferences-nav" aria-label={t($locale, 'preferences')}>
+			<nav
+				class="preferences-nav"
+				data-tour="preferences-sections"
+				aria-label={t($locale, 'preferences')}
+			>
 				{#each blocks as block (block.id)}
 					<button
 						type="button"

@@ -205,6 +205,7 @@
 
 <dialog
 	class="carousel-backdrop"
+	data-tour="chord-picker"
 	data-dialog-layer
 	use:openDialog
 	use:appBackDialog={onCancel}
@@ -248,12 +249,13 @@
 	}}
 	onkeyup={(event) => event.stopPropagation()}
 >
-	<div class="carousel-shell">
+	<div class="carousel-shell" data-tour="chord-shell">
 		<header>
 			<h2>{$locale === 'es' ? 'Insertar acorde' : 'Insert chord'}</h2>
 		</header>
 		<nav
 			class="carousel-steps"
+			data-tour="chord-levels"
 			aria-label={$locale === 'es' ? 'Niveles del acorde' : 'Chord steps'}
 		>
 			{#each pages as page, index (page)}
@@ -273,6 +275,7 @@
 		</nav>
 		<div
 			class="carousel-viewport"
+			data-tour="chord-options"
 			role="group"
 			aria-label={$locale === 'es' ? 'Opciones del acorde' : 'Chord options'}
 			onpointerdown={pointerDown}
@@ -287,7 +290,7 @@
 					aria-hidden={active !== 0}
 					inert={active !== 0}
 				>
-					<div class="note-choices">
+					<div class="note-choices" data-tour="chord-notes">
 						{#each radialNotes as item (item.symbol)}
 							<div class="note-row">
 								{#each accidentals as accidental (accidental)}
@@ -443,6 +446,7 @@
 			<button
 				type="button"
 				class="action-button cancel"
+				data-tour="chord-cancel"
 				aria-label={$locale === 'es' ? 'Cancelar' : 'Cancel'}
 				onclick={onCancel}
 			>
@@ -452,6 +456,7 @@
 				<button
 					type="button"
 					class="bass-toggle"
+					data-tour="chord-bass"
 					class:active={bassEnabled}
 					aria-pressed={bassEnabled}
 					aria-label={$locale === 'es' ? 'Añadir bajo' : 'Add bass note'}
@@ -459,11 +464,14 @@
 				>
 					/
 				</button>
-				<div class="formed-chord" role="status">{chord?.display ?? ' '}</div>
+				<div class="formed-chord" data-tour="formed-chord" role="status">
+					{chord?.display ?? ' '}
+				</div>
 			</div>
 			<button
 				type="button"
 				class="action-button accept"
+				data-tour="chord-accept"
 				aria-label={$locale === 'es' ? 'Aceptar acorde' : 'Accept chord'}
 				disabled={!chord}
 				onclick={() => {

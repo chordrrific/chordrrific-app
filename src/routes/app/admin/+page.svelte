@@ -178,7 +178,7 @@
 
 <svelte:head><title>{t($locale, 'admin')} · Chordrrific</title></svelte:head>
 <h1>{t($locale, 'admin')}</h1>
-<div class="admin-tabs" role="tablist" aria-label={t($locale, 'admin')}>
+<div class="admin-tabs" data-tour="admin-tabs" role="tablist" aria-label={t($locale, 'admin')}>
 	<button
 		type="button"
 		role="tab"
@@ -201,7 +201,7 @@
 {#if activeTab === 'providers'}
 	<ProviderAdmin />
 {:else}
-	<section class="card" style="margin-bottom:1rem">
+	<section class="card" data-tour="admin-registration" style="margin-bottom:1rem">
 		<h2>{t($locale, 'publicRegistration')}</h2>
 		<p>
 			{registration.registrationOpen

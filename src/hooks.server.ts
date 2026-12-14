@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { readSession } from '#lib/server/auth.js';
+import { shouldRedirectNotFoundPage } from '#lib/server/not-found-page.js';
 import {
 	pruneAllExpiredTrash,
 	pruneExpiredTemporaryTrash,
@@ -49,5 +50,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 			lastTrashPrune.set(userId, now);
 		}
 	}
-	return resolve(event);
+	const response = await resolve(event);
+	if (
+		shouldRedirectNotFoundPage({
+			status: response.status,
+			method: event.request.method,
+			pathname: event.url.pathname,
+			accept: event.request.headers.get('accept'),
+			isDataRequest: event.isDataRequest
+		})
+	) {
+		return new Response(null, { status: 302, headers: { location: '/app' } });
+	}
+	return response;
 };

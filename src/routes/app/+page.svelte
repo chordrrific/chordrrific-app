@@ -79,6 +79,7 @@
 	let { data } = $props<{ data: PageData }>();
 
 	let songs = $state<Song[]>([]);
+	let catalogLoaded = $state(false);
 	let trashItems = $state<TrashEntry[]>([]);
 	let trashMode = $state(false);
 	let trashSort = $state<'title' | 'template' | 'deletionDate'>('deletionDate');
@@ -391,6 +392,8 @@
 				t($locale, 'error'),
 				cause instanceof Error ? cause.message : String(cause)
 			);
+		} finally {
+			catalogLoaded = true;
 		}
 	}
 	function applyImportIntent(): void {
@@ -1404,8 +1407,27 @@
 		else collectionDraft = next;
 	}
 	function addMembershipName(value = membershipInput) {
-		setMembershipDraft(addMembershipNames(membershipDraft, value, existingNames));
+		const fromInput = value === membershipInput;
+		const before = membershipDraft;
+		const next = addMembershipNames(before, value, existingNames);
+		setMembershipDraft(next);
 		membershipInput = '';
+		if (
+			fromInput &&
+			classificationTab === 'collection' &&
+			next.entries.some(
+				(entry) =>
+					!existingNames.some(
+						(name) => membershipNameKey(name) === membershipNameKey(entry.name)
+					) &&
+					!before.entries.some(
+						(previous) => membershipNameKey(previous.name) === membershipNameKey(entry.name)
+					)
+			)
+		)
+			document
+				.querySelector('[data-tour="new-collection-input"]')
+				?.dispatchEvent(new Event('chordrrific:collection-added', { bubbles: true }));
 	}
 	function switchClassificationTab(tab: 'tag' | 'collection') {
 		if (tab === classificationTab) return;
@@ -1451,6 +1473,9 @@
 				tags: membershipChanges(tagDraft),
 				collections: membershipChanges(collectionDraft)
 			});
+			document
+				.querySelector('[data-tour="save-classification"]')
+				?.dispatchEvent(new Event('chordrrific:classification-saved', { bubbles: true }));
 			classificationOpen = false;
 			selectedIds = [];
 			await loadCatalog();
@@ -1488,11 +1513,17 @@
 			aria-label={t($locale, 'close')}
 			onclick={() => (sidebarOpen = false)}
 		></button>{/if}
-	<aside class:open={sidebarOpen} class="library-sidebar" aria-label={t($locale, 'filters')}>
+	<aside
+		class:open={sidebarOpen}
+		class="library-sidebar"
+		data-tour="filters-panel"
+		aria-label={t($locale, 'filters')}
+	>
 		<div class="sidebar-title">
 			<h2>{t($locale, 'filters')}</h2>
 			<button
 				class="clear-filters"
+				data-tour="clear-filters"
 				disabled={!hasActiveFilters && !trashMode}
 				aria-label={`${t($locale, 'clearFilters')} ${t($locale, 'filters')}`}
 				onclick={clearAllFilters}
@@ -1502,12 +1533,13 @@
 			<button
 				class="icon-button mobile-only"
 				aria-label={t($locale, 'close')}
+				data-tour="filters-close"
 				onclick={() => (sidebarOpen = false)}
 			>
 				<Icon name="close" />
 			</button>
 		</div>
-		<div class="search-field">
+		<div class="search-field" data-tour="search-field">
 			<Icon name="search" size={18} /><input
 				type="search"
 				bind:value={search}
@@ -1544,6 +1576,7 @@
 				<button
 					type="button"
 					class="trash-sidebar-choice"
+					data-tour="trash-filter"
 					class:active={trashMode}
 					onclick={openTrash}
 					aria-current={trashMode ? 'page' : undefined}
@@ -1556,17 +1589,23 @@
 				</button>
 			</div>{/if}
 	</aside>
-	<section class="library-main">
+	<section
+		class="library-main"
+		data-tour="library-main"
+		data-tour-ready={catalogLoaded}
+		data-tour-has-songs={songs.length > 0}
+	>
 		<div class="library-results-heading">
 			<button
 				class="icon-button mobile-only"
+				data-tour="filters-trigger"
 				onclick={() => (sidebarOpen = true)}
 				aria-label={t($locale, 'filters')}
 				title={t($locale, 'filters')}
 			>
 				<Icon name="menu" />
 			</button>
-			<div class="library-index-control">
+			<div class="library-index-control" data-tour="library-index">
 				<h1 class="library-index-heading">
 					<button
 						type="button"
@@ -1623,7 +1662,7 @@
 					</button>
 				</div>{/if}
 			<div class="library-heading-actions">
-				<div class="library-sort-control">
+				<div class="library-sort-control" data-tour="library-sort">
 					<button
 						class="icon-button sort-button"
 						onclick={() => (sortMenuOpen = !sortMenuOpen)}
@@ -1700,6 +1739,7 @@
 						{t($locale, 'emptyTrash')}
 					</button>{:else}<button
 						class="primary new-song-button"
+						data-tour="new-song"
 						onclick={newSong}
 						aria-label={t($locale, 'newSong')}
 						title={t($locale, 'newSong')}
@@ -1708,11 +1748,12 @@
 					</button>{/if}
 			</div>
 		</div>
-		{#if selectedIds.length}<div class="bulk-toolbar">
+		{#if selectedIds.length}<div class="bulk-toolbar" data-tour="bulk-toolbar">
 				<div class="bulk-selection-summary">
 					<strong>{selectedIds.length} {t($locale, 'selectedCount')}</strong>
 					{#if (trashMode ? trashSongs : visibleSongs).some((song) => !selectedIds.includes(song.id))}<button
 							class="icon-button"
+							data-tour="select-all"
 							onclick={() =>
 								(selectedIds = [
 									...new Set([
@@ -1738,6 +1779,7 @@
 						</span>
 					</button>{:else}<button
 						class="bulk-action"
+						data-tour="bulk-classify"
 						onclick={() => openClassification(selectedIds)}
 						aria-label={t($locale, 'classify')}
 						title={t($locale, 'classify')}
@@ -1762,6 +1804,7 @@
 					</span>
 				</button><button
 					class="icon-button"
+					data-tour="selection-cancel"
 					onclick={() => (selectedIds = [])}
 					aria-label={t($locale, 'cancel')}
 					title={t($locale, 'cancel')}
@@ -1826,6 +1869,7 @@
 	></button>
 	<div
 		class="template-dialog"
+		data-tour="template-dialog"
 		role="dialog"
 		aria-modal="true"
 		aria-label={t($locale, 'selectTemplate')}
@@ -1834,13 +1878,18 @@
 	>
 		<div class="song-dialog-header">
 			<strong>{t($locale, 'selectTemplate')}</strong>
-			<button class="icon-button" onclick={closeTemplatePicker} aria-label={t($locale, 'close')}>
+			<button
+				class="icon-button"
+				data-tour="template-close"
+				onclick={closeTemplatePicker}
+				aria-label={t($locale, 'close')}
+			>
 				<Icon name="close" />
 			</button>
 		</div>
 		<div class="template-dialog-content">
 			<div class="template-list">
-				<section class="template-section">
+				<section class="template-section" data-tour="global-templates">
 					<div class="template-section-header">
 						<button
 							class="template-section-toggle"
@@ -1864,6 +1913,7 @@
 						<div class="template-row template-row-empty">
 							<button
 								class="template-title template-title-empty"
+								data-tour="empty-template"
 								onclick={() => startSongFromTemplate()}
 							>
 								{t($locale, 'emptyTemplate')}
@@ -1897,7 +1947,7 @@
 						{/each}
 					</div>
 				</section>
-				<section class="template-section">
+				<section class="template-section" data-tour="user-templates">
 					<div class="template-section-header">
 						<button
 							class="template-section-toggle"
@@ -1910,6 +1960,7 @@
 						</button>
 						<button
 							class="primary new-song-button"
+							data-tour="new-user-template"
 							onclick={() => createTemplate('user')}
 							aria-label={t($locale, 'newUserTemplate')}
 							title={t($locale, 'newUserTemplate')}
@@ -1956,6 +2007,7 @@
 	<div class="dialog-scrim"></div>
 	<div
 		class="song-dialog"
+		data-tour="song-dialog"
 		role="dialog"
 		tabindex="-1"
 		use:focusOnMount
@@ -2085,6 +2137,7 @@
 						<Icon name="trash" />
 					</button>{/if}<button
 					class="icon-button"
+					data-tour="song-close"
 					onclick={() => (modalMode === 'edit' ? leaveCurrentEditor() : forceCloseSong())}
 					aria-label={t($locale, 'close')}
 				>
@@ -2096,6 +2149,7 @@
 			{#if modalMode === 'edit'}<form
 					onsubmit={saveSong}
 					class="song-edit-form"
+					data-tour="song-editor"
 					use:keyboardShortcuts={{
 						onCancel: () => {
 							if (editorZoomOpen) editorZoomOpen = false;
@@ -2108,7 +2162,12 @@
 						use:fitAssistantTab={{ mode: editorMode, label: t($locale, 'assistantMode') }}
 					>
 						<div class="editor-toolbar-leading">
-							<div class="editor-mode-tabs" role="tablist" aria-label={t($locale, 'assistantMode')}>
+							<div
+								class="editor-mode-tabs"
+								data-tour="editor-modes"
+								role="tablist"
+								aria-label={t($locale, 'assistantMode')}
+							>
 								<button
 									type="button"
 									role="tab"
@@ -2130,6 +2189,7 @@
 									type="button"
 									role="tab"
 									aria-selected={editorMode === 'text'}
+									data-tour="text-tab"
 									class:active={editorMode === 'text'}
 									onclick={() => {
 										if (editorMode === 'assistant')
@@ -2259,6 +2319,7 @@
 	<div class="dialog-scrim top"></div>
 	<div
 		class="membership-dialog"
+		data-tour="membership-dialog"
 		role="dialog"
 		tabindex="-1"
 		use:focusOnMount
@@ -2272,7 +2333,12 @@
 		aria-label={t($locale, 'classify')}
 	>
 		<div class="membership-header">
-			<div class="membership-tabs" role="tablist" aria-label={t($locale, 'classify')}>
+			<div
+				class="membership-tabs"
+				data-tour="membership-tabs"
+				role="tablist"
+				aria-label={t($locale, 'classify')}
+			>
 				<button
 					id="classification-tags-tab"
 					type="button"
@@ -2287,6 +2353,7 @@
 				</button>
 				<button
 					id="classification-collections-tab"
+					data-tour="collections-tab"
 					type="button"
 					role="tab"
 					aria-selected={classificationTab === 'collection'}
@@ -2300,6 +2367,7 @@
 			</div>
 			<button
 				class="icon-button"
+				data-tour="membership-close"
 				disabled={busy}
 				onclick={() => (classificationOpen = false)}
 				aria-label={t($locale, 'close')}
@@ -2331,6 +2399,7 @@
 			<div
 				id="classification-panel"
 				class="membership-columns"
+				data-tour="collection-lists"
 				role="tabpanel"
 				aria-labelledby="classification-collections-tab"
 			>
@@ -2338,6 +2407,7 @@
 					<h3>{t($locale, 'existingMemberships')}</h3>
 					<ul
 						class="membership-list"
+						data-tour="existing-collections"
 						class:drop-target={membershipDropTarget === 'existing'}
 						aria-label={t($locale, 'existingMemberships')}
 						ondragover={(event) => membershipDragOver(event, 'existing')}
@@ -2366,6 +2436,7 @@
 					<h3>{t($locale, 'selectedMemberships')}</h3>
 					<ul
 						class="membership-list"
+						data-tour="selected-collections"
 						class:drop-target={membershipDropTarget === 'selected'}
 						aria-label={t($locale, 'selectedMemberships')}
 						ondragover={(event) => membershipDragOver(event, 'selected')}
@@ -2393,6 +2464,7 @@
 					</ul>
 					<input
 						class="membership-new-input"
+						data-tour="new-collection-input"
 						bind:value={membershipInput}
 						title={t($locale, 'newMembership')}
 						aria-label={t($locale, 'newMembership')}
@@ -2405,7 +2477,12 @@
 		<div class="actions dialog-actions membership-actions">
 			<button disabled={busy} onclick={() => (classificationOpen = false)}>
 				{t($locale, 'cancel')}
-			</button><button class="primary" disabled={busy} onclick={saveClassification}>
+			</button><button
+				class="primary"
+				data-tour="save-classification"
+				disabled={busy}
+				onclick={saveClassification}
+			>
 				{t($locale, 'save')}
 			</button>
 		</div>

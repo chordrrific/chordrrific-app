@@ -9,8 +9,10 @@
 	import ToastStack from '#lib/components/ToastStack.svelte';
 	import ConfirmationDialog from '#lib/components/ConfirmationDialog.svelte';
 	import AppBackNavigation from '#lib/components/AppBackNavigation.svelte';
+	import TutorialManager from '#lib/components/TutorialManager.svelte';
 	import { confirmation, resolveConfirmation } from '#lib/client/confirmation.js';
 	import { registerAppBackHandler } from '#lib/client/app-back.js';
+	import { openTutorial } from '#lib/client/tutorial-control.js';
 	import { initializeNotifications } from '#lib/client/notifications.js';
 	import { refreshCatalog } from '#lib/client/catalog-state.js';
 	import { chordProFileAccept } from '#lib/client/song-import.js';
@@ -135,6 +137,11 @@
 </script>
 
 {#if data.user}<AppBackNavigation />{/if}
+{#if data.user}{#key `${data.user.id}:${data.user.isAdmin}:${$locale}`}<TutorialManager
+			userId={data.user.id}
+			language={$locale}
+			isAdmin={data.user.isAdmin}
+		/>{/key}{/if}
 <svelte:window onpointerdown={outsideMenu} onkeydown={closeMenuOnEscape} />
 <header class="site-header">
 	<a class="brand" href={resolve(data.user ? '/app' : '/login')}>
@@ -150,6 +157,7 @@
 		<button
 			class="icon-button"
 			type="button"
+			data-tour="theme-button"
 			onclick={toggleTheme}
 			aria-label={t($locale, dark ? 'lightMode' : 'darkMode')}
 			title={t($locale, dark ? 'lightMode' : 'darkMode')}
@@ -160,6 +168,7 @@
 			<button
 				class="icon-button"
 				type="button"
+				data-tour="language-button"
 				aria-label={t($locale, 'language')}
 				title={t($locale, 'language')}
 				aria-expanded={openMenu === 'language'}
@@ -193,6 +202,7 @@
 				<button
 					class="icon-button"
 					type="button"
+					data-tour="user-menu-trigger"
 					aria-label={t($locale, 'userMenu')}
 					title={t($locale, 'userMenu')}
 					aria-expanded={openMenu === 'user'}
@@ -223,6 +233,17 @@
 						<button
 							class="menu-entry"
 							type="button"
+							onclick={() => {
+								openMenu = null;
+								openTutorial();
+							}}
+						>
+							<Icon name="document" size={18} /><span>Tutorial</span>
+						</button>
+						<button
+							class="menu-entry"
+							type="button"
+							data-tour="import-entry"
 							disabled={importing || !importReady}
 							onclick={openImportPicker}
 						>

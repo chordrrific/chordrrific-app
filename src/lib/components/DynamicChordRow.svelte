@@ -97,6 +97,7 @@
 {#if chords.length > 0}
 	<div
 		class="dynamic-chord-row"
+		data-tour="dynamic-chords"
 		role="group"
 		aria-label={$locale === 'es' ? 'Acordes de la canción' : 'Song chords'}
 	>

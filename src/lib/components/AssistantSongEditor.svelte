@@ -432,6 +432,7 @@
 			<button
 				type="button"
 				class="assistant-add-trigger"
+				data-tour="assistant-add"
 				aria-label={ui.add}
 				aria-expanded={addMenu === slotKey(parentId, index)}
 				onclick={() =>
@@ -492,6 +493,7 @@
 				<button
 					type="button"
 					class="assistant-drag"
+					data-tour="assistant-drag"
 					onpointerdown={(event) => {
 						if (event.button !== 0) return;
 						event.preventDefault();
@@ -526,6 +528,7 @@
 									<button
 										type="button"
 										class="assistant-node-title"
+										data-tour="assistant-wrap"
 										title={ui.actions}
 										aria-label={ui.actions}
 										aria-expanded={typeMenu === node.id}
@@ -564,6 +567,7 @@
 								<button
 									type="button"
 									class="assistant-node-title"
+									data-tour="assistant-replace"
 									title={ui.actions}
 									aria-label={`${ui.actions}: ${labels[node.kind]}`}
 									aria-expanded={typeMenu === node.id}
@@ -724,6 +728,7 @@
 					<button
 						type="button"
 						class="icon-button danger assistant-delete"
+						data-tour="assistant-delete"
 						title={ui.delete}
 						aria-label={`${ui.delete}: ${labels[node.kind]}`}
 						onclick={() => remove(list, index)}
@@ -865,6 +870,7 @@
 			<button
 				type="button"
 				class="assistant-accordion-toggle"
+				data-tour="assistant-body-toggle"
 				aria-expanded={bodyOpen}
 				onclick={() => {
 					bodyOpen = !bodyOpen;
@@ -874,7 +880,12 @@
 				<Icon name="chevron" size={18} />{ui.body}
 			</button>
 		</div>
-		{#if bodyOpen}<div class="assistant-body" role="group" aria-label={ui.body}>
+		{#if bodyOpen}<div
+				class="assistant-body"
+				data-tour="assistant-body"
+				role="group"
+				aria-label={ui.body}
+			>
 				{@render renderNodes(song.body, null, 0, null)}
 			</div>{/if}
 	</section>
