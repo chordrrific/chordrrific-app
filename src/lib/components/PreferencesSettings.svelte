@@ -513,6 +513,7 @@
 				{#each blocks as block (block.id)}
 					<button
 						type="button"
+						data-tour={`preferences-${block.id}`}
 						class:active={activeBlock === block.id}
 						aria-current={activeBlock === block.id ? 'page' : undefined}
 						onclick={() => chooseBlock(block.id)}
@@ -521,7 +522,7 @@
 					</button>
 				{/each}
 			</nav>
-			<div class="preferences-content">
+			<div class="preferences-content" data-tour="preferences-content">
 				{#if activeBlock !== 'styles'}
 					<h2 class="preferences-mobile-section-title">{t($locale, activeBlockLabel)}</h2>
 				{/if}

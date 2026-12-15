@@ -144,7 +144,7 @@
 		/>{/key}{/if}
 <svelte:window onpointerdown={outsideMenu} onkeydown={closeMenuOnEscape} />
 <header class="site-header">
-	<a class="brand" href={resolve(data.user ? '/app' : '/login')}>
+	<a class="brand" data-tour="brand-logo" href={resolve(data.user ? '/app' : '/login')}>
 		<img
 			class="brand-logo"
 			src={asset('chordrrific-logo.png')}

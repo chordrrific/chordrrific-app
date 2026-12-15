@@ -771,6 +771,7 @@
 			<button
 				type="button"
 				class="assistant-accordion-toggle"
+				data-tour="assistant-metadata-toggle"
 				aria-expanded={metadataOpen}
 				onclick={() => {
 					metadataOpen = !metadataOpen;
@@ -781,7 +782,7 @@
 			</button>
 		</div>
 		{#if metadataOpen}
-			<div class="assistant-metadata">
+			<div class="assistant-metadata" data-tour="assistant-metadata">
 				{#each metadataFields as field (field)}
 					<div class="assistant-metadata-field">
 						<label for={`assistant-metadata-${field}`}>{t($locale, field)}</label>

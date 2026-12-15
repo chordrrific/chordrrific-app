@@ -31,6 +31,7 @@
 	</button>
 	<button
 		type="button"
+		data-tour="text-selection-mode"
 		class:active={mode === 'select'}
 		title={labels.select}
 		aria-label={labels.select}

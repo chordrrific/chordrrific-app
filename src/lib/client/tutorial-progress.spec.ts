@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	parseTutorialProgress,
 	migrateTutorialProgress,
+	migratePreviousTutorialProgress,
 	legacyTutorialStorageKey,
+	previousTutorialStorageKey,
 	availableTutorialSections,
 	tutorialIsComplete,
 	tutorialSectionIds,
@@ -13,12 +15,13 @@ describe('tutorial progress', () => {
 	it('keeps progress separate for each user', () => {
 		expect(tutorialStorageKey('alice')).not.toBe(tutorialStorageKey('bob'));
 		expect(tutorialStorageKey('alice')).not.toBe(legacyTutorialStorageKey('alice'));
+		expect(tutorialStorageKey('alice')).not.toBe(previousTutorialStorageKey('alice'));
 	});
 
-	it('accepts known completed sections and ignores malformed or obsolete entries', () => {
+	it('accepts known completed sections and ignores malformed or unknown entries', () => {
 		expect(
-			parseTutorialProgress('["viewer","collections","tags","editor","viewer","library"]')
-		).toEqual(['library', 'viewer']);
+			parseTutorialProgress('["viewer","collections","tags","editing","viewer","library"]')
+		).toEqual(['library', 'viewer', 'collections', 'editing']);
 		expect(parseTutorialProgress('{broken')).toEqual([]);
 		expect(parseTutorialProgress('{}')).toEqual([]);
 	});
@@ -26,19 +29,30 @@ describe('tutorial progress', () => {
 	it('autostarts only while a section remains unfinished', () => {
 		expect(tutorialIsComplete(tutorialSectionIds, true)).toBe(true);
 		expect(tutorialIsComplete(availableTutorialSections(false), false)).toBe(true);
+		expect(availableTutorialSections(false, true)).toEqual([
+			'library',
+			'viewer',
+			'collections',
+			'editing',
+			'menus'
+		]);
+		expect(tutorialIsComplete(availableTutorialSections(false), false, true)).toBe(false);
 		expect(
 			tutorialIsComplete(
-				tutorialSectionIds.filter((id) => id !== 'assistantEditor'),
+				tutorialSectionIds.filter((id) => id !== 'editing'),
 				true
 			)
 		).toBe(false);
 	});
 
 	it('migrates the three old library tours only when all were completed', () => {
-		expect(migrateTutorialProgress('["library","find","organize","viewer"]')).toEqual([
-			'library',
-			'viewer'
-		]);
-		expect(migrateTutorialProgress('["library","find","viewer"]')).toEqual(['viewer']);
+		expect(migrateTutorialProgress('["library","find","organize","viewer"]')).toEqual(['library']);
+		expect(migrateTutorialProgress('["library","find","viewer"]')).toEqual([]);
+	});
+
+	it('keeps completed unchanged tours from the previous tutorial', () => {
+		expect(
+			migratePreviousTutorialProgress('["library","viewer","assistantEditor","admin"]')
+		).toEqual(['library', 'admin']);
 	});
 });

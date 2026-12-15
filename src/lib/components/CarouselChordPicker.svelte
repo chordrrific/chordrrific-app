@@ -286,6 +286,7 @@
 			<div class="carousel-track" style:transform={'translateX(-' + active * 100 + '%)'}>
 				<section
 					class="carousel-page"
+					data-tour="chord-root-page"
 					aria-label={pages[0]}
 					aria-hidden={active !== 0}
 					inert={active !== 0}
@@ -320,6 +321,7 @@
 				</section>
 				<section
 					class="carousel-page"
+					data-tour="chord-quality-page"
 					aria-label={pages[1]}
 					aria-hidden={active !== 1}
 					inert={active !== 1}
@@ -353,6 +355,7 @@
 				</section>
 				<section
 					class="carousel-page"
+					data-tour="chord-extension-page"
 					aria-label={pages[2]}
 					aria-hidden={active !== 2}
 					inert={active !== 2}
@@ -406,6 +409,7 @@
 				{#if bassEnabled}
 					<section
 						class="carousel-page"
+						data-tour="chord-bass-page"
 						aria-label={pages[3]}
 						aria-hidden={active !== 3}
 						inert={active !== 3}

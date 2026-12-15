@@ -10,7 +10,9 @@
 	import {
 		availableTutorialSections,
 		legacyTutorialStorageKey,
+		previousTutorialStorageKey,
 		migrateTutorialProgress,
+		migratePreviousTutorialProgress,
 		parseTutorialProgress,
 		tutorialIsComplete,
 		tutorialStorageKey,
@@ -40,23 +42,37 @@
 
 	const copy: Record<Locale, Copy> = {
 		es: {
-			checklistTitle: 'Conoce Chordrrific',
+			checklistTitle: '¡Bienvenido a Chordrrific!',
 			checklistDescription:
-				'Completa estos recorridos a tu ritmo. Puedes volver desde Tutorial en el menú.',
+				'Completa estos recorridos para conocer cómo funciona. Puedes volver a ellos en cualquier momento mediante la opción "Tutorial" del menú.',
 			completeTitle: '¡Ya conoces Chordrrific!',
-			completeDescription: 'Puedes abrir de nuevo cualquier recorrido desde Tutorial.',
+			completeDescription:
+				'Recuerda que podrás volver aquí en cualquier momento mediante la opción "Tutorial" del menú.',
 			next: 'Siguiente',
 			previous: 'Anterior',
 			finish: 'Terminar',
 			close: 'Cerrar',
 			sections: {
-				library: { title: 'Biblioteca', description: 'Aquí se muestra la lista de canciones' },
-				viewer: { title: 'Visor', description: 'Consulta una canción y sus controles' },
-				assistantEditor: { title: 'Editor asistido', description: 'Inserta y organiza bloques' },
-				textEditor: { title: 'Editor de texto', description: 'Escribe y edita ChordPro' },
-				chordPicker: { title: 'Insertar acordes', description: 'Construye un acorde paso a paso' },
-				import: { title: 'Importación', description: 'Añade tus archivos ChordPro' },
-				preferences: { title: 'Ajustes', description: 'Cuenta y preferencias de visualización' },
+				library: {
+					title: 'Biblioteca de canciones',
+					description: 'Aprende a filtrar y organizar tus canciones'
+				},
+				viewer: {
+					title: 'Visualización de canciones',
+					description: 'Descubre las opciones del visor'
+				},
+				collections: {
+					title: 'Colecciones',
+					description: 'Ordena canciones y fija opciones para una colección'
+				},
+				editing: {
+					title: 'Edición de canciones',
+					description: 'Edita metadatos, bloques de texto y acordes'
+				},
+				menus: {
+					title: 'Menús y ajustes',
+					description: 'Importa canciones y configura tus preferencias'
+				},
 				admin: { title: 'Administración', description: 'Opciones para administradores' }
 			},
 			steps: {
@@ -68,15 +84,21 @@
 					title: 'Índice',
 					description: 'Permite saltar rápidamente a una de las canciones de la lista.'
 				},
-				sort: { title: 'Orden', description: 'Elige cómo ordenar las canciones.' },
+				sort: {
+					title: 'Orden',
+					description: 'Pulsa para ordenar de forma ascendente o descendente por cualquier campo.'
+				},
 				new: {
 					title: 'Nueva canción',
 					description: 'Pulsa para crear una canción desde cero o usando una plantilla.'
 				},
-				search: { title: 'Búsqueda', description: 'Busca por texto para reducir la lista.' },
+				search: {
+					title: 'Búsqueda',
+					description: 'Filtra por texto en cualquier parte de las canciones.'
+				},
 				filtersTrigger: {
 					title: 'Filtros',
-					description: 'Pulsa este botón para abrir los filtros de la lista.'
+					description: 'Pulsa este botón para abrir el panel de filtros.'
 				},
 				filters: {
 					title: 'Filtros',
@@ -99,7 +121,7 @@
 				},
 				filtersClear: {
 					title: 'Limpiar filtros',
-					description: 'Este botón elimina la búsqueda, los filtros activos y la vista de papelera.'
+					description: 'Elimina todos los filtros activos.'
 				},
 				filtersTrash: {
 					title: 'Papelera',
@@ -117,7 +139,7 @@
 				},
 				multiSelect: {
 					title: 'Selección múltiple',
-					description: 'Pulsa el círculo para seleccionar una canción.'
+					description: 'Pulsa el círculo para seleccionar una o varias canciones.'
 				},
 				bulkActions: {
 					title: 'Acciones múltiples',
@@ -128,8 +150,8 @@
 					description: 'Pulsa aquí para seleccionar todas las canciones visibles de la lista.'
 				},
 				bulkClassify: {
-					title: 'Clasificar canciones seleccionadas',
-					description: 'Asigna colecciones o etiquetas a la canción seleccionada.'
+					title: 'Clasificar canciones',
+					description: 'Asigna colecciones o etiquetas a las canciones seleccionadas.'
 				},
 				membershipTabs: {
 					title: 'Etiquetas y colecciones',
@@ -157,11 +179,12 @@
 				},
 				classificationSave: {
 					title: 'Guardar',
-					description: 'Pulsa para guardar los cambios de clasificación.'
+					description: 'Pulsa para guardar los cambios realizados.'
 				},
 				globalTemplates: {
 					title: 'Plantillas globales',
-					description: 'Aquí aparecen las plantillas creadas por los administradores.'
+					description:
+						'Aquí aparecen las plantillas creadas por los administradores para todos los usuarios.'
 				},
 				userTemplates: {
 					title: 'Plantillas de usuario',
@@ -169,7 +192,7 @@
 				},
 				newUserTemplate: {
 					title: 'Añadir una plantilla',
-					description: 'Puedes crear plantillas para facilitar la creación de canciones.'
+					description: 'Puedes añadir plantillas para facilitar la creación de canciones.'
 				},
 				emptyTemplate: {
 					title: 'Plantilla vacía',
@@ -177,25 +200,96 @@
 						'Siempre puedes crear una canción desde cero. Pulsa Terminar para volver a la biblioteca.'
 				},
 				viewer: {
-					title: 'Visor',
+					title: 'Visualización de canciones',
 					description: 'El visor muestra la letra y los acordes de la canción.'
 				},
 				viewerControls: {
 					title: 'Controles del visor',
 					description:
-						'Ajusta la presentación, la notación y la tonalidad sin cambiar la canción guardada.'
+						'Ajusta la presentación, la notación y la tonalidad sin modificar la canciones guardadas.'
+				},
+				viewerIndex: {
+					title: 'Índice de canciones',
+					description: 'Pulsa el número de canción para abrir el índice y saltar a otra canción.'
+				},
+				viewerNavigation: {
+					title: 'Cambiar de canción',
+					description: 'Usa las flechas de la cabecera o las teclas ← y → para pasar de canción.'
+				},
+				viewerZoom: {
+					title: 'Zoom',
+					description: 'Abre para aumentar o reducir el tamaño del texto.'
+				},
+				viewerOptions: {
+					title: 'Opciones de acordes',
+					description: 'Permite mostrar diagramas con los acordes de la canción.'
+				},
+				viewerPin: {
+					title: 'Chinchetas de la canción',
+					description:
+						'Pulsa una chincheta para sobreescribir alguna preferencia para la canción actual.'
 				},
 				viewerEmpty: {
 					title: 'Prepara el visor',
 					description: 'Crea o importa una canción; después podrás abrirla desde la biblioteca.'
+				},
+				collectionEmpty: {
+					title: 'Añade canciones a una colección',
+					description:
+						'Ya tienes una colección. Asígnale canciones para usar su filtro, ordenarlas y fijar opciones para la colección desde el visor.'
+				},
+				collectionFilter: {
+					title: 'Manejar colecciones',
+					description:
+						'Para manejar una colección existente, primero debemos filtrar por ella (sin añadir más filtros).'
+				},
+				collectionHeading: {
+					title: 'Filtro de colección',
+					description:
+						'Una única colección seleccionada actúa como filtro especial (también ocurre con una etiqueta).'
+				},
+				collectionSort: {
+					title: 'Orden de colección',
+					description: 'Las colecciones pueden tener su propio orden (las etiquetas no).'
+				},
+				collectionSortMenu: {
+					title: 'Opciones de orden',
+					description: 'Abre el menú para ver el orden propio de la colección.'
+				},
+				collectionDrag: {
+					title: 'Ordenar las tarjetas',
+					description:
+						'Con dos o más canciones, arrastra las tarjetas desde aquí para cambiar su posición en la colección. También puedes usar las teclas ↑ y ↓ cuando el tirador tiene el foco.'
+				},
+				collectionOpen: {
+					title: 'Abrir una canción de la colección',
+					description: 'Abre una canción sin quitar el filtro de colección.'
+				},
+				collectionPinContext: {
+					title: 'Fijar para…',
+					description:
+						'Al activarlo, las chinchetas fijan su opción para la canción dentro de esta colección. Por ejemplo, puedes tener la canción en Do por defecto, pero en Re para la colección (esto también funciona para etiquetas).'
+				},
+				collectionControls: {
+					title: 'Controles con chinchetas',
+					description: 'Abre las opciones de acordes para ver sus chinchetas.'
+				},
+				collectionPins: {
+					title: 'Chinchetas',
+					description:
+						'Con «Fijar para» activado, pulsa una chincheta para guardar esa opción para la colección.'
 				},
 				editor: {
 					title: 'Editor',
 					description: 'Edita el contenido de la canción y guárdalo cuando esté listo.'
 				},
 				editorModes: {
-					title: 'Dos formas de editar',
-					description: 'Cambia entre el asistente y el texto ChordPro.'
+					title: 'Modo asistente',
+					description: 'Facilita editar las canciones sin conocer a fondo la sintaxis de ChordPro.'
+				},
+				assistantMetadata: {
+					title: 'Metadatos',
+					description: 'Aquí puedes editar el título y los demás datos de la canción.'
 				},
 				editorEmpty: {
 					title: 'Prepara el editor',
@@ -203,18 +297,22 @@
 				},
 				textMode: {
 					title: 'Modo texto',
+					description: 'Aquí editas ChordPro con resaltado, autocompletado y ajuste de líneas.'
+				},
+				textSelection: {
+					title: 'Modo selección',
 					description:
-						'Aquí editas ChordPro con resaltado, autocompletado y ajuste de líneas. El modo seleccionar permite mover o borrar acordes, directivas y líneas.'
+						'Este botón permite seleccionar, mover o borrar acordes, directivas y líneas.'
 				},
 				textChords: {
 					title: 'Acordes frecuentes',
 					description:
-						'Pulsa un acorde para insertarlo en el cursor, o arrástralo hasta el punto exacto del texto.'
+						'Pulsa un acorde para insertarlo en la posición del cursor, o arrástralo hasta donde quieras.'
 				},
 				textTools: {
 					title: 'Herramientas',
 					description:
-						'Las flechas mueven el cursor por carácter o palabra. Los botones de la derecha insertan anotaciones, acordes o abren el selector.'
+						'Las flechas mueven el cursor por carácter o palabra. Los botones de la derecha permiten insertar texto en línea con los acordes y acordes.'
 				},
 				textFrame: {
 					title: 'Texto de la canción',
@@ -226,18 +324,18 @@
 					description: 'Pulsa la nota musical para construir e insertar un acorde.'
 				},
 				pickerLevels: {
-					title: 'Pasos del acorde',
+					title: 'Partes del acorde',
 					description:
-						'Elige Raíz, Calidad y Extensión. El selector avanza al elegir una opción; puedes volver a un paso anterior sin perder la selección.'
+						'Un acorde se compone de raíz (obligatoria), calidad y extensión (ambas opcionales).'
 				},
 				pickerNotes: {
 					title: 'Raíz',
 					description:
-						'Las notas naturales están en el centro, bemoles a la izquierda y sostenidos a la derecha. Basta una raíz para poder aceptar.'
+						'Las notas naturales están en el centro, bemoles a la izquierda y sostenidos a la derecha.'
 				},
 				pickerQuality: {
 					title: 'Calidad',
-					description: 'Elige Mayor, Menor o Especial. Al seleccionar una opción se abre Extensión.'
+					description: 'Elige Mayor, Menor o Especial (función no binaria).'
 				},
 				pickerExtension: {
 					title: 'Extensión',
@@ -251,8 +349,11 @@
 				},
 				pickerBass: {
 					title: 'Bajo opcional',
-					description:
-						'La barra / añade el paso Bajo: elige una nota, con bemol o sostenido si hace falta.'
+					description: 'Pulsa / para añadir el paso Bajo.'
+				},
+				pickerBassNote: {
+					title: 'Nota del bajo',
+					description: 'Elige una nota para el bajo, con bemol o sostenido si hace falta.'
 				},
 				pickerAccept: {
 					title: 'Aceptar o cancelar',
@@ -262,7 +363,7 @@
 				assistantBody: {
 					title: 'Cuerpo de la canción',
 					description:
-						'El asistente divide el contenido en bloques. Abre Cuerpo si está plegado para verlos.'
+						'El asistente divide el contenido de la canción en bloques, que pueden contener otros a su vez.'
 				},
 				assistantAdd: {
 					title: 'Insertar bloques',
@@ -270,19 +371,19 @@
 						'Pulsa + entre dos bloques para insertar texto, estrofas, estribillos, comentarios u otros elementos permitidos.'
 				},
 				assistantReplace: {
-					title: 'Reemplazar un bloque',
+					title: 'Menú de bloque',
 					description:
-						'Abre el menú del icono del bloque para convertirlo en otro tipo permitido. El menú del texto permite además duplicarlo.'
+						'Abre el menú pulsando sobre el nombre del bloque para cambiar su tipo o duplicarlo.'
 				},
 				assistantWrap: {
-					title: 'Envolver texto',
+					title: 'Menú de texto',
 					description:
-						'En un bloque de texto, abre el menú del icono de documento y elige una estructura para envolver su contenido.'
+						'Abre el menú pulsando sobre el icono para envolverlo dentro de otro bloque o duplicarlo.'
 				},
 				assistantMove: {
 					title: 'Mover e intercambiar',
 					description:
-						'Arrastra este tirador hasta un espacio para mover el bloque, o sobre otro bloque para intercambiarlos cuando sea válido.'
+						'Arrastra este tirador hasta un espacio para mover el bloque, o sobre otro bloque para intercambiarlos de posición si es posible.'
 				},
 				assistantDelete: {
 					title: 'Eliminar',
@@ -295,7 +396,8 @@
 				},
 				import: {
 					title: 'Importar canciones',
-					description: 'Selecciona archivos ChordPro para añadirlos a tu biblioteca.'
+					description:
+						'Importa archivos ChordPro. Según los proveedores instalados, también podrás importar otros tipos de archivo.'
 				},
 				account: { title: 'Cuenta', description: 'Gestiona los datos y opciones de tu cuenta.' },
 				theme: { title: 'Tema', description: 'Cambia entre el modo claro y oscuro.' },
@@ -308,6 +410,28 @@
 					title: 'Secciones',
 					description: 'Navega por las distintas preferencias.'
 				},
+				prefProfile: { title: 'Perfil', description: 'Configura la zona horaria de tu perfil.' },
+				prefVisualization: {
+					title: 'Visualización',
+					description: 'Elige cómo se muestran canciones y acordes.'
+				},
+				prefStyles: {
+					title: 'Estilos',
+					description: 'Personaliza el aspecto de los elementos del visor.'
+				},
+				prefTransfer: {
+					title: 'Importación y exportación',
+					description: 'Configura las opciones de transferencia de canciones.'
+				},
+				prefAdvanced: {
+					title: 'Avanzado',
+					description: 'Consulta las opciones avanzadas de la biblioteca.'
+				},
+				backToLibrary: {
+					title: 'Volver a la biblioteca',
+					description:
+						'Pulsa la imagen del logo para volver a la biblioteca y terminar este recorrido.'
+				},
 				adminTabs: {
 					title: 'Administración',
 					description: 'Gestiona usuarios y proveedores desde estas pestañas.'
@@ -319,23 +443,31 @@
 			}
 		},
 		en: {
-			checklistTitle: 'Explore Chordrrific',
+			checklistTitle: 'Welcome to Chordrrific!',
 			checklistDescription:
-				'Complete these tours at your own pace. Reopen them from Tutorial in the menu.',
+				'Complete these tours to learn how it works. You can return to them at any time using the "Tutorial" option in the menu.',
 			completeTitle: 'You know Chordrrific!',
-			completeDescription: 'You can reopen any tour from Tutorial.',
+			completeDescription:
+				'Remember that you can return here at any time using the "Tutorial" option in the menu.',
 			next: 'Next',
 			previous: 'Previous',
 			finish: 'Finish',
 			close: 'Close',
 			sections: {
-				library: { title: 'Library', description: 'Find your way around the song list' },
-				viewer: { title: 'Viewer', description: 'Read a song and use its controls' },
-				assistantEditor: { title: 'Assisted editor', description: 'Insert and organize blocks' },
-				textEditor: { title: 'Text editor', description: 'Write and edit ChordPro' },
-				chordPicker: { title: 'Insert chords', description: 'Build a chord step by step' },
-				import: { title: 'Import', description: 'Add your ChordPro files' },
-				preferences: { title: 'Settings', description: 'Account and display preferences' },
+				library: {
+					title: 'Song library',
+					description: 'Learn to filter and organize your songs'
+				},
+				viewer: { title: 'Viewing songs', description: 'Discover the viewer options' },
+				collections: {
+					title: 'Collections',
+					description: 'Order songs and pin options for a collection'
+				},
+				editing: { title: 'Editing songs', description: 'Edit metadata, text blocks and chords' },
+				menus: {
+					title: 'Menus and settings',
+					description: 'Import songs and set your preferences'
+				},
 				admin: { title: 'Administration', description: 'Options for administrators' }
 			},
 			steps: {
@@ -344,15 +476,18 @@
 					description: 'Your complete song list appears here.'
 				},
 				index: { title: 'Index', description: 'Jump quickly to a song in the list.' },
-				sort: { title: 'Sort', description: 'Choose how to order your songs.' },
+				sort: {
+					title: 'Sort',
+					description: 'Press to sort any field in ascending or descending order.'
+				},
 				new: {
 					title: 'New song',
 					description: 'Press to create a song from scratch or a template.'
 				},
-				search: { title: 'Search', description: 'Search by text to narrow the list.' },
+				search: { title: 'Search', description: 'Filter by text anywhere in your songs.' },
 				filtersTrigger: {
 					title: 'Filters',
-					description: 'Press this button to open the song filters.'
+					description: 'Press this button to open the filter panel.'
 				},
 				filters: {
 					title: 'Filters',
@@ -374,7 +509,7 @@
 				},
 				filtersClear: {
 					title: 'Clear filters',
-					description: 'Remove the search, active filters, and trash view here.'
+					description: 'Clear all active filters.'
 				},
 				filtersTrash: {
 					title: 'Trash',
@@ -391,7 +526,7 @@
 				},
 				multiSelect: {
 					title: 'Multiple selection',
-					description: 'Press the circle to select one song.'
+					description: 'Press the circle to select one or more songs.'
 				},
 				bulkActions: {
 					title: 'Bulk actions',
@@ -402,8 +537,8 @@
 					description: 'Press here to select all visible songs in the list.'
 				},
 				bulkClassify: {
-					title: 'Classify selected songs',
-					description: 'Assign collections or tags to the selected song.'
+					title: 'Classify songs',
+					description: 'Assign collections or tags to the selected songs.'
 				},
 				membershipTabs: {
 					title: 'Tags and collections',
@@ -431,11 +566,11 @@
 				},
 				classificationSave: {
 					title: 'Save',
-					description: 'Press to save the classification changes.'
+					description: 'Press to save the changes you made.'
 				},
 				globalTemplates: {
 					title: 'Global templates',
-					description: 'Templates created by administrators appear here.'
+					description: 'Templates created by administrators for all users appear here.'
 				},
 				userTemplates: {
 					title: 'Your templates',
@@ -443,25 +578,97 @@
 				},
 				newUserTemplate: {
 					title: 'Add a template',
-					description: 'Create templates to make new songs easier to start.'
+					description: 'You can add templates to make creating songs easier.'
 				},
 				emptyTemplate: {
 					title: 'Empty template',
 					description: 'You can always start from scratch. Press Finish to return to the library.'
 				},
-				viewer: { title: 'Viewer', description: 'The viewer displays the song lyrics and chords.' },
+				viewer: {
+					title: 'Viewing songs',
+					description: 'The viewer displays the song lyrics and chords.'
+				},
 				viewerControls: {
 					title: 'Viewer controls',
 					description: 'Adjust presentation, notation and key without changing the saved song.'
+				},
+				viewerIndex: {
+					title: 'Song index',
+					description: 'Press the song number to open the index and jump to another song.'
+				},
+				viewerNavigation: {
+					title: 'Change songs',
+					description: 'Use the header arrows or the ← and → keys to move between songs.'
+				},
+				viewerZoom: {
+					title: 'Zoom',
+					description: 'Open this to increase or decrease the text size.'
+				},
+				viewerOptions: {
+					title: 'Chord options',
+					description: 'Show diagrams for the chords in the song.'
+				},
+				viewerPin: {
+					title: 'Pins for this song',
+					description: 'Press a pin to override a preference for the current song.'
 				},
 				viewerEmpty: {
 					title: 'Prepare the viewer',
 					description: 'Create or import a song, then open it from the library.'
 				},
+				collectionEmpty: {
+					title: 'Add songs to a collection',
+					description:
+						'You already have a collection. Assign songs to it to use its filter, arrange them and pin options for the collection in the viewer.'
+				},
+				collectionFilter: {
+					title: 'Manage collections',
+					description:
+						'To manage an existing collection, first filter by it (without adding any other filters).'
+				},
+				collectionHeading: {
+					title: 'Collection filter',
+					description:
+						'A single selected collection acts as a special filter (the same applies to a tag).'
+				},
+				collectionSort: {
+					title: 'Collection order',
+					description: 'Collections can have their own order (tags cannot).'
+				},
+				collectionSortMenu: {
+					title: 'Sort options',
+					description: 'Open the menu to see the collection order.'
+				},
+				collectionDrag: {
+					title: 'Arrange the cards',
+					description:
+						'With two or more songs, drag cards from here to change their position in the collection. You can also use ↑ and ↓ when the handle has focus.'
+				},
+				collectionOpen: {
+					title: 'Open a song in the collection',
+					description: 'Open a song without clearing the collection filter.'
+				},
+				collectionPinContext: {
+					title: 'Pin for…',
+					description:
+						'When enabled, each pin saves its setting for this song within the collection. For example, the song can default to C, but use D in this collection (this also works with tags).'
+				},
+				collectionControls: {
+					title: 'Controls with pins',
+					description: 'Open the chord options to see their pins.'
+				},
+				collectionPins: {
+					title: 'Pins',
+					description: 'With “Pin for” enabled, press a pin to save that option for the collection.'
+				},
 				editor: { title: 'Editor', description: 'Edit the song content and save it when ready.' },
 				editorModes: {
-					title: 'Two ways to edit',
-					description: 'Switch between the assistant and ChordPro text.'
+					title: 'Assisted mode',
+					description: 'Edit songs more easily without knowing ChordPro syntax in depth.'
+				},
+				assistantMetadata: {
+					title: 'Metadata',
+					description: 'Edit the title and other song details here.'
 				},
 				editorEmpty: {
 					title: 'Prepare the editor',
@@ -469,18 +676,20 @@
 				},
 				textMode: {
 					title: 'Text mode',
-					description:
-						'Edit ChordPro with syntax highlighting, completion and line wrapping. Selection mode lets you move or delete chords, directives and lines.'
+					description: 'Edit ChordPro with syntax highlighting, completion and line wrapping.'
+				},
+				textSelection: {
+					title: 'Selection mode',
+					description: 'Use this button to select, move or delete chords, directives and lines.'
 				},
 				textChords: {
 					title: 'Common chords',
-					description:
-						'Click a chord to insert it at the cursor, or drag it to an exact place in the text.'
+					description: 'Press a chord to insert it at the cursor, or drag it wherever you want.'
 				},
 				textTools: {
 					title: 'Tools',
 					description:
-						'Arrows move the cursor by character or word. The right buttons insert annotations and chords or open the picker.'
+						'Arrows move the cursor by character or word. The buttons on the right insert inline text and chords.'
 				},
 				textFrame: {
 					title: 'Song text',
@@ -492,18 +701,16 @@
 					description: 'Press the music note to build and insert a chord.'
 				},
 				pickerLevels: {
-					title: 'Chord steps',
-					description:
-						'Choose Root, Quality and Extension. Choosing an option advances; you can return to an earlier step without losing selections.'
+					title: 'Parts of a chord',
+					description: 'A chord has a root (required), a quality and an extension (both optional).'
 				},
 				pickerNotes: {
 					title: 'Root',
-					description:
-						'Natural notes are in the center, flats on the left and sharps on the right. You can accept as soon as a root is selected.'
+					description: 'Natural notes are in the center, flats on the left and sharps on the right.'
 				},
 				pickerQuality: {
 					title: 'Quality',
-					description: 'Choose Major, Minor or Special. Selecting one opens Extension.'
+					description: 'Choose Major, Minor or Special (a nonbinary function).'
 				},
 				pickerExtension: {
 					title: 'Extension',
@@ -515,10 +722,10 @@
 					description:
 						'Click an option twice to select it and accept the chord immediately, without pressing the check.'
 				},
-				pickerBass: {
-					title: 'Optional bass',
-					description:
-						'The / button adds the Bass step. Choose a note, with a flat or sharp if needed.'
+				pickerBass: { title: 'Optional bass', description: 'Press / to add the Bass step.' },
+				pickerBassNote: {
+					title: 'Bass note',
+					description: 'Choose a bass note, with a flat or sharp if needed.'
 				},
 				pickerAccept: {
 					title: 'Accept or cancel',
@@ -528,7 +735,7 @@
 				assistantBody: {
 					title: 'Song body',
 					description:
-						'The assistant divides the content into blocks. Open Body if it is collapsed.'
+						'The assistant divides the song content into blocks, which can contain other blocks.'
 				},
 				assistantAdd: {
 					title: 'Insert blocks',
@@ -536,19 +743,18 @@
 						'Press + between blocks to insert text, verses, choruses, comments or other allowed elements.'
 				},
 				assistantReplace: {
-					title: 'Replace a block',
-					description:
-						'Open a block icon menu to convert it to another allowed type. The text menu also allows duplication.'
+					title: 'Block menu',
+					description: 'Press the block name to open its menu and change its type or duplicate it.'
 				},
 				assistantWrap: {
-					title: 'Wrap text',
+					title: 'Text menu',
 					description:
-						'On a text block, open the document icon menu and choose a structure to wrap its content.'
+						'Press the icon to open the menu, wrap the text in another block or duplicate it.'
 				},
 				assistantMove: {
 					title: 'Move and swap',
 					description:
-						'Drag this grip to a gap to move the block, or onto another block to swap them when valid.'
+						'Drag this handle to a gap to move the block, or onto another block to swap their positions when possible.'
 				},
 				assistantDelete: {
 					title: 'Delete',
@@ -560,7 +766,8 @@
 				},
 				import: {
 					title: 'Import songs',
-					description: 'Choose ChordPro files to add to your library.'
+					description:
+						'Import ChordPro files. Other file types may be available depending on the installed providers.'
 				},
 				account: { title: 'Account', description: 'Manage your account details and options.' },
 				theme: { title: 'Theme', description: 'Switch between light and dark mode.' },
@@ -572,6 +779,21 @@
 				preferencesSections: {
 					title: 'Sections',
 					description: 'Browse the different preference groups.'
+				},
+				prefProfile: { title: 'Profile', description: 'Set your profile time zone.' },
+				prefVisualization: {
+					title: 'Visualization',
+					description: 'Choose how songs and chords appear.'
+				},
+				prefStyles: { title: 'Styles', description: 'Customize the look of viewer elements.' },
+				prefTransfer: {
+					title: 'Import and export',
+					description: 'Set options for transferring songs.'
+				},
+				prefAdvanced: { title: 'Advanced', description: 'Explore advanced library options.' },
+				backToLibrary: {
+					title: 'Back to the library',
+					description: 'Press the logo image to return to the library and finish this tour.'
 				},
 				adminTabs: {
 					title: 'Administration',
@@ -586,6 +808,8 @@
 	let activeDriver: Driver | null = null;
 	let running = false;
 	let mounted = false;
+	let hasCollections = false;
+	let refreshingChecklist = false;
 	let unregisterOpener: (() => void) | null = null;
 
 	function visible(selector: string): Element | null {
@@ -594,11 +818,6 @@
 			[...element.getClientRects()].some((rect) => rect.width > 0 && rect.height > 0)
 			? element
 			: null;
-	}
-
-	function step(selector: string, key: string): DriveStep | null {
-		const element = visible(selector);
-		return element ? { element, popover: copy[language as Locale].steps[key] } : null;
 	}
 
 	function deferredStep(selector: string, key: string): DriveStep {
@@ -858,7 +1077,7 @@
 
 	function sectionRoute(id: TutorialSectionId): '/app' | '/app/settings' | '/app/admin' {
 		switch (id) {
-			case 'preferences':
+			case 'menus':
 				return '/app/settings';
 			case 'admin':
 				return '/app/admin';
@@ -874,8 +1093,21 @@
 		let openedDialog = false;
 		let openedMenu = false;
 		let openedPicker = false;
+		let previousPinContext: boolean | null = null;
 		let previousEditorMode: 'assistant' | 'text' | null = null;
 		const restoreOpenedUi = () => {
+			const contextInput = visible('.viewer-pin-context-row input');
+			if (
+				previousPinContext !== null &&
+				contextInput instanceof HTMLInputElement &&
+				contextInput.checked !== previousPinContext
+			)
+				contextInput.click();
+			if (
+				(id === 'viewer' || id === 'collections') &&
+				visible('.viewer-chords-control > button')?.getAttribute('aria-expanded') === 'true'
+			)
+				click('.viewer-chords-control > button');
 			if (id === 'library') {
 				click('[data-tour="template-close"]');
 				click('[data-tour="membership-close"]');
@@ -894,7 +1126,11 @@
 							: '[data-tour="editor-modes"] button:first-child'
 					);
 			}
-			if (openedDialog) click('[data-tour="song-close"]');
+			if (openedDialog) {
+				if (id === 'editing' && visible('[data-tour="song-editor"]'))
+					window.dispatchEvent(new Event('chordrrific:tutorial-discard-editor'));
+				else click('[data-tour="song-close"]');
+			}
 			if (
 				openedMenu &&
 				visible('[data-tour="user-menu-trigger"]')?.getAttribute('aria-expanded') === 'true'
@@ -904,7 +1140,7 @@
 		try {
 			await navigate(sectionRoute(id));
 			if (!mounted) return;
-			if (id === 'library') {
+			if (id === 'library' || id === 'viewer' || id === 'collections' || id === 'editing') {
 				await waitForLibraryCatalog();
 				if (!mounted) return;
 			}
@@ -912,65 +1148,163 @@
 				click('[data-tour="selection-cancel"]');
 				await settle();
 			}
-			if (id === 'import') {
+			if (id === 'collections') {
+				if (visible('.song-viewer')) {
+					click('[data-tour="song-close"]');
+					await settle();
+				}
+				if (
+					visible('[data-tour="library-sort"] > button')?.getAttribute('aria-expanded') === 'true'
+				)
+					click('[data-tour="library-sort"] > button');
+				click('[data-tour="selection-cancel"]');
+				click('.results-clear');
+				if (document.querySelector('[data-tour="filters-panel"].open'))
+					click('[data-tour="filters-close"]');
+				await settle();
+			}
+			if (id === 'menus') {
 				const trigger = visible('[data-tour="user-menu-trigger"]');
 				if (trigger?.getAttribute('aria-expanded') !== 'true') {
 					openedMenu = click('[data-tour="user-menu-trigger"]');
 					await settle();
 				}
 			}
-			if (
-				(id === 'viewer' ||
-					id === 'assistantEditor' ||
-					id === 'textEditor' ||
-					id === 'chordPicker') &&
-				!visible('[data-tour="song-dialog"]')
-			) {
+			if ((id === 'viewer' || id === 'editing') && !visible('[data-tour="song-dialog"]')) {
 				openedDialog = click(
 					id === 'viewer' ? '.song-card-title-button' : '[data-tour="card-edit"]'
 				);
-				if (openedDialog) await settle();
+				if (
+					!openedDialog &&
+					visible('[data-tour="library-main"]')?.getAttribute('data-tour-has-songs') === 'true'
+				) {
+					window.dispatchEvent(
+						new CustomEvent('chordrrific:tutorial-open-song', {
+							detail: { mode: id === 'viewer' ? 'view' : 'edit' }
+						})
+					);
+					await settle();
+					openedDialog = visible('[data-tour="song-dialog"]') !== null;
+				} else if (openedDialog) {
+					await settle();
+				}
+			}
+			if (id === 'viewer' && visible('[data-tour="song-editor"]')) {
+				click('[data-tour="song-mode-switch"]');
+				await settle();
+			}
+			if (id === 'editing' && visible('.song-viewer')) {
+				click('[data-tour="song-mode-switch"]');
+				await settle();
 			}
 			if (!openedDialog && visible('[data-tour="song-editor"]'))
 				previousEditorMode =
 					visible('[data-tour="text-tab"]')?.getAttribute('aria-selected') === 'true'
 						? 'text'
 						: 'assistant';
-			if ((id === 'textEditor' || id === 'chordPicker') && visible('[data-tour="song-editor"]')) {
-				if (visible('[data-tour="text-tab"]')?.getAttribute('aria-selected') !== 'true') {
-					click('[data-tour="text-tab"]');
-					await settle();
-				}
-			}
-			if (id === 'assistantEditor' && visible('[data-tour="song-editor"]')) {
+			if (id === 'editing' && visible('[data-tour="song-editor"]')) {
 				if (visible('[data-tour="text-tab"]')?.getAttribute('aria-selected') === 'true') {
 					click('[data-tour="editor-modes"] button:first-child');
 					await settle();
 				}
-				const bodyToggle = visible('[data-tour="assistant-body-toggle"]');
-				if (bodyToggle?.getAttribute('aria-expanded') === 'false') {
+				if (
+					visible('[data-tour="assistant-metadata-toggle"]')?.getAttribute('aria-expanded') ===
+					'false'
+				) {
+					click('[data-tour="assistant-metadata-toggle"]');
+					await settle();
+				}
+				if (
+					visible('[data-tour="assistant-body-toggle"]')?.getAttribute('aria-expanded') === 'false'
+				) {
 					click('[data-tour="assistant-body-toggle"]');
 					await settle();
 				}
 			}
-			if (id === 'chordPicker' && visible('[data-tour="open-chord-picker"]')) {
-				openedPicker = click('[data-tour="open-chord-picker"]');
-				await settle();
-			}
 
+			const collectionChip = visible(
+				'.song-card-collections .collection-chip.song-card-chip-button'
+			);
+			const collectionSteps: DriveStep[] = collectionChip
+				? [
+						{
+							...actionStep(
+								'.song-card-collections .collection-chip.song-card-chip-button',
+								'collectionFilter'
+							),
+							onHighlightStarted: () => {
+								if (document.querySelector('[data-tour="filters-panel"].open'))
+									click('[data-tour="filters-close"]');
+							}
+						},
+						deferredStep('.filter-value-heading.collection-chip', 'collectionHeading'),
+						actionStep('[data-tour="library-sort"] > button', 'collectionSortMenu'),
+						actionStep('[data-tour="collection-order-option"]', 'collectionSort'),
+						deferredStep('.song-card .song-drag-handle', 'collectionDrag'),
+						{
+							...actionStep('.song-card-title-button', 'collectionOpen'),
+							advanceOn: {
+								event: 'click',
+								when: (_element, _step, { event }) => {
+									if (!event.isTrusted) return false;
+									openedDialog = true;
+									return true;
+								}
+							}
+						},
+						actionStep('.viewer-chords-control > button', 'collectionControls'),
+						{
+							...deferredStep('.viewer-pin-context-row', 'collectionPinContext'),
+							onHighlightStarted: () => {
+								const context = visible('.viewer-pin-context-row input');
+								if (context instanceof HTMLInputElement) {
+									previousPinContext ??= context.checked;
+									if (context.checked) context.click();
+								}
+							}
+						},
+						{
+							...deferredStep('[data-tour="viewer-chords-menu"]', 'collectionPins'),
+							onHighlightStarted: () => {
+								const context = visible('.viewer-pin-context-row input');
+								if (context instanceof HTMLInputElement) {
+									previousPinContext ??= context.checked;
+									if (!context.checked) context.click();
+								}
+								if (
+									visible('.viewer-chords-control > button')?.getAttribute('aria-expanded') !==
+									'true'
+								)
+									click('.viewer-chords-control > button');
+							}
+						}
+					]
+				: [deferredStep('[data-tour="library-main"]', 'collectionEmpty')];
 			const definitions: Record<TutorialSectionId, Array<[string, string]>> = {
 				library: [],
-				viewer: visible('[data-tour="song-dialog"]')
-					? visible('.song-viewer')
-						? [
-								['.song-viewer', 'viewer'],
-								['.viewer-controls', 'viewerControls']
+				collections: [],
+				viewer: visible('.song-viewer')
+					? [
+							['.song-viewer', 'viewer'],
+							['.song-position-trigger', 'viewerIndex'],
+							['[data-tour="song-navigation"]', 'viewerNavigation'],
+							['.viewer-controls', 'viewerControls'],
+							['.viewer-zoom-control', 'viewerZoom'],
+							['.viewer-chords-control > button', 'viewerOptions'],
+							['[data-tour="viewer-chords-menu"]', 'viewerPin']
+						]
+					: [
+							[
+								visible('[data-tour="song-dialog"]')
+									? '[data-tour="song-dialog"]'
+									: '[data-tour="new-song"]',
+								'viewerEmpty'
 							]
-						: [['[data-tour="song-dialog"]', 'viewerEmpty']]
-					: [['[data-tour="new-song"]', 'viewerEmpty']],
-				assistantEditor: visible('[data-tour="assistant-body"]')
+						],
+				editing: visible('[data-tour="assistant-body"]')
 					? [
 							['[data-tour="editor-modes"]', 'editorModes'],
+							['[data-tour="assistant-metadata"]', 'assistantMetadata'],
 							['[data-tour="assistant-body"]', 'assistantBody'],
 							['[data-tour="assistant-add"]', 'assistantAdd'],
 							[
@@ -996,7 +1330,20 @@
 									? '[data-tour="assistant-delete"]'
 									: '[data-tour="assistant-body"]',
 								'assistantDelete'
-							]
+							],
+							['[data-tour="editor-modes"]', 'textMode'],
+							['[data-tour="text-selection-mode"]', 'textSelection'],
+							['[data-tour="dynamic-chords"]', 'textChords'],
+							['[data-tour="text-tools"]', 'textTools'],
+							['[data-tour="text-frame"]', 'textFrame'],
+							['[data-tour="open-chord-picker"]', 'textPickerOpen'],
+							['[data-tour="chord-shell"]', 'pickerLevels'],
+							['[data-tour="chord-root-page"] .note-choices', 'pickerNotes'],
+							['[data-tour="chord-quality-page"] .large-choices', 'pickerQuality'],
+							['[data-tour="chord-extension-page"] .extension-choices', 'pickerExtension'],
+							['[data-tour="chord-bass"]', 'pickerBass'],
+							['[data-tour="chord-bass-page"] .note-choices', 'pickerBassNote'],
+							['[data-tour="chord-accept"]', 'pickerAccept']
 						]
 					: [
 							[
@@ -1006,76 +1353,136 @@
 								'editorEmpty'
 							]
 						],
-				textEditor: visible('[data-tour="text-frame"]')
-					? [
-							['[data-tour="editor-modes"]', 'textMode'],
-							['[data-tour="dynamic-chords"]', 'textChords'],
-							['[data-tour="text-tools"]', 'textTools'],
-							['[data-tour="text-frame"]', 'textFrame'],
-							['[data-tour="open-chord-picker"]', 'textPickerOpen']
-						]
-					: [['[data-tour="song-dialog"]', 'editorEmpty']],
-				chordPicker: visible('[data-tour="chord-picker"]')
-					? [
-							['[data-tour="chord-shell"]', 'pickerLevels'],
-							['[data-tour="chord-options"]', 'pickerNotes'],
-							['[data-tour="chord-levels"] button:nth-child(2)', 'pickerQuality'],
-							['[data-tour="chord-levels"] button:nth-child(3)', 'pickerExtension'],
-							['[data-tour="chord-options"]', 'pickerDouble'],
-							['[data-tour="chord-bass"]', 'pickerBass'],
-							['[data-tour="chord-accept"]', 'pickerAccept']
-						]
-					: [['[data-tour="song-dialog"]', 'editorEmpty']],
-				import: [
+				menus: [
 					['[data-tour="user-menu-trigger"]', 'userMenu'],
-					['[data-tour="import-entry"]', 'import']
-				],
-				preferences: [
+					['[data-tour="import-entry"]', 'import'],
 					['[data-tour="account-settings"]', 'account'],
 					['[data-tour="theme-button"]', 'theme'],
 					['[data-tour="language-button"]', 'language'],
 					['[data-tour="preferences-card"]', 'preferences'],
-					['[data-tour="preferences-sections"]', 'preferencesSections']
+					['[data-tour="preferences-sections"]', 'preferencesSections'],
+					['[data-tour="preferences-content"]', 'prefProfile'],
+					['[data-tour="preferences-content"]', 'prefVisualization'],
+					['[data-tour="preferences-content"]', 'prefStyles'],
+					['[data-tour="preferences-content"]', 'prefTransfer'],
+					['[data-tour="preferences-content"]', 'prefAdvanced'],
+					['[data-tour="brand-logo"]', 'backToLibrary']
 				],
 				admin: [
 					['[data-tour="admin-tabs"]', 'adminTabs'],
 					['[data-tour="admin-registration"]', 'adminRegistration']
 				]
 			};
+			const preferenceBlocks: Record<string, string> = {
+				prefProfile: 'profile',
+				prefVisualization: 'visualization',
+				prefStyles: 'styles',
+				prefTransfer: 'transfer',
+				prefAdvanced: 'advanced'
+			};
+			const choiceSelectors: Record<string, string> = {
+				pickerNotes: '[data-tour="chord-root-page"] .note-choices button',
+				pickerQuality: '[data-tour="chord-quality-page"] .large-choices button',
+				pickerExtension: '[data-tour="chord-extension-page"] .extension-choices button',
+				pickerBassNote: '[data-tour="chord-bass-page"] .note-choices button'
+			};
 			const steps =
 				id === 'library'
 					? librarySteps()
-					: definitions[id]
-							.map(([selector, key]) => {
-								const tourStep = step(selector, key);
-								if (!tourStep || id !== 'chordPicker' || key !== 'pickerNotes') return tourStep;
-								return {
-									...tourStep,
-									disableActiveInteraction: false,
-									onHighlightStarted: () => {
-										click('[data-tour="chord-levels"] button:first-child');
-									},
-									advanceOn: {
-										event: 'click',
-										when: (_element: Element, _step: DriveStep, { event }: { event: Event }) =>
-											event.target instanceof Element &&
-											event.target.closest('[data-tour="chord-notes"] button') !== null
-									},
-									popover: {
-										...tourStep.popover,
-										instruction:
-											language === 'es'
-												? 'Pulsa una raíz para continuar.'
-												: 'Choose a root to continue.'
+					: id === 'collections'
+						? collectionSteps
+						: definitions[id].map(([selector, key]) => {
+								const tourStep = deferredStep(selector, key);
+								if (id === 'viewer' && key === 'viewerOptions') {
+									tourStep.onHighlightStarted = () => {
+										if (
+											visible('.viewer-chords-control > button')?.getAttribute('aria-expanded') !==
+											'true'
+										)
+											click('.viewer-chords-control > button');
+										const context = visible('.viewer-pin-context-row input');
+										if (context instanceof HTMLInputElement) {
+											previousPinContext ??= context.checked;
+											if (context.checked) context.click();
+										}
+									};
+								}
+								if (id === 'editing') {
+									if (key === 'textMode')
+										tourStep.onHighlightStarted = () => click('[data-tour="text-tab"]');
+									if (key === 'textPickerOpen') {
+										tourStep.disableActiveInteraction = false;
+										tourStep.advanceOn = 'click';
 									}
-								};
-							})
-							.filter((item): item is DriveStep => item !== null);
+									if (key === 'pickerLevels') {
+										tourStep.skipMissingElement = false;
+										tourStep.onHighlightStarted = () => {
+											openedPicker = true;
+										};
+									}
+									if (key === 'pickerBass') {
+										tourStep.disableActiveInteraction = false;
+										tourStep.advanceOn = 'click';
+									}
+									if (key === 'pickerAccept') {
+										tourStep.disableActiveInteraction = false;
+										tourStep.advanceOn = 'click';
+									}
+									if (choiceSelectors[key]) {
+										tourStep.disableActiveInteraction = false;
+										tourStep.advanceOn = {
+											event: 'click',
+											when: (_element, _step, { event }) =>
+												event.target instanceof Element &&
+												event.target.closest(choiceSelectors[key]) !== null
+										};
+									}
+									if (tourStep.advanceOn && tourStep.popover)
+										tourStep.popover.instruction =
+											key === 'pickerBass'
+												? language === 'es'
+													? 'Pulsa para continuar.'
+													: 'Press to continue.'
+												: language === 'es'
+													? 'Pulsa una opción para continuar.'
+													: 'Choose an option to continue.';
+									if (tourStep.advanceOn) tourStep.advanceDelay = 150;
+								}
+								if (id === 'menus' && preferenceBlocks[key])
+									tourStep.onHighlightStarted = () => {
+										document
+											.querySelector<HTMLElement>(
+												`[data-tour="preferences-${preferenceBlocks[key]}"]`
+											)
+											?.click();
+									};
+								if (id === 'menus' && key === 'account')
+									tourStep.onHighlightStarted = () => {
+										if (
+											visible('[data-tour="user-menu-trigger"]')?.getAttribute('aria-expanded') ===
+											'true'
+										)
+											click('[data-tour="user-menu-trigger"]');
+									};
+								if (id === 'menus' && key === 'backToLibrary') {
+									tourStep.disableActiveInteraction = false;
+									tourStep.advanceOn = {
+										event: 'click',
+										when: (_element, _step, { event }) => event.isTrusted
+									};
+									tourStep.advanceDelay = 150;
+									if (tourStep.popover)
+										tourStep.popover.instruction =
+											language === 'es'
+												? 'Pulsa el logo para continuar.'
+												: 'Press the logo to continue.';
+								}
+								return tourStep;
+							});
 			const sectionWasShown =
 				(id !== 'viewer' || visible('.song-viewer') !== null) &&
-				(id !== 'assistantEditor' || visible('[data-tour="assistant-body"]') !== null) &&
-				(id !== 'textEditor' || visible('[data-tour="text-frame"]') !== null) &&
-				(id !== 'chordPicker' || visible('[data-tour="chord-picker"]') !== null);
+				(id !== 'collections' || collectionChip !== null) &&
+				(id !== 'editing' || visible('[data-tour="assistant-body"]') !== null);
 			if (steps.length === 0) {
 				restoreOpenedUi();
 				running = false;
@@ -1099,11 +1506,34 @@
 				onDestroyed: (_element, _step, options) => {
 					if (activeDriver === tour) activeDriver = null;
 					restoreOpenedUi();
+					if (options.reason === 'done' && id === 'menus') {
+						void (async () => {
+							try {
+								await navigate('/app');
+								await waitForLibraryCatalog();
+								if (mounted && checklistInstance && sectionWasShown) checklistInstance.complete(id);
+							} catch {
+								if (mounted && checklistInstance) {
+									checklistInstance.show();
+									checklistInstance.open();
+								}
+							} finally {
+								running = false;
+							}
+						})();
+						return;
+					}
 					running = false;
 					if (!mounted || !checklistInstance) return;
 					if (options.reason === 'done') {
 						if (sectionWasShown) checklistInstance.complete(id);
-						if (!tutorialIsComplete(checklistInstance.getProgress().completed, isAdmin)) {
+						if (
+							!tutorialIsComplete(
+								checklistInstance.getProgress().completed,
+								isAdmin,
+								hasCollections
+							)
+						) {
 							checklistInstance.show();
 							checklistInstance.open();
 						}
@@ -1124,6 +1554,42 @@
 
 	onMount(() => {
 		mounted = true;
+		const collectionItem = () => ({
+			id: 'collections',
+			...copy[language as Locale].sections.collections,
+			completeWhen: () => false,
+			action: () => {
+				void startSection('collections');
+			}
+		});
+		const onCollectionsChange = (event: Event) => {
+			if (!(event instanceof CustomEvent) || typeof event.detail?.hasCollections !== 'boolean')
+				return;
+			const next = event.detail.hasCollections as boolean;
+			if (hasCollections === next) return;
+			hasCollections = next;
+			if (!checklistInstance) return;
+			const items = checklistInstance.getItems();
+			const index = items.findIndex((item) => item.id === 'collections');
+			if (next && index < 0) items.splice(2, 0, collectionItem());
+			else if (!next && index >= 0) items.splice(index, 1);
+			const wasVisible = checklistInstance.isVisible();
+			const wasOpen = checklistInstance.isOpen();
+			if (wasVisible) {
+				refreshingChecklist = true;
+				checklistInstance.hide();
+				checklistInstance.show();
+				if (wasOpen) checklistInstance.open();
+				refreshingChecklist = false;
+			} else if (
+				!running &&
+				!tutorialIsComplete(checklistInstance.getProgress().completed, isAdmin, next)
+			) {
+				checklistInstance.show();
+				checklistInstance.open();
+			}
+		};
+		window.addEventListener('chordrrific:tutorial-collections-change', onCollectionsChange);
 		const unregisterBack = registerAppBackHandler(() => {
 			if (activeDriver) {
 				activeDriver.destroy();
@@ -1136,6 +1602,15 @@
 			return false;
 		}, 110);
 		void (async () => {
+			try {
+				const response = await fetch(resolve('/api/collections'));
+				if (response.ok) {
+					const loaded: unknown = await response.json();
+					if (mounted && Array.isArray(loaded) && loaded.length > 0) hasCollections = true;
+				}
+			} catch {
+				/* The library can still report collection availability when it loads. */
+			}
 			const { checklist } = await import('driver.js/checklist');
 			if (!mounted) return;
 			let completed: TutorialSectionId[] = [];
@@ -1143,7 +1618,11 @@
 				const current = localStorage.getItem(tutorialStorageKey(userId));
 				completed =
 					current === null
-						? migrateTutorialProgress(localStorage.getItem(legacyTutorialStorageKey(userId)))
+						? localStorage.getItem(previousTutorialStorageKey(userId)) !== null
+							? migratePreviousTutorialProgress(
+									localStorage.getItem(previousTutorialStorageKey(userId))
+								)
+							: migrateTutorialProgress(localStorage.getItem(legacyTutorialStorageKey(userId)))
 						: parseTutorialProgress(current);
 			} catch {
 				/* Storage can be disabled. */
@@ -1157,7 +1636,7 @@
 				completeTitle: copy[language as Locale].completeTitle,
 				completeDescription: copy[language as Locale].completeDescription,
 				completed,
-				items: availableTutorialSections(isAdmin).map((id) => ({
+				items: availableTutorialSections(isAdmin, hasCollections).map((id) => ({
 					id,
 					...copy[language as Locale].sections[id],
 					completeWhen: () => false,
@@ -1173,7 +1652,7 @@
 					}
 				},
 				onEvent: (event) => {
-					if (event.type === 'closed' && !running)
+					if (event.type === 'closed' && !running && !refreshingChecklist)
 						queueMicrotask(() => {
 							if (!running) checklistInstance?.hide();
 						});
@@ -1184,13 +1663,14 @@
 				checklistInstance.show();
 				checklistInstance.open();
 			});
-			if (!tutorialIsComplete(completed, isAdmin)) {
+			if (!tutorialIsComplete(completed, isAdmin, hasCollections)) {
 				checklistInstance.show();
 				checklistInstance.open();
 			}
 		})();
 		return () => {
 			mounted = false;
+			window.removeEventListener('chordrrific:tutorial-collections-change', onCollectionsChange);
 			unregisterBack();
 			unregisterOpener?.();
 			activeDriver?.destroy();

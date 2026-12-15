@@ -115,6 +115,8 @@
 	let templateId = $state<string | null>(null);
 	let templateScope = $state<'global' | 'user'>('user');
 	let modalMode = $state<'view' | 'edit'>('view');
+	let tutorialSongId = $state<string | null>(null);
+	let tutorialPreviousTrashMode = false;
 	let editorReturn = $state<'close' | 'view'>('close');
 	let viewerNotation = $state<Notation | null>(null);
 	let content = $state('');
@@ -345,6 +347,12 @@
 		});
 		return ordered.length === sortedSongs.length ? ordered : sortedSongs;
 	});
+	let modalNavigationSongs = $derived.by(() => {
+		if (!tutorialSongId || !modalOpen || displayedSongs.some((song) => song.id === tutorialSongId))
+			return displayedSongs;
+		const song = songs.find((item) => item.id === tutorialSongId);
+		return song ? [song, ...displayedSongs] : displayedSongs;
+	});
 	let modalSong = $derived((trashMode ? trashSongs : songs).find((song) => song.id === modalId));
 	let viewerPinContext = $derived.by((): ViewerPinContext | null => {
 		if (trashMode || !modalSong || !singleFilter || singleFilter.mode !== 'include') return null;
@@ -380,7 +388,7 @@
 			data.user?.defaultNotation ??
 			defaultUserPreferences.defaultNotation
 	);
-	let modalIndex = $derived(displayedSongs.findIndex((song) => song.id === modalId));
+	let modalIndex = $derived(modalNavigationSongs.findIndex((song) => song.id === modalId));
 	$effect(() => {
 		const currentId = singleCollection?.id ?? null;
 		if (currentId === previousCollectionId) return;
@@ -405,6 +413,11 @@
 			]);
 			songs = loadedSongs;
 			collections = loadedCollections;
+			window.dispatchEvent(
+				new CustomEvent('chordrrific:tutorial-collections-change', {
+					detail: { hasCollections: loadedCollections.length > 0 }
+				})
+			);
 			trashItems = loadedTrash;
 			if (filters.length)
 				filters = retainAvailableFacets(
@@ -454,6 +467,8 @@
 	}
 	onMount(() => {
 		const unregisterBack = registerAppBackHandler(handleLibraryBack);
+		window.addEventListener('chordrrific:tutorial-discard-editor', discardTutorialEditor);
+		window.addEventListener('chordrrific:tutorial-open-song', openTutorialSong);
 		initEditorZoom();
 		assistantMetadataOpen = localStorage.getItem(assistantMetadataStorageKey) !== 'false';
 		assistantBodyOpen = localStorage.getItem(assistantBodyStorageKey) !== 'false';
@@ -472,6 +487,8 @@
 		const unsubscribe = catalogRevision.subscribe(() => void loadCatalog());
 		return () => {
 			unregisterBack();
+			window.removeEventListener('chordrrific:tutorial-discard-editor', discardTutorialEditor);
+			window.removeEventListener('chordrrific:tutorial-open-song', openTutorialSong);
 			unsubscribe();
 			cancelDrag();
 			if (pendingLibraryIndexFrame !== null) cancelAnimationFrame(pendingLibraryIndexFrame);
@@ -630,6 +647,16 @@
 		pendingSongId = null;
 		pendingExit = null;
 	}
+	function openTutorialSong(event: Event) {
+		if (modalOpen || !catalogLoaded || !songs.length) return;
+		const mode = event instanceof CustomEvent && event.detail?.mode === 'edit' ? 'edit' : 'view';
+		const song = !trashMode && displayedSongs.length ? displayedSongs[0] : songs[0];
+		if (!song) return;
+		tutorialPreviousTrashMode = trashMode;
+		trashMode = false;
+		tutorialSongId = song.id;
+		openSong(song, mode);
+	}
 	function newSong() {
 		globalTemplatesOpen = true;
 		userTemplatesOpen = true;
@@ -758,6 +785,9 @@
 		savedContent = '';
 		pendingSongId = null;
 		pendingExit = null;
+		tutorialSongId = null;
+		if (tutorialPreviousTrashMode) trashMode = true;
+		tutorialPreviousTrashMode = false;
 		templateEditing = false;
 		templateId = null;
 	}
@@ -771,6 +801,9 @@
 		}
 		if (action === 'close') forceCloseSong();
 		else modalMode = 'view';
+	}
+	function discardTutorialEditor() {
+		if (modalOpen && modalMode === 'edit' && !busy) finishLeavingEditor('close');
 	}
 	function requestLeaveEditor(action: 'close' | 'view') {
 		if (busy) return;
@@ -885,7 +918,7 @@
 	}
 	function navigateSong(delta: number) {
 		if (dialogLayerOpen()) return;
-		const song = displayedSongs[modalIndex + delta];
+		const song = modalNavigationSongs[modalIndex + delta];
 		if (song) goToSong(song);
 	}
 	function gestureBegin(x: number, y: number, target: EventTarget | null) {
@@ -1751,6 +1784,7 @@
 									</button>{/each}
 							{:else}
 								{#if singleCollection}<button
+										data-tour="collection-order-option"
 										role="menuitemradio"
 										aria-checked={effectiveSort === 'collection-order'}
 										class:active={effectiveSort === 'collection-order'}
@@ -2091,7 +2125,7 @@
 		}}
 	>
 		<div class="song-dialog-header">
-			<div class="song-dialog-title">
+			<div class="song-dialog-title" data-tour="song-navigation">
 				{#if creating}
 					<strong>
 						{t(
@@ -2113,7 +2147,7 @@
 							type="button"
 							class="song-position-trigger"
 							disabled={modalIndex < 0}
-							aria-label={`${t($locale, 'chooseSong')}: ${modalIndex >= 0 ? modalIndex + 1 : '—'} / ${displayedSongs.length}`}
+							aria-label={`${t($locale, 'chooseSong')}: ${modalIndex >= 0 ? modalIndex + 1 : '—'} / ${modalNavigationSongs.length}`}
 							aria-haspopup="menu"
 							aria-expanded={positionMenuOpen}
 							title={modalSong
@@ -2124,10 +2158,10 @@
 								: undefined}
 							onclick={() => (positionMenuOpen = !positionMenuOpen)}
 						>
-							{modalIndex >= 0 ? modalIndex + 1 : '—'} / {displayedSongs.length}
+							{modalIndex >= 0 ? modalIndex + 1 : '—'} / {modalNavigationSongs.length}
 						</button>
 						{#if positionMenuOpen}<SongIndexMenu
-								songs={displayedSongs}
+								songs={modalNavigationSongs}
 								metadataSeparator={data.user?.metadataSeparator ??
 									defaultUserPreferences.metadataSeparator}
 								activeId={modalId}
@@ -2136,7 +2170,7 @@
 					</div>
 					<button
 						class="icon-button"
-						disabled={modalIndex < 0 || modalIndex >= displayedSongs.length - 1}
+						disabled={modalIndex < 0 || modalIndex >= modalNavigationSongs.length - 1}
 						onclick={() => navigateSong(1)}
 						aria-label={t($locale, 'nextSong')}
 					>
@@ -2147,6 +2181,7 @@
 			<div class="actions">
 				{#if !creating && !trashMode}<button
 						class="icon-button"
+						data-tour="song-mode-switch"
 						onclick={switchMode}
 						aria-label={t($locale, modalMode === 'view' ? 'edit' : 'view')}
 						title={t($locale, modalMode === 'view' ? 'edit' : 'view')}

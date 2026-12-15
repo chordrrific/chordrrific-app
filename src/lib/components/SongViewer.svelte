@@ -874,6 +874,7 @@
 					{#if openMenu === 'chords'}
 						<div
 							class="viewer-control-menu"
+							data-tour="viewer-chords-menu"
 							role="menu"
 							tabindex="-1"
 							aria-label={t($locale, 'chords')}
