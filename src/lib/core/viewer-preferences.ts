@@ -32,6 +32,28 @@ export interface SongViewerPins {
 
 export type SongViewerPinUpdate = Partial<SongViewerPins>;
 
+export interface ViewerPinContext {
+	kind: 'collection' | 'tag';
+	id: string;
+	name: string;
+}
+
+export function resolveSongViewerPins(
+	song: SongViewerPins,
+	context: SongViewerPinUpdate | null
+): SongViewerPins {
+	return {
+		pinnedTone: context?.pinnedTone ?? song.pinnedTone,
+		pinnedNotation: context?.pinnedNotation ?? song.pinnedNotation,
+		pinnedInstrument: context?.pinnedInstrument ?? song.pinnedInstrument,
+		pinnedChorusMode: context?.pinnedChorusMode ?? song.pinnedChorusMode,
+		pinnedChordsMode: context?.pinnedChordsMode ?? song.pinnedChordsMode,
+		pinnedChordsSize: context?.pinnedChordsSize ?? song.pinnedChordsSize,
+		pinnedChordsRows: context?.pinnedChordsRows ?? song.pinnedChordsRows,
+		pinnedChordsScrollGlow: context?.pinnedChordsScrollGlow ?? song.pinnedChordsScrollGlow
+	};
+}
+
 export function cleanSongViewerPins(input: Record<string, unknown>): SongViewerPinUpdate {
 	const pins: SongViewerPinUpdate = {};
 	if ('pinnedTone' in input) {

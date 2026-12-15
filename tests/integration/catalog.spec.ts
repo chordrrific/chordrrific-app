@@ -21,6 +21,7 @@ import {
 	listSongs,
 	setCollectionSongs,
 	setSongTags,
+	updateContextViewerPins,
 	updateSong
 } from '../../src/lib/server/catalog';
 import { importPreparedSongs } from '../../src/lib/server/song-import';
@@ -47,6 +48,87 @@ afterAll(async () => {
 });
 
 describe('SQLite integration', () => {
+	it('keeps contextual pins across classification, ordering, and trash restoration', async () => {
+		const owner = await createUser({
+			email: 'context-pins@example.com',
+			password: 'long-test-password-context'
+		});
+		const other = await createUser({
+			email: 'context-pins-other@example.com',
+			password: 'long-test-password-context'
+		});
+		const first = await createSong(owner.id, { content: '{title: Context first}' });
+		const second = await createSong(owner.id, { content: '{title: Context second}' });
+		const third = await createSong(owner.id, { content: '{title: Context third}' });
+		const collection = await createCollection(owner.id, { name: 'Setlist' });
+		const tag = await createTag(owner.id, { name: 'Slow' });
+		await setCollectionSongs(owner.id, collection.id, [first.id, second.id]);
+		await setSongTags(owner.id, first.id, [tag.id]);
+		await updateSong(owner.id, first.id, { pinnedNotation: 'symbol' });
+		await updateContextViewerPins(
+			owner.id,
+			first.id,
+			{ kind: 'collection', id: collection.id },
+			{
+				pinnedNotation: 'solfege',
+				pinnedChordsScrollGlow: false
+			}
+		);
+		await updateContextViewerPins(
+			owner.id,
+			first.id,
+			{ kind: 'tag', id: tag.id },
+			{
+				pinnedTone: 0
+			}
+		);
+		await expect(
+			updateContextViewerPins(
+				other.id,
+				first.id,
+				{ kind: 'collection', id: collection.id },
+				{
+					pinnedTone: 1
+				}
+			)
+		).rejects.toThrow();
+		await expect(
+			updateContextViewerPins(
+				owner.id,
+				second.id,
+				{ kind: 'tag', id: tag.id },
+				{
+					pinnedTone: 1
+				}
+			)
+		).rejects.toThrow();
+		await setCollectionSongs(owner.id, collection.id, [second.id, first.id]);
+		await setSongTags(owner.id, first.id, [tag.id]);
+		await classifySongs(owner.id, {
+			songIds: [third.id],
+			tags: { add: [], remove: [] },
+			collections: { add: ['Setlist'], remove: [] }
+		});
+		await classifySongs(owner.id, {
+			songIds: [first.id],
+			tags: { add: ['Loud'], remove: [] },
+			collections: { add: [], remove: [] }
+		});
+		let saved = await getSong(owner.id, first.id);
+		expect(saved.collections[0].pinnedNotation).toBe('solfege');
+		expect(saved.collections[0].pinnedChordsScrollGlow).toBe(false);
+		expect(saved.tags.find((link) => link.tag.name === 'Slow')?.pinnedTone).toBe(0);
+		await deleteSong(owner.id, first.id);
+		const trashed = (await listTrash(owner.id))[0];
+		await restoreTrash({ id: owner.id, isAdmin: false }, [trashed.id]);
+		saved = (await listSongs(owner.id)).find((song) => song.title === 'Context first')!;
+		expect(saved.pinnedNotation).toBe('symbol');
+		expect(saved.collections[0].pinnedNotation).toBe('solfege');
+		expect(saved.collections[0].pinnedChordsScrollGlow).toBe(false);
+		expect(saved.tags.find((link) => link.tag.name === 'Slow')?.pinnedTone).toBe(0);
+		await deleteUser(owner.id);
+		await deleteUser(other.id);
+	});
 	it('keeps deleted songs and templates in a private trash and restores their data', async () => {
 		const owner = await createUser({
 			email: 'trash-owner@example.com',

@@ -182,6 +182,14 @@ model CollectionSong {
   collectionId String
   songId       String
   position     Int
+  pinnedTone             Int?
+  pinnedNotation         String?
+  pinnedInstrument       String?
+  pinnedChorusMode       String?
+  pinnedChordsMode       String?
+  pinnedChordsSize       Int?
+  pinnedChordsRows       Int?
+  pinnedChordsScrollGlow Boolean?
   collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
   song         Song       @relation(fields: [songId], references: [id], onDelete: Cascade)
 
@@ -202,6 +210,14 @@ model Tag {
 model SongTag {
   songId String
   tagId  String
+  pinnedTone             Int?
+  pinnedNotation         String?
+  pinnedInstrument       String?
+  pinnedChorusMode       String?
+  pinnedChordsMode       String?
+  pinnedChordsSize       Int?
+  pinnedChordsRows       Int?
+  pinnedChordsScrollGlow Boolean?
   song   Song   @relation(fields: [songId], references: [id], onDelete: Cascade)
   tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
 

@@ -45,12 +45,22 @@ async function writeCollection(
 	collectionId: string,
 	songIds: readonly string[]
 ) {
-	await tx.collectionSong.deleteMany({ where: { collectionId } });
-	if (songIds.length) {
-		await tx.collectionSong.createMany({
-			data: songIds.map((songId, position) => ({ collectionId, songId, position }))
-		});
-	} else {
+	const previous = await tx.collectionSong.findMany({ where: { collectionId } });
+	const existing = new Set(previous.map((link) => link.songId));
+	await tx.collectionSong.deleteMany({
+		where: { collectionId, songId: { notIn: [...songIds] } }
+	});
+	for (const [position, songId] of songIds.entries()) {
+		if (existing.has(songId)) {
+			await tx.collectionSong.update({
+				where: { collectionId_songId: { collectionId, songId } },
+				data: { position }
+			});
+		} else {
+			await tx.collectionSong.create({ data: { collectionId, songId, position } });
+		}
+	}
+	if (!songIds.length) {
 		await tx.collection.delete({ where: { id: collectionId } });
 	}
 }

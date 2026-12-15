@@ -1,4 +1,4 @@
-import type { SongViewerPins } from '#lib/core/viewer-preferences.js';
+import type { SongViewerPins, SongViewerPinUpdate } from '#lib/core/viewer-preferences.js';
 
 export interface User {
 	id: string;
@@ -35,8 +35,8 @@ export interface Song extends SongViewerPins {
 	createdAt: string;
 	updatedAt: string;
 	importedAt: string | null;
-	tags: { tagId: string; tag: Tag }[];
-	collections: { collectionId: string; collection: Collection }[];
+	tags: ({ tagId: string; tag: Tag } & SongViewerPinUpdate)[];
+	collections: ({ collectionId: string; collection: Collection } & SongViewerPinUpdate)[];
 }
 
 export interface SongTemplate {
@@ -65,7 +65,8 @@ export interface TrashEntry {
 		pinnedChordsRows?: Song['pinnedChordsRows'];
 		pinnedChordsScrollGlow?: boolean | null;
 		tags?: string[];
-		collections?: { name: string; position: number }[];
+		tagPins?: ({ name: string } & SongViewerPinUpdate)[];
+		collections?: ({ name: string; position: number } & SongViewerPinUpdate)[];
 		global?: boolean;
 	};
 }

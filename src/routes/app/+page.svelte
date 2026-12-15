@@ -58,7 +58,8 @@
 	import type {
 		Notation,
 		SongViewerPins,
-		SongViewerPinUpdate
+		SongViewerPinUpdate,
+		ViewerPinContext
 	} from '#lib/core/viewer-preferences.js';
 	import { defaultUserPreferences } from '#lib/core/user-preferences.js';
 	import type { Collection, Song, SongTemplate, TrashEntry } from '#lib/client/types.js';
@@ -345,8 +346,36 @@
 		return ordered.length === sortedSongs.length ? ordered : sortedSongs;
 	});
 	let modalSong = $derived((trashMode ? trashSongs : songs).find((song) => song.id === modalId));
+	let viewerPinContext = $derived.by((): ViewerPinContext | null => {
+		if (trashMode || !modalSong || !singleFilter || singleFilter.mode !== 'include') return null;
+		const name = singleFilter.value;
+		if (!name) return null;
+		if (singleFilter.key === 'collection') {
+			const link = modalSong.collections.find(
+				(item) => item.collection.name.toLocaleLowerCase() === name.toLocaleLowerCase()
+			);
+			return link
+				? { kind: 'collection', id: link.collectionId, name: link.collection.name }
+				: null;
+		}
+		if (singleFilter.key === 'tag') {
+			const link = modalSong.tags.find(
+				(item) => item.tag.name.toLocaleLowerCase() === name.toLocaleLowerCase()
+			);
+			return link ? { kind: 'tag', id: link.tagId, name: link.tag.name } : null;
+		}
+		return null;
+	});
+	let viewerContextPins = $derived(
+		viewerPinContext?.kind === 'collection'
+			? (modalSong?.collections.find((item) => item.collectionId === viewerPinContext.id) ?? null)
+			: viewerPinContext?.kind === 'tag'
+				? (modalSong?.tags.find((item) => item.tagId === viewerPinContext.id) ?? null)
+				: null
+	);
 	let currentNotation = $derived<Notation>(
 		viewerNotation ??
+			viewerContextPins?.pinnedNotation ??
 			modalSong?.pinnedNotation ??
 			data.user?.defaultNotation ??
 			defaultUserPreferences.defaultNotation
@@ -1240,12 +1269,40 @@
 		if (templateEditing) return persistTemplate();
 		if (await persistSong()) modalMode = 'view';
 	}
-	async function updateViewerPins(patch: SongViewerPinUpdate): Promise<boolean> {
+	async function updateViewerPins(
+		patch: SongViewerPinUpdate,
+		context: ViewerPinContext | null
+	): Promise<boolean> {
 		const id = modalId;
 		if (!id) return false;
 		try {
-			const updated = await request<SongViewerPins>(`/api/songs/${id}`, 'PATCH', patch);
-			songs = songs.map((song) => (song.id === id ? { ...song, ...updated } : song));
+			if (context) {
+				const updated = await request<SongViewerPinUpdate>(
+					`/api/songs/${id}/viewer-pins`,
+					'PATCH',
+					{ contextKind: context.kind, contextId: context.id, ...patch }
+				);
+				songs = songs.map((song) =>
+					song.id !== id
+						? song
+						: context.kind === 'collection'
+							? {
+									...song,
+									collections: song.collections.map((link) =>
+										link.collectionId === context.id ? { ...link, ...updated } : link
+									)
+								}
+							: {
+									...song,
+									tags: song.tags.map((link) =>
+										link.tagId === context.id ? { ...link, ...updated } : link
+									)
+								}
+				);
+			} else {
+				const updated = await request<SongViewerPins>(`/api/songs/${id}`, 'PATCH', patch);
+				songs = songs.map((song) => (song.id === id ? { ...song, ...updated } : song));
+			}
 			return true;
 		} catch (cause) {
 			void notify(
@@ -2304,6 +2361,8 @@
 				</form>
 			{:else if modalSong}{#key `${modalSong.id}:${modalSong.content}`}<SongViewer
 						song={modalSong}
+						context={viewerPinContext}
+						contextPins={viewerContextPins}
 						query={trashMode ? '' : search}
 						readOnly={trashMode}
 						preferences={data.user ?? defaultUserPreferences}

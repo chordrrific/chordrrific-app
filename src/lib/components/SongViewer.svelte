@@ -14,11 +14,13 @@
 		chorusModes,
 		chordsModes,
 		chordsSizeRange,
+		resolveSongViewerPins,
 		viewerInstruments,
 		viewerNotations,
 		type ChordsMode,
 		type ChordsRows,
 		type SongViewerPinUpdate,
+		type ViewerPinContext,
 		type ViewerInstrument
 	} from '#lib/core/viewer-preferences.js';
 	import { rowsToSlider, sliderToRows } from '#lib/client/chord-list.js';
@@ -47,6 +49,8 @@
 
 	let {
 		song,
+		context = null,
+		contextPins = null,
 		onPinChange,
 		onNotationChange,
 		initialNotation,
@@ -55,7 +59,9 @@
 		readOnly = false
 	} = $props<{
 		song: Song;
-		onPinChange: (patch: SongViewerPinUpdate) => Promise<boolean>;
+		context?: ViewerPinContext | null;
+		contextPins?: SongViewerPinUpdate | null;
+		onPinChange: (patch: SongViewerPinUpdate, context: ViewerPinContext | null) => Promise<boolean>;
 		onNotationChange?: (notation: Notation) => void;
 		initialNotation?: Notation;
 		query?: string;
@@ -73,11 +79,14 @@
 	let chordsSize = $state(defaultUserPreferences.defaultChordsSize);
 	let chordsRows = $state<ChordsRows>(defaultUserPreferences.defaultChordsRows);
 	let chordsScrollGlow = $state(defaultUserPreferences.defaultChordsScrollGlow);
+	let pinContextSelected = $state(false);
+	let selectedPins = $derived(context && pinContextSelected ? contextPins : song);
+	let effectivePins = $derived(resolveSongViewerPins(song, contextPins));
 	let chordsPinned = $derived(
-		song.pinnedChordsMode !== null ||
-			song.pinnedChordsSize !== null ||
-			song.pinnedChordsRows !== null ||
-			song.pinnedChordsScrollGlow !== null
+		effectivePins.pinnedChordsMode !== null ||
+			effectivePins.pinnedChordsSize !== null ||
+			effectivePins.pinnedChordsRows !== null ||
+			effectivePins.pinnedChordsScrollGlow !== null
 	);
 	let semitones = $state(0);
 	let toneInitialized = $state(false);
@@ -124,17 +133,18 @@
 	} as const;
 
 	onMount(() => {
+		pinContextSelected = localStorage.getItem('chordrrific-pin-context') === 'true';
 		const unregisterBack = registerAppBackHandler(() => {
 			if (!openMenu) return false;
 			openMenu = null;
 			return true;
 		}, 20);
 		initViewerZoom();
-		chorusDisplay = song.pinnedChorusMode ?? preferences.defaultChorusMode;
-		chordsMode = song.pinnedChordsMode ?? preferences.defaultChordsMode;
-		chordsSize = song.pinnedChordsSize ?? preferences.defaultChordsSize;
-		chordsRows = song.pinnedChordsRows ?? preferences.defaultChordsRows;
-		chordsScrollGlow = song.pinnedChordsScrollGlow ?? preferences.defaultChordsScrollGlow;
+		chorusDisplay = effectivePins.pinnedChorusMode ?? preferences.defaultChorusMode;
+		chordsMode = effectivePins.pinnedChordsMode ?? preferences.defaultChordsMode;
+		chordsSize = effectivePins.pinnedChordsSize ?? preferences.defaultChordsSize;
+		chordsRows = effectivePins.pinnedChordsRows ?? preferences.defaultChordsRows;
+		chordsScrollGlow = effectivePins.pinnedChordsScrollGlow ?? preferences.defaultChordsScrollGlow;
 		void import('chordsheetjs')
 			.then((chordSheet) => {
 				library = chordSheet;
@@ -186,12 +196,13 @@
 	);
 	function isTonePinned(offset: number): boolean {
 		return (
-			originalKey !== null && song.pinnedTone === transposeSongKey(originalKey, offset).pitchClass
+			originalKey !== null &&
+			selectedPins?.pinnedTone === transposeSongKey(originalKey, offset).pitchClass
 		);
 	}
 	$effect(() => {
 		if (!notationInitialized) {
-			notation = initialNotation ?? song.pinnedNotation ?? preferences.defaultNotation;
+			notation = initialNotation ?? effectivePins.pinnedNotation ?? preferences.defaultNotation;
 			notationInitialized = true;
 		}
 	});
@@ -200,7 +211,7 @@
 	});
 	$effect(() => {
 		if (!instrumentInitialized) {
-			instrument = song.pinnedInstrument ?? preferences.defaultInstrument;
+			instrument = effectivePins.pinnedInstrument ?? preferences.defaultInstrument;
 			instrumentInitialized = true;
 		}
 	});
@@ -208,9 +219,9 @@
 	$effect(() => {
 		if (!toneInitialized && originalKey) {
 			semitones =
-				song.pinnedTone === null
+				effectivePins.pinnedTone === null
 					? generalToneOffset(originalKey)
-					: offsetForTone(originalKey, song.pinnedTone);
+					: offsetForTone(originalKey, effectivePins.pinnedTone);
 			toneInitialized = true;
 		}
 	});
@@ -219,7 +230,7 @@
 		if (pinBusy) return false;
 		pinBusy = true;
 		try {
-			const saved = await onPinChange(patch);
+			const saved = await onPinChange(patch, context && pinContextSelected ? context : null);
 			await tick();
 			return saved;
 		} finally {
@@ -227,75 +238,112 @@
 		}
 	}
 
+	function selectPinContext(enabled: boolean) {
+		pinContextSelected = enabled;
+		localStorage.setItem('chordrrific-pin-context', String(enabled));
+	}
+
+	function pinActionLabel(pinned: boolean): string {
+		if (pinned) return t($locale, 'unpinSetting');
+		return context && pinContextSelected
+			? `${t($locale, 'pinFor')} ${context.name}`
+			: t($locale, 'pinSetting');
+	}
+
 	async function toggleTonePin(offset: number) {
 		if (!originalKey) return;
 		const target = transposeSongKey(originalKey, offset).pitchClass;
-		const unpinning = song.pinnedTone === target;
+		const unpinning = selectedPins?.pinnedTone === target;
 		const previous = semitones;
 		if (!unpinning) semitones = offset;
-		if (!(await savePin({ pinnedTone: unpinning ? null : target })) && semitones === offset) {
+		const saved = await savePin({ pinnedTone: unpinning ? null : target });
+		if (!saved && semitones === offset) {
 			semitones = previous;
+		} else if (saved && unpinning) {
+			semitones =
+				effectivePins.pinnedTone === null
+					? generalToneOffset(originalKey)
+					: offsetForTone(originalKey, effectivePins.pinnedTone);
 		}
 	}
 
 	async function toggleNotationPin(mode: Notation) {
-		const unpinning = song.pinnedNotation === mode;
+		const unpinning = selectedPins?.pinnedNotation === mode;
 		const previous = notation;
 		if (!unpinning) notation = mode;
-		if (!(await savePin({ pinnedNotation: unpinning ? null : mode })) && notation === mode) {
+		const saved = await savePin({ pinnedNotation: unpinning ? null : mode });
+		if (!saved && notation === mode) {
 			notation = previous;
+		} else if (saved && unpinning) {
+			notation = effectivePins.pinnedNotation ?? preferences.defaultNotation;
 		}
 	}
 
 	async function toggleInstrumentPin(mode: ChordDiagramInstrument) {
-		const unpinning = song.pinnedInstrument === mode;
+		const unpinning = selectedPins?.pinnedInstrument === mode;
 		const previous = instrument;
 		if (!unpinning) instrument = mode;
-		if (!(await savePin({ pinnedInstrument: unpinning ? null : mode })) && instrument === mode) {
+		const saved = await savePin({ pinnedInstrument: unpinning ? null : mode });
+		if (!saved && instrument === mode) {
 			instrument = previous;
+		} else if (saved && unpinning) {
+			instrument = effectivePins.pinnedInstrument ?? preferences.defaultInstrument;
 		}
 	}
 
 	async function toggleChorusPin(mode: ChorusMode) {
-		const unpinning = song.pinnedChorusMode === mode;
+		const unpinning = selectedPins?.pinnedChorusMode === mode;
 		const previous = chorusDisplay;
 		if (!unpinning) {
 			chorusDisplay = mode;
 			returnReference = null;
 		}
-		if (!(await savePin({ pinnedChorusMode: unpinning ? null : mode })) && chorusDisplay === mode) {
+		const saved = await savePin({ pinnedChorusMode: unpinning ? null : mode });
+		if (!saved && chorusDisplay === mode) {
 			chorusDisplay = previous;
+		} else if (saved && unpinning) {
+			chorusDisplay = effectivePins.pinnedChorusMode ?? preferences.defaultChorusMode;
 		}
 	}
 
 	async function toggleChordsPin(mode: ChordsMode) {
-		const unpinning = song.pinnedChordsMode === mode;
+		const unpinning = selectedPins?.pinnedChordsMode === mode;
 		const previous = chordsMode;
 		if (!unpinning) chordsMode = mode;
-		if (!(await savePin({ pinnedChordsMode: unpinning ? null : mode })) && chordsMode === mode) {
+		const saved = await savePin({ pinnedChordsMode: unpinning ? null : mode });
+		if (!saved && chordsMode === mode) {
 			chordsMode = previous;
+		} else if (saved && unpinning) {
+			chordsMode = effectivePins.pinnedChordsMode ?? preferences.defaultChordsMode;
 		}
 	}
 
 	async function toggleChordsSizePin() {
-		if (song.pinnedChordsSize === chordsSize) {
-			await savePin({ pinnedChordsSize: null });
+		if (selectedPins?.pinnedChordsSize === chordsSize) {
+			if (await savePin({ pinnedChordsSize: null })) {
+				chordsSize = effectivePins.pinnedChordsSize ?? preferences.defaultChordsSize;
+			}
 		} else {
 			await savePin({ pinnedChordsSize: chordsSize });
 		}
 	}
 
 	async function toggleChordsRowsPin() {
-		if (song.pinnedChordsRows === chordsRows) {
-			await savePin({ pinnedChordsRows: null });
+		if (selectedPins?.pinnedChordsRows === chordsRows) {
+			if (await savePin({ pinnedChordsRows: null })) {
+				chordsRows = effectivePins.pinnedChordsRows ?? preferences.defaultChordsRows;
+			}
 		} else {
 			await savePin({ pinnedChordsRows: chordsRows });
 		}
 	}
 
 	async function toggleChordsScrollGlowPin() {
-		if (song.pinnedChordsScrollGlow === chordsScrollGlow) {
-			await savePin({ pinnedChordsScrollGlow: null });
+		if (selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow) {
+			if (await savePin({ pinnedChordsScrollGlow: null })) {
+				chordsScrollGlow =
+					effectivePins.pinnedChordsScrollGlow ?? preferences.defaultChordsScrollGlow;
+			}
 		} else {
 			await savePin({ pinnedChordsScrollGlow: chordsScrollGlow });
 		}
@@ -346,7 +394,7 @@
 		if (
 			openMenu &&
 			event.target instanceof Element &&
-			!event.target.closest('.viewer-menu-control')
+			!event.target.closest('.viewer-menu-control, .viewer-pin-context-row')
 		)
 			openMenu = null;
 	}
@@ -626,13 +674,34 @@
 
 <div class="song-viewer" class:read-only={readOnly}>
 	<div class="viewer-controls">
+		{#if context && openMenu && openMenu !== 'zoom'}
+			<div class="viewer-pin-context-row">
+				<input
+					id={`${viewerId}-pin-context`}
+					type="checkbox"
+					role="switch"
+					checked={pinContextSelected}
+					disabled={pinBusy}
+					onchange={(event) => selectPinContext(event.currentTarget.checked)}
+				/>
+				<label for={`${viewerId}-pin-context`}>
+					{t($locale, 'pinFor')}
+					<span
+						class={context.kind === 'collection' ? 'collection-chip' : 'tag-chip'}
+						title={context.name}
+					>
+						{context.name}
+					</span>
+				</label>
+			</div>
+		{/if}
 		<div class="toolbar">
 			{#if hasChords && originalKey && currentKey}
 				<div class="viewer-menu-control viewer-transpose-control">
 					<button
 						type="button"
 						class="viewer-control-button viewer-tone-button"
-						class:pinned={song.pinnedTone !== null}
+						class:pinned={effectivePins.pinnedTone !== null}
 						aria-label={`${t($locale, 'transpose')}: ${toneLabel(currentKey, notation, musicDisplay)}`}
 						title={t($locale, 'transpose')}
 						aria-expanded={openMenu === 'transpose'}
@@ -679,7 +748,7 @@
 												class="viewer-tone-pin"
 												class:active={isTonePinned(tone.offset)}
 												disabled={pinBusy}
-												aria-label={`${t($locale, isTonePinned(tone.offset) ? 'unpinSetting' : 'pinSetting')}: ${tone.label}`}
+												aria-label={`${pinActionLabel(isTonePinned(tone.offset))}: ${tone.label}`}
 												aria-pressed={isTonePinned(tone.offset)}
 												onclick={() => toggleTonePin(tone.offset)}
 											>
@@ -696,7 +765,7 @@
 					<button
 						type="button"
 						class="viewer-control-button viewer-notation-button"
-						class:pinned={song.pinnedNotation !== null}
+						class:pinned={effectivePins.pinnedNotation !== null}
 						aria-label={`${t($locale, 'notation')}: ${t($locale, notationLabels[notation])}`}
 						title={`${t($locale, 'notation')}: ${t($locale, notationLabels[notation])}`}
 						aria-expanded={openMenu === 'notation'}
@@ -727,11 +796,11 @@
 									<button
 										type="button"
 										class="viewer-option-pin"
-										class:active={song.pinnedNotation === mode}
+										class:active={selectedPins?.pinnedNotation === mode}
 										role="menuitemcheckbox"
-										aria-checked={song.pinnedNotation === mode}
+										aria-checked={selectedPins?.pinnedNotation === mode}
 										disabled={pinBusy}
-										aria-label={`${t($locale, song.pinnedNotation === mode ? 'unpinSetting' : 'pinSetting')}: ${t($locale, notationLabels[mode])}`}
+										aria-label={`${pinActionLabel(selectedPins?.pinnedNotation === mode)}: ${t($locale, notationLabels[mode])}`}
 										onclick={() => toggleNotationPin(mode)}
 									>
 										<Icon name="pin" size={14} />
@@ -745,7 +814,7 @@
 					<button
 						type="button"
 						class="viewer-control-button viewer-instrument-button"
-						class:pinned={song.pinnedInstrument !== null}
+						class:pinned={effectivePins.pinnedInstrument !== null}
 						aria-label={`${t($locale, 'instrument')}: ${t($locale, instrumentLabels[instrument])}`}
 						title={`${t($locale, 'instrument')}: ${t($locale, instrumentLabels[instrument])}`}
 						aria-expanded={openMenu === 'instrument'}
@@ -776,11 +845,11 @@
 									<button
 										type="button"
 										class="viewer-option-pin"
-										class:active={song.pinnedInstrument === value}
+										class:active={selectedPins?.pinnedInstrument === value}
 										role="menuitemcheckbox"
-										aria-checked={song.pinnedInstrument === value}
+										aria-checked={selectedPins?.pinnedInstrument === value}
 										disabled={pinBusy}
-										aria-label={`${t($locale, song.pinnedInstrument === value ? 'unpinSetting' : 'pinSetting')}: ${t($locale, instrumentLabels[value])}`}
+										aria-label={`${pinActionLabel(selectedPins?.pinnedInstrument === value)}: ${t($locale, instrumentLabels[value])}`}
 										onclick={() => toggleInstrumentPin(value)}
 									>
 										<Icon name="pin" size={14} />
@@ -824,11 +893,11 @@
 									<button
 										type="button"
 										class="viewer-option-pin"
-										class:active={song.pinnedChordsMode === mode}
+										class:active={selectedPins?.pinnedChordsMode === mode}
 										role="menuitemcheckbox"
-										aria-checked={song.pinnedChordsMode === mode}
+										aria-checked={selectedPins?.pinnedChordsMode === mode}
 										disabled={pinBusy}
-										aria-label={`${t($locale, song.pinnedChordsMode === mode ? 'unpinSetting' : 'pinSetting')}: ${t($locale, chordsModeLabels[mode])}`}
+										aria-label={`${pinActionLabel(selectedPins?.pinnedChordsMode === mode)}: ${t($locale, chordsModeLabels[mode])}`}
 										onclick={() => toggleChordsPin(mode)}
 									>
 										<Icon name="pin" size={14} />
@@ -851,11 +920,11 @@
 								<button
 									type="button"
 									class="viewer-option-pin"
-									class:active={song.pinnedChordsSize === chordsSize}
+									class:active={selectedPins?.pinnedChordsSize === chordsSize}
 									role="menuitemcheckbox"
-									aria-checked={song.pinnedChordsSize === chordsSize}
+									aria-checked={selectedPins?.pinnedChordsSize === chordsSize}
 									disabled={pinBusy}
-									aria-label={`${t($locale, song.pinnedChordsSize === chordsSize ? 'unpinSetting' : 'pinSetting')}: ${t($locale, 'chordsSize')}`}
+									aria-label={`${pinActionLabel(selectedPins?.pinnedChordsSize === chordsSize)}: ${t($locale, 'chordsSize')}`}
 									onclick={() => toggleChordsSizePin()}
 								>
 									<Icon name="pin" size={14} />
@@ -882,11 +951,11 @@
 								<button
 									type="button"
 									class="viewer-option-pin"
-									class:active={song.pinnedChordsRows === chordsRows}
+									class:active={selectedPins?.pinnedChordsRows === chordsRows}
 									role="menuitemcheckbox"
-									aria-checked={song.pinnedChordsRows === chordsRows}
+									aria-checked={selectedPins?.pinnedChordsRows === chordsRows}
 									disabled={pinBusy}
-									aria-label={`${t($locale, song.pinnedChordsRows === chordsRows ? 'unpinSetting' : 'pinSetting')}: ${t($locale, 'chordsRows')}`}
+									aria-label={`${pinActionLabel(selectedPins?.pinnedChordsRows === chordsRows)}: ${t($locale, 'chordsRows')}`}
 									onclick={() => toggleChordsRowsPin()}
 								>
 									<Icon name="pin" size={14} />
@@ -905,11 +974,11 @@
 								<button
 									type="button"
 									class="viewer-option-pin"
-									class:active={song.pinnedChordsScrollGlow === chordsScrollGlow}
+									class:active={selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow}
 									role="menuitemcheckbox"
-									aria-checked={song.pinnedChordsScrollGlow === chordsScrollGlow}
+									aria-checked={selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow}
 									disabled={pinBusy}
-									aria-label={`${t($locale, song.pinnedChordsScrollGlow === chordsScrollGlow ? 'unpinSetting' : 'pinSetting')}: ${t($locale, 'chordsScrollIndicator')}`}
+									aria-label={`${pinActionLabel(selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow)}: ${t($locale, 'chordsScrollIndicator')}`}
 									onclick={() => toggleChordsScrollGlowPin()}
 								>
 									<Icon name="pin" size={14} />
@@ -924,7 +993,7 @@
 					<button
 						type="button"
 						class="viewer-control-button"
-						class:pinned={song.pinnedChorusMode !== null}
+						class:pinned={effectivePins.pinnedChorusMode !== null}
 						aria-label={t($locale, 'chorusDisplay')}
 						title={t($locale, 'chorusDisplay')}
 						aria-expanded={openMenu === 'chorus'}
@@ -959,11 +1028,11 @@
 									<button
 										type="button"
 										class="viewer-option-pin"
-										class:active={song.pinnedChorusMode === mode}
+										class:active={selectedPins?.pinnedChorusMode === mode}
 										role="menuitemcheckbox"
-										aria-checked={song.pinnedChorusMode === mode}
+										aria-checked={selectedPins?.pinnedChorusMode === mode}
 										disabled={pinBusy}
-										aria-label={`${t($locale, song.pinnedChorusMode === mode ? 'unpinSetting' : 'pinSetting')}: ${t($locale, mode === 'label' ? 'chorusOptionLabel' : mode === 'expanded' ? 'chorusExpanded' : 'chorusHidden')}`}
+										aria-label={`${pinActionLabel(selectedPins?.pinnedChorusMode === mode)}: ${t($locale, mode === 'label' ? 'chorusOptionLabel' : mode === 'expanded' ? 'chorusExpanded' : 'chorusHidden')}`}
 										onclick={() => toggleChorusPin(mode)}
 									>
 										<Icon name="pin" size={14} />

@@ -4,11 +4,39 @@ import {
 	chordsRowsValues,
 	chordsSizeRange,
 	cleanSongViewerPins,
+	resolveSongViewerPins,
+	type SongViewerPins,
 	viewerInstruments,
 	viewerNotations
 } from './viewer-preferences.js';
 
 describe('viewer notation preferences', () => {
+	it('resolves every pin independently and preserves false and zero overrides', () => {
+		const song: SongViewerPins = {
+			pinnedTone: 5,
+			pinnedNotation: 'symbol',
+			pinnedInstrument: 'guitar',
+			pinnedChorusMode: 'label',
+			pinnedChordsMode: 'above',
+			pinnedChordsSize: 120,
+			pinnedChordsRows: 3,
+			pinnedChordsScrollGlow: true
+		};
+		expect(resolveSongViewerPins(song, null)).toEqual(song);
+		expect(
+			resolveSongViewerPins(song, {
+				pinnedTone: 0,
+				pinnedNotation: null,
+				pinnedChordsRows: 0,
+				pinnedChordsScrollGlow: false
+			})
+		).toEqual({
+			...song,
+			pinnedTone: 0,
+			pinnedChordsRows: 0,
+			pinnedChordsScrollGlow: false
+		});
+	});
 	it('keeps hidden notation last and accepts it as a song preference', () => {
 		expect(viewerNotations.at(-1)).toBe('hidden');
 		expect(cleanSongViewerPins({ pinnedNotation: 'hidden' })).toEqual({

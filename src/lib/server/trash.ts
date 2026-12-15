@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { titleFromChordPro } from '#lib/core/song-title.js';
 import { cleanIds } from '#lib/core/validation.js';
+import { cleanSongViewerPins, type SongViewerPinUpdate } from '#lib/core/viewer-preferences.js';
 import { db } from './db.js';
 import { syncSongTags } from './catalog.js';
 import { temporarySongKind, temporarySongRetentionMs } from './temporary-trash.js';
@@ -19,7 +20,8 @@ interface SongSnapshot {
 	pinnedChordsRows: number | null;
 	pinnedChordsScrollGlow: boolean | null;
 	tags: string[];
-	collections: { name: string; position: number }[];
+	tagPins?: ({ name: string } & SongViewerPinUpdate)[];
+	collections: ({ name: string; position: number } & SongViewerPinUpdate)[];
 }
 interface TemplateSnapshot {
 	global: boolean;
@@ -109,6 +111,14 @@ export async function restoreTrash(user: { id: string; isAdmin: boolean }, input
 					}
 				});
 				if (snapshot.tags.length) await syncSongTags(tx, user.id, song.id, snapshot.tags);
+				for (const entry of snapshot.tagPins ?? []) {
+					const tag = await tx.tag.findFirst({ where: { ownerId: user.id, name: entry.name } });
+					if (!tag) continue;
+					await tx.songTag.update({
+						where: { songId_tagId: { songId: song.id, tagId: tag.id } },
+						data: cleanSongViewerPins(entry)
+					});
+				}
 				for (const entry of snapshot.collections) {
 					const collection = await tx.collection.upsert({
 						where: { ownerId_name: { ownerId: user.id, name: entry.name } },
@@ -122,7 +132,12 @@ export async function restoreTrash(user: { id: string; isAdmin: boolean }, input
 						data: { position: { increment: 1 } }
 					});
 					await tx.collectionSong.create({
-						data: { collectionId: collection.id, songId: song.id, position }
+						data: {
+							collectionId: collection.id,
+							songId: song.id,
+							position,
+							...cleanSongViewerPins(entry)
+						}
 					});
 				}
 			} else if (item.kind === 'template') {

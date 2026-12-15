@@ -3,7 +3,7 @@ import { cleanIds, cleanSongContent, cleanText } from '#lib/core/validation.js';
 import { titleFromChordPro } from '#lib/core/song-title.js';
 import { formatChordPro } from '#lib/core/chordpro-format.js';
 import { stripTransferMetadata, utcSeconds } from '#lib/core/song-transfer-metadata.js';
-import { cleanSongViewerPins } from '#lib/core/viewer-preferences.js';
+import { cleanSongViewerPins, type ViewerPinContext } from '#lib/core/viewer-preferences.js';
 import type { Prisma } from './generated/prisma/client';
 import { db } from './db';
 import { temporarySongKind, temporarySongRetentionMs } from './temporary-trash.js';
@@ -17,7 +17,7 @@ export async function syncSongTags(
 	const previous = await tx.songTag.findMany({ where: { songId }, select: { tagId: true } });
 	const known = await tx.tag.findMany({ where: { ownerId }, select: { name: true } });
 	const canonical = new Map(known.map((tag) => [tag.name.toLocaleLowerCase(), tag.name]));
-	await tx.songTag.deleteMany({ where: { songId } });
+	const selectedTagIds: string[] = [];
 	for (const name of names) {
 		const cleaned = cleanText(name, 'Tag', 60);
 		if (/[{}\r\n]/.test(cleaned)) throw new Error('Tag cannot contain braces or line breaks');
@@ -28,8 +28,14 @@ export async function syncSongTags(
 			create: { ownerId, name: chosen },
 			update: {}
 		});
-		await tx.songTag.create({ data: { songId, tagId: tag.id } });
+		selectedTagIds.push(tag.id);
+		if (!previous.some((link) => link.tagId === tag.id)) {
+			await tx.songTag.create({ data: { songId, tagId: tag.id } });
+		}
 	}
+	await tx.songTag.deleteMany({
+		where: { songId, tagId: { notIn: selectedTagIds } }
+	});
 	if (previous.length) {
 		await tx.tag.deleteMany({
 			where: {
@@ -126,6 +132,38 @@ export async function updateSong(ownerId: string, id: string, input: Record<stri
 	});
 }
 
+export async function updateContextViewerPins(
+	ownerId: string,
+	songId: string,
+	context: Pick<ViewerPinContext, 'kind' | 'id'>,
+	input: Record<string, unknown>
+) {
+	const pins = cleanSongViewerPins(input);
+	if (context.kind === 'collection') {
+		const membership = await db.collectionSong.findFirst({
+			where: {
+				collectionId: context.id,
+				songId,
+				collection: { ownerId },
+				song: { ownerId }
+			}
+		});
+		if (!membership) error(404, 'Collection membership not found');
+		return db.collectionSong.update({
+			where: { collectionId_songId: { collectionId: context.id, songId } },
+			data: pins
+		});
+	}
+	const membership = await db.songTag.findFirst({
+		where: { tagId: context.id, songId, tag: { ownerId }, song: { ownerId } }
+	});
+	if (!membership) error(404, 'Tag membership not found');
+	return db.songTag.update({
+		where: { songId_tagId: { songId, tagId: context.id } },
+		data: pins
+	});
+}
+
 export async function deleteSongs(ownerId: string, input: unknown) {
 	const ids = cleanIds(input, 'songs');
 	if (!ids.length) return { trashIds: [], temporaryUndoUntil: null };
@@ -160,9 +198,28 @@ export async function deleteSongs(ownerId: string, input: unknown) {
 						pinnedChordsRows: song.pinnedChordsRows,
 						pinnedChordsScrollGlow: song.pinnedChordsScrollGlow,
 						tags: song.tags.map((link) => link.tag.name),
+						tagPins: song.tags.map((link) => ({
+							name: link.tag.name,
+							pinnedTone: link.pinnedTone,
+							pinnedNotation: link.pinnedNotation,
+							pinnedInstrument: link.pinnedInstrument,
+							pinnedChorusMode: link.pinnedChorusMode,
+							pinnedChordsMode: link.pinnedChordsMode,
+							pinnedChordsSize: link.pinnedChordsSize,
+							pinnedChordsRows: link.pinnedChordsRows,
+							pinnedChordsScrollGlow: link.pinnedChordsScrollGlow
+						})),
 						collections: song.collections.map((link) => ({
 							name: link.collection.name,
-							position: link.position
+							position: link.position,
+							pinnedTone: link.pinnedTone,
+							pinnedNotation: link.pinnedNotation,
+							pinnedInstrument: link.pinnedInstrument,
+							pinnedChorusMode: link.pinnedChorusMode,
+							pinnedChordsMode: link.pinnedChordsMode,
+							pinnedChordsSize: link.pinnedChordsSize,
+							pinnedChordsRows: link.pinnedChordsRows,
+							pinnedChordsScrollGlow: link.pinnedChordsScrollGlow
 						}))
 					}
 				}
@@ -244,12 +301,22 @@ export async function setCollectionSongs(ownerId: string, id: string, idsInput: 
 	const owned = await db.song.count({ where: { ownerId, id: { in: songIds } } });
 	if (owned !== songIds.length) error(400, 'All songs must belong to your account');
 	await db.$transaction(async (tx) => {
-		await tx.collectionSong.deleteMany({ where: { collectionId: id } });
-		if (songIds.length) {
-			await tx.collectionSong.createMany({
-				data: songIds.map((songId, position) => ({ collectionId: id, songId, position }))
-			});
-		} else {
+		const previous = await tx.collectionSong.findMany({ where: { collectionId: id } });
+		const existing = new Set(previous.map((link) => link.songId));
+		await tx.collectionSong.deleteMany({
+			where: { collectionId: id, songId: { notIn: songIds } }
+		});
+		for (const [position, songId] of songIds.entries()) {
+			if (existing.has(songId)) {
+				await tx.collectionSong.update({
+					where: { collectionId_songId: { collectionId: id, songId } },
+					data: { position }
+				});
+			} else {
+				await tx.collectionSong.create({ data: { collectionId: id, songId, position } });
+			}
+		}
+		if (!songIds.length) {
 			await tx.collection.delete({ where: { id } });
 		}
 	});
