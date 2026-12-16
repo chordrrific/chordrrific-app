@@ -23,13 +23,7 @@ import * as chordSheetLibrary from 'chordsheetjs';
 import type { Notation } from '#lib/core/viewer-preferences.js';
 import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 import { assistantChordPreviews } from './assistant-chord-preview.js';
-import {
-	editorDragScrollSpeed,
-	editorTouchGestureMode,
-	isEditorDoubleTap,
-	type EditorTap,
-	type EditorTouchGestureMode
-} from './editor-drag-scroll.js';
+import { editorDragScrollSpeed, isEditorDoubleTap, type EditorTap } from './editor-drag-scroll.js';
 import { chordProWrapIndicators } from './chordpro-wrap-indicators.js';
 import {
 	chordCompletionContext,
@@ -739,23 +733,6 @@ export function createChordProEditor(
 	let dragTarget: number | null = null;
 	let dragPointer: { x: number; y: number } | null = null;
 	let scrollFrame: number | null = null;
-	let textTouchPointer: {
-		id: number;
-		anchor: number;
-		startX: number;
-		startY: number;
-		lastY: number;
-		startTime: number;
-		startsOnDirective: boolean;
-		mode: EditorTouchGestureMode;
-	} | null = null;
-	function touchSelectionPosition(x: number, y: number): number | null {
-		const bounds = view.scrollDOM.getBoundingClientRect();
-		return view.posAtCoords({
-			x: Math.max(bounds.left + 1, Math.min(x, bounds.right - 1)),
-			y: Math.max(bounds.top + 1, Math.min(y, bounds.bottom - 1))
-		});
-	}
 	function stopDragScroll() {
 		if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
 		scrollFrame = null;
@@ -789,10 +766,6 @@ export function createChordProEditor(
 			const line = beforeLineAtPointer(y);
 			dragTarget =
 				line < view.state.doc.lines ? view.state.doc.line(line + 1).from : view.state.doc.length;
-		} else if (textTouchPointer?.mode === 'select') {
-			const position = touchSelectionPosition(x, y);
-			if (position !== null)
-				view.dispatch({ selection: { anchor: textTouchPointer.anchor, head: position } });
 		} else if (activePointer?.dragging && activePointer.token) {
 			const position = view.posAtCoords({ x, y });
 			if (position !== null)
@@ -1093,63 +1066,6 @@ export function createChordProEditor(
 			clearPointer();
 		}
 	}
-	function textTouchDown(event: PointerEvent) {
-		if (
-			interactionMode !== 'text' ||
-			event.pointerType !== 'touch' ||
-			!event.isPrimary ||
-			event.button !== 0 ||
-			!(event.target instanceof Element && event.target.closest('.cm-content'))
-		)
-			return;
-		const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY });
-		if (anchor === null) return;
-		textTouchPointer = {
-			id: event.pointerId,
-			anchor,
-			startX: event.clientX,
-			startY: event.clientY,
-			lastY: event.clientY,
-			startTime: performance.now(),
-			startsOnDirective: findToken(scanDirectives(view.state.doc.toString()), anchor) !== null,
-			mode: 'pending'
-		};
-		view.dom.setPointerCapture(event.pointerId);
-	}
-	function textTouchMove(event: PointerEvent) {
-		const active = textTouchPointer;
-		if (!active || active.id !== event.pointerId) return;
-		const dx = event.clientX - active.startX;
-		const dy = event.clientY - active.startY;
-		if (active.mode === 'pending')
-			active.mode = editorTouchGestureMode(
-				dx,
-				dy,
-				performance.now() - active.startTime,
-				active.startsOnDirective
-			);
-		if (active.mode === 'pending') return;
-		event.preventDefault();
-		event.stopPropagation();
-		if (active.mode === 'scroll') view.scrollDOM.scrollTop -= event.clientY - active.lastY;
-		else {
-			const position = touchSelectionPosition(event.clientX, event.clientY);
-			if (position !== null)
-				view.dispatch({ selection: { anchor: active.anchor, head: position } });
-			trackDragScroll(event.clientX, event.clientY);
-		}
-		active.lastY = event.clientY;
-	}
-	function textTouchEnd(event: PointerEvent) {
-		if (event.type === 'lostpointercapture' && event.target !== view.dom) return;
-		if (textTouchPointer?.id !== event.pointerId) return;
-		if (textTouchPointer.mode !== 'pending') {
-			event.preventDefault();
-			event.stopPropagation();
-		}
-		textTouchPointer = null;
-		stopDragScroll();
-	}
 	view.dom.addEventListener('pointerdown', linePointerDown, true);
 	view.dom.addEventListener('pointermove', linePointerMove, true);
 	view.dom.addEventListener('pointerup', linePointerUp, true);
@@ -1160,12 +1076,6 @@ export function createChordProEditor(
 	view.dom.addEventListener('pointerup', assistantPointerUp, true);
 	view.dom.addEventListener('pointercancel', assistantPointerCancel, true);
 	view.dom.addEventListener('lostpointercapture', assistantPointerCancel, true);
-	view.dom.addEventListener('pointerdown', textTouchDown, true);
-	view.dom.addEventListener('pointermove', textTouchMove, true);
-	view.dom.addEventListener('pointerup', textTouchEnd, true);
-	view.dom.addEventListener('pointercancel', textTouchEnd, true);
-	view.dom.addEventListener('lostpointercapture', textTouchEnd, true);
-
 	let lastTouchStart = -Infinity;
 	function rememberTouchStart(event: PointerEvent) {
 		if (event.pointerType === 'touch') lastTouchStart = performance.now();
@@ -1188,7 +1098,6 @@ export function createChordProEditor(
 	function changeInteractionMode(mode: AssistantTextInteractionMode) {
 		if (mode === interactionMode) return;
 		clearPointer();
-		textTouchPointer = null;
 		lastSelectionTap = null;
 		if (mode !== 'select') selectedLines.clear();
 		interactionMode = mode;
@@ -1342,11 +1251,6 @@ export function createChordProEditor(
 			view.dom.removeEventListener('pointerup', assistantPointerUp, true);
 			view.dom.removeEventListener('pointercancel', assistantPointerCancel, true);
 			view.dom.removeEventListener('lostpointercapture', assistantPointerCancel, true);
-			view.dom.removeEventListener('pointerdown', textTouchDown, true);
-			view.dom.removeEventListener('pointermove', textTouchMove, true);
-			view.dom.removeEventListener('pointerup', textTouchEnd, true);
-			view.dom.removeEventListener('pointercancel', textTouchEnd, true);
-			view.dom.removeEventListener('lostpointercapture', textTouchEnd, true);
 			view.dom.removeEventListener('pointerdown', rememberTouchStart, true);
 			view.dom.removeEventListener('contextmenu', contextMenu);
 			view.destroy();

@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	editorDragScrollSpeed,
-	editorTouchGestureMode,
-	isEditorDoubleTap
-} from './editor-drag-scroll.js';
+import { editorDragScrollSpeed, isEditorDoubleTap } from './editor-drag-scroll.js';
 
 describe('editor drag scrolling', () => {
 	it('accelerates towards either edge and stops away from them', () => {
@@ -21,12 +17,5 @@ describe('editor drag scrolling', () => {
 		expect(isEditorDoubleTap(first, { ...first, x: 145, time: 1200 })).toBe(false);
 		expect(isEditorDoubleTap(first, { ...first, time: 1400 })).toBe(false);
 		expect(isEditorDoubleTap(first, { ...first, pointerType: 'touch', time: 1200 })).toBe(false);
-	});
-	it('selects deliberate drags and directives while keeping fast vertical swipes for scrolling', () => {
-		expect(editorTouchGestureMode(2, -3, 10, false)).toBe('pending');
-		expect(editorTouchGestureMode(90, 2, 20, false)).toBe('select');
-		expect(editorTouchGestureMode(0, -9, 65, false)).toBe('select');
-		expect(editorTouchGestureMode(0, -9, 16, false)).toBe('scroll');
-		expect(editorTouchGestureMode(0, -9, 16, true)).toBe('select');
 	});
 });

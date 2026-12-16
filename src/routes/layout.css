@@ -158,7 +158,7 @@ textarea {
 	caret-color: var(--editor-text-color, var(--ink, #182b28));
 }
 .chordpro-editor .cm-editor:not(.cm-assistant-select) .cm-content {
-	touch-action: pinch-zoom;
+	touch-action: pan-y pinch-zoom;
 }
 .chordpro-editor .cm-cursor {
 	border-left-color: var(--editor-text-color, var(--ink, #182b28)) !important;
