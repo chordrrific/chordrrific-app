@@ -34,6 +34,15 @@ UI → client state → application services → core / infrastructure. Do not p
 
 ## Workflow
 
+- Follow the rules in `specs/` and the agreed cases in `cases/`. Register every new user request verbatim in `intentions/` and date its decisions and agent assumptions in `BITACORA.md`. Keep unapproved proposals in `changes/` and technical reasons in `adr/`.
+- For a change: record the request, clarify it with examples, draft the rule, agree cases with the user, write and show the exact tests, obtain the user's approval, demonstrate a failure caused by the absent behavior, then implement. Do not edit an approved test. If a test seems wrong, ask the user to decide. Reproduce a reported bug with a test before fixing it.
+- Propose revisions of approved rules and expected results in `changes/`; keep the old rule and tests intact until approved. Explain how the user opens access for the revision. Include rule, test and code in the same commit when a commit is requested.
+- Never execute `./aprobar`, including through a test or shell wrapper. Only the user registers approvals from an interactive terminal after seeing the exact contents. Run `./comprobar` when available. The repository guard detects changes but can be bypassed by the agent's account; do not describe it as an OS permission boundary.
+- For each approved rule, once deliberately break the relevant code, show its test fails for that reason, restore the code and record the mutation.
+- Put disposable experiments in `desechables/`. No working file may depend on it. Use the `documentar` skill to describe only verified functions in business language.
+- Delegate simple searches and inventories to the cheapest capable available model. Report models used. If a reliable remaining quota is available and below 10%, ask before a long task; if it is unavailable, say so before starting one.
+- Explain decision options plainly. Ask before deleting anything, installing software on the user's computer, or publishing outside the project. Never put secrets in code or the bitácora.
+
 - Use strict TypeScript; no `any`.
 - Maintain `DICTIONARY-es.md` and `DICTIONARY-en.md` as the application's domain vocabularies. Add terms as new concepts appear, with four columns: preferred name, description, synonyms and terms to avoid. Use the same preferred term for the same concept throughout the UI, tutorial, translations and documentation. Treat proposed entries as pending review until the user approves them; do not apply terminology changes based on unapproved entries.
 - Run `npm run check`, `npm run lint`, `npm run format:check`, `npm test` and `npm run build` for relevant changes.
