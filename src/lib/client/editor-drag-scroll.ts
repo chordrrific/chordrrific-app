@@ -11,6 +11,20 @@ export function editorDragScrollSpeed(
 	return 0;
 }
 
+export type EditorTouchGestureMode = 'pending' | 'select' | 'scroll';
+
+export function editorTouchGestureMode(
+	dx: number,
+	dy: number,
+	elapsedMs: number,
+	startsOnDirective: boolean
+): EditorTouchGestureMode {
+	const distance = Math.hypot(dx, dy);
+	if (distance <= 6) return 'pending';
+	if (startsOnDirective || Math.abs(dx) >= Math.abs(dy)) return 'select';
+	return elapsedMs >= 80 || distance / Math.max(elapsedMs, 1) <= 0.35 ? 'select' : 'scroll';
+}
+
 export interface EditorTap {
 	x: number;
 	y: number;
