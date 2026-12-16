@@ -676,23 +676,31 @@
 	<div class="viewer-controls">
 		{#if context && openMenu && openMenu !== 'zoom'}
 			<div class="viewer-pin-context-row">
-				<input
-					id={`${viewerId}-pin-context`}
-					type="checkbox"
-					role="switch"
-					checked={pinContextSelected}
-					disabled={pinBusy}
-					onchange={(event) => selectPinContext(event.currentTarget.checked)}
-				/>
-				<label for={`${viewerId}-pin-context`}>
-					{t($locale, 'pinFor')}
-					<span
-						class={context.kind === 'collection' ? 'collection-chip' : 'tag-chip'}
-						title={context.name}
+				<span class="viewer-pin-context-label">{t($locale, 'pinContext')}:</span>
+				<div class="viewer-pin-context-segments" role="group" aria-label={t($locale, 'pinContext')}>
+					<button
+						type="button"
+						data-pin-context="song"
+						aria-pressed={!pinContextSelected}
+						class:selected={!pinContextSelected}
+						disabled={pinBusy}
+						onclick={() => selectPinContext(false)}
 					>
-						{context.name}
-					</span>
-				</label>
+						{t($locale, 'song')}
+					</button>
+					<button
+						type="button"
+						data-pin-context="context"
+						aria-label={`${t($locale, context.kind)}: ${context.name}`}
+						title={context.name}
+						aria-pressed={pinContextSelected}
+						class:selected={pinContextSelected}
+						disabled={pinBusy}
+						onclick={() => selectPinContext(true)}
+					>
+						<span>{context.name}</span>
+					</button>
+				</div>
 			</div>
 		{/if}
 		<div class="toolbar">

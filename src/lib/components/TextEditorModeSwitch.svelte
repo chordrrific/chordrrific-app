@@ -7,8 +7,8 @@
 	}>();
 	let labels = $derived(
 		$locale === 'es'
-			? { text: 'Escribir texto', select: 'Seleccionar y mover' }
-			: { text: 'Write text', select: 'Select and move' }
+			? { text: 'Modo texto', select: 'Modo selección' }
+			: { text: 'Text mode', select: 'Selection mode' }
 	);
 </script>
 

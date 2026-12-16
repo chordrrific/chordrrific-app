@@ -125,7 +125,7 @@
 	const labelsEs: Record<AssistantKind, string> = {
 		text: 'Texto',
 		chorus: 'Estribillo',
-		'chorus-reference': 'Repetición de estribillo',
+		'chorus-reference': 'Referencia de estribillo',
 		verse: 'Verso',
 		bridge: 'Puente',
 		comment: 'Comentario',
@@ -138,11 +138,11 @@
 	const labelsEn: Record<AssistantKind, string> = {
 		text: 'Text',
 		chorus: 'Chorus',
-		'chorus-reference': 'Repeat chorus',
+		'chorus-reference': 'Chorus reference',
 		verse: 'Verse',
 		bridge: 'Bridge',
 		comment: 'Comment',
-		transpose: 'Transpose',
+		transpose: 'Transposition',
 		bis: 'Bis',
 		key: 'Key',
 		capo: 'Capo',
@@ -762,7 +762,7 @@
 <div
 	class="assistant-song-editor"
 	role="group"
-	aria-label={$locale === 'es' ? 'Editor asistido' : 'Assisted editor'}
+	aria-label={$locale === 'es' ? 'Modo asistente' : 'Assistant mode'}
 	bind:this={editorViewport}
 	onscroll={(event) => onScroll?.(event.currentTarget.scrollTop)}
 >

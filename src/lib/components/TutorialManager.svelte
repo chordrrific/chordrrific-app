@@ -206,7 +206,7 @@
 				viewerControls: {
 					title: 'Controles del visor',
 					description:
-						'Ajusta la presentación, la notación y la tonalidad sin modificar la canciones guardadas.'
+						'Ajusta la presentación, la notación y la tonalidad sin modificar las canciones guardadas.'
 				},
 				viewerIndex: {
 					title: 'Índice de canciones',
@@ -266,9 +266,9 @@
 					description: 'Abre una canción sin quitar el filtro de colección.'
 				},
 				collectionPinContext: {
-					title: 'Fijar para…',
+					title: 'Contexto',
 					description:
-						'Al activarlo, las chinchetas fijan su opción para la canción dentro de esta colección. Por ejemplo, puedes tener la canción en Do por defecto, pero en Re para la colección (esto también funciona para etiquetas).'
+						'Elige «Canción» para fijar opciones para ella en general, o el nombre de la colección para fijarlas solo dentro de esa colección. Por ejemplo, puede estar en Do por defecto y en Re dentro de la colección (esto también funciona con etiquetas).'
 				},
 				collectionControls: {
 					title: 'Controles con chinchetas',
@@ -277,7 +277,7 @@
 				collectionPins: {
 					title: 'Chinchetas',
 					description:
-						'Con «Fijar para» activado, pulsa una chincheta para guardar esa opción para la colección.'
+						'Con la colección seleccionada en «Contexto», pulsa una chincheta para guardar esa opción para la colección.'
 				},
 				editor: {
 					title: 'Editor',
@@ -649,9 +649,9 @@
 					description: 'Open a song without clearing the collection filter.'
 				},
 				collectionPinContext: {
-					title: 'Pin for…',
+					title: 'Context',
 					description:
-						'When enabled, each pin saves its setting for this song within the collection. For example, the song can default to C, but use D in this collection (this also works with tags).'
+						'Choose “Song” to pin options for the song in general, or the collection name to pin them only within that collection. For example, it can default to C and use D within the collection (this also works with tags).'
 				},
 				collectionControls: {
 					title: 'Controls with pins',
@@ -659,11 +659,12 @@
 				},
 				collectionPins: {
 					title: 'Pins',
-					description: 'With “Pin for” enabled, press a pin to save that option for the collection.'
+					description:
+						'With the collection selected under “Context”, press a pin to save that option for the collection.'
 				},
 				editor: { title: 'Editor', description: 'Edit the song content and save it when ready.' },
 				editorModes: {
-					title: 'Assisted mode',
+					title: 'Assistant mode',
 					description: 'Edit songs more easily without knowing ChordPro syntax in depth.'
 				},
 				assistantMetadata: {
@@ -1095,14 +1096,21 @@
 		let openedPicker = false;
 		let previousPinContext: boolean | null = null;
 		let previousEditorMode: 'assistant' | 'text' | null = null;
+		const selectedPinContext = (): boolean | null => {
+			const option = visible('.viewer-pin-context-row [data-pin-context="context"]');
+			return option instanceof HTMLButtonElement
+				? option.getAttribute('aria-pressed') === 'true'
+				: null;
+		};
+		const selectTutorialPinContext = (selected: boolean) => {
+			const option = visible(
+				`.viewer-pin-context-row [data-pin-context="${selected ? 'context' : 'song'}"]`
+			);
+			if (option instanceof HTMLButtonElement && option.getAttribute('aria-pressed') !== 'true')
+				option.click();
+		};
 		const restoreOpenedUi = () => {
-			const contextInput = visible('.viewer-pin-context-row input');
-			if (
-				previousPinContext !== null &&
-				contextInput instanceof HTMLInputElement &&
-				contextInput.checked !== previousPinContext
-			)
-				contextInput.click();
+			if (previousPinContext !== null) selectTutorialPinContext(previousPinContext);
 			if (
 				(id === 'viewer' || id === 'collections') &&
 				visible('.viewer-chords-control > button')?.getAttribute('aria-expanded') === 'true'
@@ -1256,21 +1264,15 @@
 						{
 							...deferredStep('.viewer-pin-context-row', 'collectionPinContext'),
 							onHighlightStarted: () => {
-								const context = visible('.viewer-pin-context-row input');
-								if (context instanceof HTMLInputElement) {
-									previousPinContext ??= context.checked;
-									if (context.checked) context.click();
-								}
+								previousPinContext ??= selectedPinContext();
+								selectTutorialPinContext(false);
 							}
 						},
 						{
 							...deferredStep('[data-tour="viewer-chords-menu"]', 'collectionPins'),
 							onHighlightStarted: () => {
-								const context = visible('.viewer-pin-context-row input');
-								if (context instanceof HTMLInputElement) {
-									previousPinContext ??= context.checked;
-									if (!context.checked) context.click();
-								}
+								previousPinContext ??= selectedPinContext();
+								selectTutorialPinContext(true);
 								if (
 									visible('.viewer-chords-control > button')?.getAttribute('aria-expanded') !==
 									'true'
@@ -1400,11 +1402,8 @@
 											'true'
 										)
 											click('.viewer-chords-control > button');
-										const context = visible('.viewer-pin-context-row input');
-										if (context instanceof HTMLInputElement) {
-											previousPinContext ??= context.checked;
-											if (context.checked) context.click();
-										}
+										previousPinContext ??= selectedPinContext();
+										selectTutorialPinContext(false);
 									};
 								}
 								if (id === 'editing') {

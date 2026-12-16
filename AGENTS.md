@@ -35,6 +35,7 @@ UI → client state → application services → core / infrastructure. Do not p
 ## Workflow
 
 - Use strict TypeScript; no `any`.
+- Maintain `DICTIONARY-es.md` and `DICTIONARY-en.md` as the application's domain vocabularies. Add terms as new concepts appear, with four columns: preferred name, description, synonyms and terms to avoid. Use the same preferred term for the same concept throughout the UI, tutorial, translations and documentation. Treat proposed entries as pending review until the user approves them; do not apply terminology changes based on unapproved entries.
 - Run `npm run check`, `npm run lint`, `npm run format:check`, `npm test` and `npm run build` for relevant changes.
 - Use Prettier and ESLint; Husky runs lint-staged and commitlint.
 - The user performs all commits and visual tests by default. Do not commit or perform visual checks (including browser or screenshot inspection) unless the user explicitly requests it for the specific feature being worked on. Continue running relevant nonvisual automated checks.
