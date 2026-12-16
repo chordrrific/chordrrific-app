@@ -219,12 +219,15 @@
 					<div class="header-dropdown user-dropdown">
 						<a
 							class="menu-email menu-entry"
+							data-tour="settings-entry"
 							href={resolve('/app/settings')}
 							aria-label={`${t($locale, 'settings')}: ${data.user.email}`}
 							title={data.user.email}
 							onclick={() => (openMenu = null)}
 						>
-							<Icon name="settings" size={18} /><span>{data.user.email}</span>
+							<Icon name="settings" size={18} /><span class="menu-settings-label">
+								<strong>{t($locale, 'settings')}</strong><small>{data.user.email}</small>
+							</span>
 						</a>
 						{#if data.user.isAdmin}
 							<a

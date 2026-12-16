@@ -51,7 +51,8 @@
 | Key               | A song's tonal reference; changing it in the viewer does not modify saved ChordPro.                             | Song key                         | Notation, chord                    |
 | Transposition     | A change of musical pitch applied to the song display.                                                          | Transpose                        | Notation, content editing          |
 | Chord diagram     | A graphic representation of one way to play a chord on an instrument.                                           | Chord shape diagram              | Written chord, chord picker        |
+| Settings          | The application section containing Account and Preferences.                                                     | Options                          | Account, Preferences               |
 | Preferences       | Account defaults for display, styles, import, export and advanced functions.                                    | User preferences                 | Viewer control, song pin           |
-| Account           | The area for managing sign-in details and opening preferences.                                                  | User account                     | Library, preferences               |
+| Account           | The Settings area for managing account sign-in details.                                                         | User account                     | Library, Preferences               |
 | Tutorial          | The set of guided tours that teach users how to use the application.                                            | —                                | Tour, documentation, help          |
 | Tour              | A sequence of steps about one topic within the tutorial.                                                        | Guided tour                      | Whole tutorial, preference section |

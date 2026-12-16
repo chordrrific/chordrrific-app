@@ -399,6 +399,10 @@
 					description:
 						'Importa archivos ChordPro. Según los proveedores instalados, también podrás importar otros tipos de archivo.'
 				},
+				settingsEntry: {
+					title: 'Ajustes',
+					description: 'Esta opción abre Ajustes, donde encontrarás Cuenta y Preferencias.'
+				},
 				account: { title: 'Cuenta', description: 'Gestiona los datos y opciones de tu cuenta.' },
 				theme: { title: 'Tema', description: 'Cambia entre el modo claro y oscuro.' },
 				language: { title: 'Idioma', description: 'Elige el idioma de la aplicación.' },
@@ -769,6 +773,10 @@
 					title: 'Import songs',
 					description:
 						'Import ChordPro files. Other file types may be available depending on the installed providers.'
+				},
+				settingsEntry: {
+					title: 'Settings',
+					description: 'This option opens Settings, where you will find Account and Preferences.'
 				},
 				account: { title: 'Account', description: 'Manage your account details and options.' },
 				theme: { title: 'Theme', description: 'Switch between light and dark mode.' },
@@ -1358,6 +1366,7 @@
 				menus: [
 					['[data-tour="user-menu-trigger"]', 'userMenu'],
 					['[data-tour="import-entry"]', 'import'],
+					['[data-tour="settings-entry"]', 'settingsEntry'],
 					['[data-tour="account-settings"]', 'account'],
 					['[data-tour="theme-button"]', 'theme'],
 					['[data-tour="language-button"]', 'language'],

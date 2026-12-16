@@ -1104,13 +1104,18 @@ button:hover,
 }
 .header-dropdown .menu-email {
 	color: var(--accent);
-	font-size: 0.8rem;
 	border-bottom: 1px solid var(--border);
 }
-.header-dropdown .menu-email span {
+.header-dropdown .menu-settings-label {
+	display: grid;
+	gap: 0.15rem;
+	min-width: 0;
+}
+.header-dropdown .menu-settings-label small {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	font-size: 0.8rem;
 }
 main {
 	width: min(1600px, 100%);
