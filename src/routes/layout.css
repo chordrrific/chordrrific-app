@@ -136,9 +136,11 @@ textarea {
 	min-height: 18rem;
 	border: 1px solid #b8c9be;
 	border-radius: 0.5rem;
-	background: #fff;
-	color: #182b28;
-	font-size: calc(0.95rem * var(--editor-zoom, 1));
+	background: var(--editor-text-background, var(--surface, #fff));
+	color: var(--editor-text-color, var(--ink, #182b28));
+	font-size: calc(var(--editor-text-size, 0.95rem) * var(--editor-zoom, 1));
+	font-weight: var(--editor-text-weight, 400);
+	font-style: var(--editor-text-italic, normal);
 }
 .chordpro-editor .cm-editor.cm-focused {
 	outline: 2px solid var(--accent);
@@ -153,6 +155,10 @@ textarea {
 	min-width: 0;
 	min-height: 18rem;
 	padding: 0.6rem 0;
+	caret-color: var(--editor-text-color, var(--ink, #182b28));
+}
+.chordpro-editor .cm-cursor {
+	border-left-color: var(--editor-text-color, var(--ink, #182b28)) !important;
 }
 .chordpro-editor .cm-line {
 	position: relative;
@@ -175,27 +181,72 @@ textarea {
 	box-sizing: border-box;
 	width: 100%;
 	min-height: 18rem;
-	font-size: calc(0.95rem * var(--editor-zoom, 1));
+	font-size: calc(var(--editor-text-size, 0.95rem) * var(--editor-zoom, 1));
+	font-weight: var(--editor-text-weight, 400);
+	font-style: var(--editor-text-italic, normal);
+	background: var(--editor-text-background, var(--surface, #fff));
+	color: var(--editor-text-color, var(--ink, #182b28));
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	overflow-x: hidden;
 }
 .chordpro-editor .cm-chordpro-chord {
-	color: #136a47;
-	font-weight: 700;
+	color: var(--editor-chord-color, #136a47);
+	background: var(--editor-chord-background, transparent);
+	font-size: var(--editor-chord-size, 100%);
+	font-weight: var(--editor-chord-weight, 700);
+	font-style: var(--editor-chord-italic, normal);
 }
 .chordpro-editor .cm-chordpro-directive {
-	color: #6747a2;
+	color: var(--editor-directive-color, #6747a2);
+	background: var(--editor-directive-background, transparent);
+	font-size: var(--editor-directive-size, 100%);
+	font-weight: var(--editor-directive-weight, 400);
+	font-style: var(--editor-directive-italic, normal);
 }
 .chordpro-editor .cm-chordpro-parameter {
-	color: #a64c1c;
+	color: var(--editor-parameter-color, #a64c1c);
+	background: var(--editor-parameter-background, transparent);
+	font-size: var(--editor-parameter-size, 100%);
+	font-weight: var(--editor-parameter-weight, 400);
+	font-style: var(--editor-parameter-italic, normal);
 }
 .chordpro-editor .cm-chordpro-value {
-	color: #216699;
+	color: var(--editor-value-color, #216699);
+	background: var(--editor-value-background, transparent);
+	font-size: var(--editor-value-size, 100%);
+	font-weight: var(--editor-value-weight, 400);
+	font-style: var(--editor-value-italic, normal);
 }
 .chordpro-editor .cm-chordpro-environment-match {
-	background: #fff0b8;
-	outline: 1px solid #c18c1b;
+	background: var(--editor-directiveHighlight-background, #ffda69);
+	outline: 1px solid var(--accent);
+}
+.chordpro-editor .cm-chordpro-environment-match,
+.chordpro-editor .cm-chordpro-environment-match * {
+	color: var(--editor-directiveHighlight-color, #302509) !important;
+}
+.chordpro-editor .cm-tooltip {
+	border: 1px solid var(--border);
+	background: var(--surface);
+	color: var(--ink);
+}
+.chordpro-editor .cm-tooltip-autocomplete ul li {
+	color: var(--ink);
+}
+.chordpro-editor .cm-tooltip-autocomplete ul li[aria-selected] {
+	background: var(--soft);
+	color: var(--ink);
+}
+.chordpro-editor .cm-content ::selection,
+.chordpro-editor .cm-content::selection,
+.chordpro-editor textarea::selection {
+	background: var(--editor-selection-background, #bddaf0) !important;
+	color: var(--editor-selection-color, #142733) !important;
+}
+.chordpro-editor .cm-selectionBackground,
+.chordpro-editor .cm-editor.cm-focused .cm-selectionBackground {
+	background: var(--editor-selection-background, #bddaf0) !important;
 }
 button,
 .button {
@@ -931,8 +982,7 @@ textarea,
 select,
 .card,
 .auth-card,
-.viewer,
-.chordpro-editor .cm-editor {
+.viewer {
 	background: var(--surface);
 	color: var(--ink);
 	border-color: var(--border);
@@ -2678,51 +2728,22 @@ button.dialog-scrim.template-picker-scrim {
 	color: #85dab0;
 }
 :root[data-theme='dark'] .chordpro-editor .cm-chordpro-chord {
-	color: #8de1ae;
+	color: var(--editor-chord-color, #8de1ae);
 }
 :root[data-theme='dark'] .chordpro-editor .cm-chordpro-directive {
-	color: #c5a7ff;
+	color: var(--editor-directive-color, #c5a7ff);
 }
 :root[data-theme='dark'] .chordpro-editor .cm-chordpro-parameter {
-	color: #ffbb8f;
+	color: var(--editor-parameter-color, #ffbb8f);
 }
 :root[data-theme='dark'] .chordpro-editor .cm-chordpro-value {
-	color: #96caff;
+	color: var(--editor-value-color, #96caff);
 }
 :root[data-theme='dark'] .chordpro-editor .cm-content {
-	caret-color: #f3f7f4;
+	caret-color: var(--editor-text-color, #e5eee9);
 }
 :root[data-theme='dark'] .chordpro-editor .cm-cursor {
-	border-left-color: #f3f7f4 !important;
-}
-:root[data-theme='dark'] .chordpro-editor .cm-chordpro-environment-match {
-	background: #ffe19a;
-	outline-color: #e8a83a;
-}
-:root[data-theme='dark'] .chordpro-editor .cm-chordpro-environment-match,
-:root[data-theme='dark'] .chordpro-editor .cm-chordpro-environment-match * {
-	color: #14241c !important;
-}
-:root[data-theme='dark'] .chordpro-editor .cm-tooltip {
-	border: 1px solid #526759;
-	background: #24332d;
-	color: #e5eee9;
-}
-:root[data-theme='dark'] .chordpro-editor .cm-tooltip-autocomplete ul li {
-	color: #e5eee9;
-}
-:root[data-theme='dark'] .chordpro-editor .cm-tooltip-autocomplete ul li[aria-selected] {
-	background: #3b7258;
-	color: #fff;
-}
-:root[data-theme='dark'] .chordpro-editor .cm-content ::selection,
-:root[data-theme='dark'] .chordpro-editor .cm-content::selection {
-	background: #b9dfc8;
-	color: #11251a;
-}
-:root[data-theme='dark'] .chordpro-editor .cm-selectionBackground,
-:root[data-theme='dark'] .chordpro-editor.cm-focused .cm-selectionBackground {
-	background: #b9dfc8 !important;
+	border-left-color: var(--editor-text-color, #e5eee9) !important;
 }
 .notification-menu {
 	position: relative;

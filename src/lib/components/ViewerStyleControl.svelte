@@ -1,10 +1,24 @@
 <script lang="ts">
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { ViewerTextStyle, ViewerTheme } from '#lib/core/viewer-styles.js';
-	let { label, value, theme, onChange } = $props<{
+	import StyleColorPicker from './StyleColorPicker.svelte';
+	let {
+		label,
+		value,
+		theme,
+		editableColors,
+		previewBackground,
+		colorsOnly = false,
+		onRequestCustom,
+		onChange
+	} = $props<{
 		label: string;
 		value: ViewerTextStyle;
 		theme: ViewerTheme;
+		editableColors: boolean;
+		previewBackground?: string;
+		colorsOnly?: boolean;
+		onRequestCustom: () => void;
 		onChange: (value: ViewerTextStyle) => void;
 	}>();
 	function update(patch: Partial<ViewerTextStyle>) {
@@ -15,75 +29,74 @@
 <fieldset class="viewer-style-control">
 	<legend>{label}</legend>
 	<div class="style-fields">
-		<label>
-			{t($locale, 'styleColor')}
-			<input
-				type="color"
-				value={value.color}
-				oninput={(event) => update({ color: event.currentTarget.value })}
-			/>
-		</label>
-		<label>
-			{t($locale, 'styleSize')}
-			<input
-				type="number"
-				min="50"
-				max="300"
-				step="1"
-				value={value.size}
-				oninput={(event) => update({ size: Number(event.currentTarget.value) })}
-			/>%
-		</label>
-		<label>
-			{t($locale, 'styleWeight')}
-			<select
-				value={String(value.weight)}
-				onchange={(event) => update({ weight: Number(event.currentTarget.value) })}
-			>
-				<option value="400">400</option><option value="500">500</option><option value="600">
-					600
-				</option><option value="700">700</option><option value="800">800</option><option
-					value="900"
-				>
-					900
-				</option>
-			</select>
-		</label>
-		<label class="style-check">
-			<input
-				type="checkbox"
-				checked={value.italic}
-				onchange={(event) => update({ italic: event.currentTarget.checked })}
-			/>
-			{t($locale, 'styleItalic')}
-		</label>
-		<label class="style-check">
-			<input
-				type="checkbox"
-				checked={Boolean(value.background)}
-				onchange={(event) =>
-					update({
-						background: event.currentTarget.checked
-							? theme === 'dark'
-								? '#263a30'
-								: '#e8ece9'
-							: ''
-					})}
-			/>
-			{t($locale, 'styleBackground')}
-		</label>
-		{#if value.background}<label>
-				{t($locale, 'styleBackground')}
+		<StyleColorPicker
+			label={t($locale, colorsOnly ? 'styleEditorForeground' : 'styleColor')}
+			value={value.color}
+			disabled={!editableColors}
+			{onRequestCustom}
+			onChange={(color) => update({ color })}
+		/>
+		{#if !colorsOnly}<label>
+				{t($locale, 'styleSize')}
 				<input
-					type="color"
-					value={value.background}
-					oninput={(event) => update({ background: event.currentTarget.value })}
+					type="number"
+					min="50"
+					max="300"
+					step="1"
+					value={value.size}
+					oninput={(event) => update({ size: Number(event.currentTarget.value) })}
+				/>%
+			</label>
+			<label>
+				{t($locale, 'styleWeight')}
+				<select
+					value={String(value.weight)}
+					onchange={(event) => update({ weight: Number(event.currentTarget.value) })}
+				>
+					<option value="400">400</option><option value="500">500</option><option value="600">
+						600
+					</option><option value="700">700</option><option value="800">800</option><option
+						value="900"
+					>
+						900
+					</option>
+				</select>
+			</label>
+			<label class="style-check">
+				<input
+					type="checkbox"
+					checked={value.italic}
+					onchange={(event) => update({ italic: event.currentTarget.checked })}
 				/>
+				{t($locale, 'styleItalic')}
+			</label>
+			<label class="style-check">
+				<input
+					type="checkbox"
+					checked={Boolean(value.background)}
+					disabled={!editableColors}
+					onchange={(event) =>
+						update({
+							background: event.currentTarget.checked
+								? theme === 'dark'
+									? '#263a30'
+									: '#e8ece9'
+								: ''
+						})}
+				/>
+				{t($locale, 'styleBackground')}
 			</label>{/if}
+		{#if value.background}<StyleColorPicker
+				label={t($locale, 'styleBackground')}
+				value={value.background}
+				disabled={!editableColors}
+				{onRequestCustom}
+				onChange={(background) => update({ background })}
+			/>{/if}
 	</div>
 	<div
 		class="style-example"
-		style={`color:${value.color};background:${value.background || (theme === 'dark' ? '#1d2926' : '#ffffff')};font-size:${value.size}%;font-weight:${value.weight};font-style:${value.italic ? 'italic' : 'normal'}`}
+		style={`color:${value.color};background:${value.background || previewBackground || (theme === 'dark' ? '#1d2926' : '#ffffff')};font-size:${value.size}%;font-weight:${value.weight};font-style:${value.italic ? 'italic' : 'normal'}`}
 	>
 		{label}
 	</div>
@@ -116,11 +129,6 @@
 	}
 	.style-fields input[type='number'] {
 		width: 4.5rem;
-	}
-	.style-fields input[type='color'] {
-		width: 2.5rem;
-		height: 2rem;
-		padding: 0.15rem;
 	}
 	.style-fields input[type='checkbox'] {
 		width: auto;

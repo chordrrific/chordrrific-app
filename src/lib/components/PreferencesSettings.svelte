@@ -22,9 +22,18 @@
 		type UserPreferences
 	} from '#lib/core/user-preferences.js';
 	import {
+		captureThemeStyleColors,
 		cloneViewerStyles,
 		defaultViewerStyles,
+		editorStyleKeys,
+		editorStyleVariables,
+		personalizeTheme,
+		selectThemePreset as applyThemePreset,
+		themePaletteVariables,
+		themePresetIds,
 		type ThemeColorKey,
+		type ThemePresetId,
+		type EditorStyleKey,
 		type ViewerLineStyle,
 		type ViewerStyleKey,
 		type ViewerTextStyle,
@@ -51,6 +60,7 @@
 	import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
 	import ViewerStyleControl from './ViewerStyleControl.svelte';
 	import NumericValueControl from './NumericValueControl.svelte';
+	import StyleColorPicker from './StyleColorPicker.svelte';
 
 	let { user } = $props<{ user: App.Locals['user'] }>();
 	type Block = 'profile' | 'visualization' | 'styles' | 'transfer' | 'advanced';
@@ -132,6 +142,27 @@
 		{ key: 'highlight', label: 'styleThemeHighlight' },
 		{ key: 'highlightInk', label: 'styleThemeHighlightInk' }
 	] as const satisfies readonly { key: ThemeColorKey; label: string }[];
+	const editorStyleLabels = {
+		text: 'styleEditorText',
+		chord: 'styleEditorChord',
+		directive: 'styleEditorDirective',
+		parameter: 'styleEditorParameter',
+		value: 'styleEditorValue',
+		directiveHighlight: 'styleEditorDirectiveHighlight',
+		selection: 'styleEditorSelection'
+	} as const;
+	const themePresetLabels = {
+		default: 'stylePresetDefault',
+		ocean: 'stylePresetOcean',
+		indigo: 'stylePresetIndigo',
+		violet: 'stylePresetViolet',
+		rose: 'stylePresetRose',
+		coral: 'stylePresetCoral',
+		amber: 'stylePresetAmber',
+		sage: 'stylePresetSage',
+		teal: 'stylePresetTeal',
+		slate: 'stylePresetSlate'
+	} as const;
 	const notationLabels = {
 		symbol: 'letters',
 		solfege: 'solfege',
@@ -229,6 +260,10 @@
 	);
 	let activeBlock = $state<Block>('profile');
 	let styleTheme = $state<ViewerTheme>('light');
+	let themePresetOptions = $derived<{ value: ThemePresetId; label: string }[]>([
+		...themePresetIds.map((id) => ({ value: id, label: t($locale, themePresetLabels[id]) })),
+		{ value: 'custom', label: t($locale, 'stylePresetCustom') }
+	]);
 	onMount(() => {
 		const unregisterBack = registerAppBackHandler(() => {
 			if (openSelect) {
@@ -249,25 +284,51 @@
 		return () => {
 			unregisterBack();
 			observer.disconnect();
+			for (const [name, color] of themePaletteVariables(saved.viewerStyles))
+				root.style.setProperty(name, color);
+			for (const [name, value] of editorStyleVariables(
+				saved.viewerStyles,
+				root.dataset.theme === 'dark' ? 'dark' : 'light'
+			))
+				root.style.setProperty(name, value);
 		};
+	});
+	$effect(() => {
+		if (!draftInitialized || typeof document === 'undefined') return;
+		for (const [name, color] of themePaletteVariables(draft.viewerStyles))
+			document.documentElement.style.setProperty(name, color);
+		for (const [name, value] of editorStyleVariables(draft.viewerStyles, styleTheme))
+			document.documentElement.style.setProperty(name, value);
 	});
 	function updateTextStyle(key: ViewerStyleKey, value: ViewerTextStyle) {
 		const otherTheme: ViewerTheme = styleTheme === 'light' ? 'dark' : 'light';
-		const previous = draft.viewerStyles[styleTheme][key];
 		const other = draft.viewerStyles[otherTheme][key];
 		draft.viewerStyles[styleTheme][key] = value;
 		draft.viewerStyles[otherTheme][key] = {
 			...other,
 			size: value.size,
 			weight: value.weight,
-			italic: value.italic,
-			background:
-				Boolean(value.background) === Boolean(previous.background)
-					? other.background
-					: value.background
-						? other.background || (otherTheme === 'dark' ? '#263a30' : '#e8ece9')
-						: ''
+			italic: value.italic
 		};
+		if (draft.viewerStyles[styleTheme].palettePreset === 'custom')
+			draft.viewerStyles[styleTheme].customStyleColors = captureThemeStyleColors(
+				draft.viewerStyles[styleTheme]
+			);
+	}
+	function updateEditorStyle(key: EditorStyleKey, value: ViewerTextStyle) {
+		const otherTheme: ViewerTheme = styleTheme === 'light' ? 'dark' : 'light';
+		const other = draft.viewerStyles[otherTheme].editor[key];
+		draft.viewerStyles[styleTheme].editor[key] = value;
+		draft.viewerStyles[otherTheme].editor[key] = {
+			...other,
+			size: value.size,
+			weight: value.weight,
+			italic: value.italic
+		};
+		if (draft.viewerStyles[styleTheme].palettePreset === 'custom')
+			draft.viewerStyles[styleTheme].customStyleColors = captureThemeStyleColors(
+				draft.viewerStyles[styleTheme]
+			);
 	}
 	function updateBisLine(patch: Partial<ViewerLineStyle>) {
 		const otherTheme: ViewerTheme = styleTheme === 'light' ? 'dark' : 'light';
@@ -280,13 +341,46 @@
 			pattern: patch.pattern ?? other.pattern,
 			shape: patch.shape ?? other.shape
 		};
+		if (draft.viewerStyles[styleTheme].palettePreset === 'custom')
+			draft.viewerStyles[styleTheme].customStyleColors = captureThemeStyleColors(
+				draft.viewerStyles[styleTheme]
+			);
+	}
+	function selectThemePreset(preset: ThemePresetId) {
+		draft.viewerStyles[styleTheme] = applyThemePreset(
+			draft.viewerStyles[styleTheme],
+			styleTheme,
+			preset
+		);
+	}
+	async function customizeTheme() {
+		if (!(await confirmAction(t($locale, 'confirmCustomizeTheme'), { destructive: true }))) return;
+		draft.viewerStyles[styleTheme] = personalizeTheme(draft.viewerStyles[styleTheme]);
+	}
+	async function requestCustomTheme() {
+		const theme = styleTheme;
+		if (draft.viewerStyles[theme].palettePreset === 'custom') return;
+		if (!(await confirmAction(t($locale, 'confirmEditColorsInCustomTheme')))) return;
+		draft.viewerStyles[theme] = applyThemePreset(draft.viewerStyles[theme], theme, 'custom');
+	}
+	function updateThemeColor(key: ThemeColorKey, color: string) {
+		const styles = draft.viewerStyles[styleTheme];
+		if (styles.palettePreset !== 'custom') return;
+		styles.palette[key] = color;
+		styles.customPalette = { ...styles.palette };
 	}
 	let activeBlockLabel = $derived(
 		blocks.find((block) => block.id === activeBlock)?.label ?? 'profilePreferences'
 	);
 	let mobileMenuOpen = $state(false);
 	let openSelect = $state<
-		'notation' | 'minorChordDisplaySuffix' | 'instrument' | 'chorus' | 'chords' | null
+		| 'notation'
+		| 'minorChordDisplaySuffix'
+		| 'instrument'
+		| 'chorus'
+		| 'chords'
+		| 'themePreset'
+		| null
 	>(null);
 	let busy = $state(false);
 	let message = $state('');
@@ -822,21 +916,36 @@
 							styleTheme === 'dark' ? 'styleDark' : 'styleLight'
 						)}
 					</h2>
+					<div class="theme-preset-select">
+						<PreferenceSelect
+							id="preference-themePreset"
+							label={t($locale, 'styleThemePreset')}
+							value={draft.viewerStyles[styleTheme].palettePreset}
+							options={themePresetOptions}
+							open={openSelect === 'themePreset'}
+							onOpenChange={(open) => (openSelect = open ? 'themePreset' : null)}
+							onChange={selectThemePreset}
+						/>
+						{#if draft.viewerStyles[styleTheme].palettePreset !== 'custom'}
+							<button type="button" class="customize-theme-button" onclick={customizeTheme}>
+								{t($locale, 'customizeTheme')}
+							</button>
+						{/if}
+					</div>
 					<details class="style-group" open>
 						<summary>{t($locale, 'styleThemeColorsGroup')}</summary>
 						<div class="theme-color-fields">
 							{#each themeColorFields as field (field.key)}
-								<label>
-									<span>{t($locale, field.label)}</span>
-									<input
-										type="color"
+								<div class="theme-color-field">
+									<StyleColorPicker
+										label={t($locale, field.label)}
 										value={draft.viewerStyles[styleTheme].palette[field.key]}
-										oninput={(event) =>
-											(draft.viewerStyles[styleTheme].palette[field.key] =
-												event.currentTarget.value)}
+										disabled={draft.viewerStyles[styleTheme].palettePreset !== 'custom'}
+										onRequestCustom={requestCustomTheme}
+										onChange={(color) => updateThemeColor(field.key, color)}
 									/>
 									<output>{draft.viewerStyles[styleTheme].palette[field.key]}</output>
-								</label>
+								</div>
 							{/each}
 						</div>
 					</details>
@@ -849,20 +958,21 @@
 										label={t($locale, item.label)}
 										value={draft.viewerStyles[styleTheme][item.key]}
 										theme={styleTheme}
+										editableColors={draft.viewerStyles[styleTheme].palettePreset === 'custom'}
+										onRequestCustom={requestCustomTheme}
 										onChange={(value) => updateTextStyle(item.key, value)}
 									/>
 								{/each}
 								{#if group.title === 'styleBisGroup'}
 									<fieldset class="bis-line-fields">
 										<legend>{t($locale, 'styleBisLine')}</legend>
-										<label>
-											{t($locale, 'styleColor')}
-											<input
-												type="color"
-												value={draft.viewerStyles[styleTheme].bisLine.color}
-												oninput={(event) => updateBisLine({ color: event.currentTarget.value })}
-											/>
-										</label>
+										<StyleColorPicker
+											label={t($locale, 'styleColor')}
+											value={draft.viewerStyles[styleTheme].bisLine.color}
+											disabled={draft.viewerStyles[styleTheme].palettePreset !== 'custom'}
+											onRequestCustom={requestCustomTheme}
+											onChange={(color) => updateBisLine({ color })}
+										/>
 										<label>
 											{t($locale, 'styleWeight')}
 											<input
@@ -912,6 +1022,24 @@
 							</div>
 						</details>
 					{/each}
+					<details class="style-group" open>
+						<summary>{t($locale, 'styleEditorGroup')}</summary>
+						<div class="style-group-content">
+							{#each editorStyleKeys as key (key)}
+								<ViewerStyleControl
+									label={t($locale, editorStyleLabels[key])}
+									value={draft.viewerStyles[styleTheme].editor[key]}
+									theme={styleTheme}
+									colorsOnly={key === 'directiveHighlight' || key === 'selection'}
+									previewBackground={draft.viewerStyles[styleTheme].editor.text.background ||
+										draft.viewerStyles[styleTheme].palette.surface}
+									editableColors={draft.viewerStyles[styleTheme].palettePreset === 'custom'}
+									onRequestCustom={requestCustomTheme}
+									onChange={(value) => updateEditorStyle(key, value)}
+								/>
+							{/each}
+						</div>
+					</details>
 				{:else if activeBlock === 'transfer'}
 					<label class="choice">
 						<input type="checkbox" role="switch" bind:checked={draft.exportCollections} />{t(
@@ -995,29 +1123,29 @@
 {/if}
 
 <style>
+	.theme-preset-select {
+		display: grid;
+		gap: 0.5rem;
+		padding: 0.25rem 0.75rem;
+	}
+	.customize-theme-button {
+		justify-self: start;
+		border-color: var(--accent);
+		background: var(--surface);
+		color: var(--accent);
+	}
 	.theme-color-fields {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 		gap: 0.6rem 1rem;
 		padding: 0 0.75rem 0.75rem;
 	}
-	.theme-color-fields label {
+	.theme-color-field {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 0.25rem 0.6rem;
+		gap: 0.15rem;
+		min-width: 0;
 		font-size: 0.9rem;
 		font-weight: 500;
-	}
-	.theme-color-fields span {
-		min-width: 0;
-	}
-	.theme-color-fields input[type='color'] {
-		grid-row: span 2;
-		grid-column: 2;
-		width: 3rem;
-		height: 2.4rem;
-		padding: 0.15rem;
 	}
 	.theme-color-fields output {
 		color: var(--muted);
@@ -1063,11 +1191,6 @@
 	}
 	.bis-line-fields input[type='number'] {
 		width: 4rem;
-	}
-	.bis-line-fields input[type='color'] {
-		width: 2.5rem;
-		height: 2rem;
-		padding: 0.15rem;
 	}
 	.bis-line-fields select {
 		width: auto;
