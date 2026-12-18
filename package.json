@@ -17,7 +17,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "eslint .",
-		"test:unit": "vitest run src",
+		"test:unit": "vitest run src tests/components",
 		"test:coverage": "vitest run src --coverage",
 		"test:integration": "npm run db:generate && node scripts/test-integration.mjs",
 		"test": "npm run test:unit && npm run test:integration",

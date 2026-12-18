@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { locale } from '#lib/client/i18n.js';
 	import { appBackDialog } from '#lib/client/app-back.js';
 	import {
@@ -51,7 +52,8 @@
 	let gesture: { pointerId: number; x: number; y: number } | null = null;
 	let suppressClick = false;
 	let lastOptionTap: CarouselTap | null = null;
-	let acceptAfterSelect = false;
+	let pointerOptionClick = false;
+	let pendingAdvance: ReturnType<typeof setTimeout> | null = null;
 	let backdropPointerId: number | null = null;
 
 	let categoryLabels = $derived(
@@ -88,45 +90,54 @@
 		if (index < 0 || index >= pages.length || (active === 0 && index > 0 && !note)) return;
 		active = index;
 	}
+	function cancelPendingAdvance() {
+		if (pendingAdvance !== null) clearTimeout(pendingAdvance);
+		pendingAdvance = null;
+	}
+	function advanceAfterSelect(index: number) {
+		cancelPendingAdvance();
+		if (!pointerOptionClick) {
+			goTo(index);
+			return;
+		}
+		pendingAdvance = setTimeout(() => {
+			pendingAdvance = null;
+			lastOptionTap = null;
+			goTo(index);
+		}, 350);
+	}
+	onDestroy(cancelPendingAdvance);
 	function selectNote(root: string, accidental: CarouselNote['accidental'], isBass = false) {
 		const selected = { root, accidental };
 		if (isBass) bass = selected;
 		else {
 			note = selected;
-			goTo(1);
-		}
-		if (acceptAfterSelect) {
-			acceptAfterSelect = false;
-			acceptChord(
-				isBass ? note : selected,
-				quality,
-				suffix,
-				isBass ? selected : bassEnabled ? bass : null
-			);
+			advanceAfterSelect(1);
 		}
 	}
 	function selectQuality(next: ChordQuality) {
 		quality = next;
-		goTo(2);
-		if (acceptAfterSelect) {
-			acceptAfterSelect = false;
-			acceptChord(
-				note,
-				next,
-				next === 'minor' ? minorSuffix : next === 'special' ? specialSuffix : majorSuffix,
-				bassEnabled ? bass : null
-			);
-		}
+		advanceAfterSelect(2);
+	}
+	function setExtension(next: string | null) {
+		if (quality === 'minor') minorSuffix = next;
+		else if (quality === 'special') specialSuffix = next;
+		else majorSuffix = next;
 	}
 	function selectExtension(next: string) {
-		const accepting = acceptAfterSelect;
-		acceptAfterSelect = false;
-		if (quality === 'minor') minorSuffix = selectedCarouselExtension(minorSuffix, next, accepting);
-		else if (quality === 'special')
-			specialSuffix = selectedCarouselExtension(specialSuffix, next, accepting);
-		else majorSuffix = selectedCarouselExtension(majorSuffix, next, accepting);
-		if (bassEnabled) goTo(3);
-		if (accepting) acceptChord(note, quality, next, bassEnabled ? bass : null);
+		cancelPendingAdvance();
+		const selected = selectedCarouselExtension(suffix, next, false);
+		if (pointerOptionClick && selected === null) {
+			pendingAdvance = setTimeout(() => {
+				pendingAdvance = null;
+				lastOptionTap = null;
+				setExtension(null);
+				if (bassEnabled) goTo(3);
+			}, 350);
+			return;
+		}
+		setExtension(selected);
+		if (bassEnabled) advanceAfterSelect(3);
 	}
 	function acceptChord(
 		selectedNote: CarouselNote | null,
@@ -146,9 +157,12 @@
 		if (selected) onSelect(selected.stored);
 	}
 	function toggleCategory(category: ChordExtensionCategory) {
+		cancelPendingAdvance();
+		lastOptionTap = null;
 		categoryEnabled[category] = !categoryEnabled[category];
 	}
 	function toggleBass() {
+		cancelPendingAdvance();
 		lastOptionTap = null;
 		bassEnabled = !bassEnabled;
 		if (bassEnabled) active = 3;
@@ -165,19 +179,24 @@
 		gesture = null;
 		if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
 		suppressClick = true;
+		cancelPendingAdvance();
 		lastOptionTap = null;
 		goTo(active + (dx < 0 ? 1 : -1));
 		setTimeout(() => (suppressClick = false), 0);
 	}
 	function optionClickCapture(event: MouseEvent) {
-		acceptAfterSelect = false;
+		pointerOptionClick = false;
 		if (suppressClick) {
 			event.preventDefault();
 			event.stopPropagation();
 			suppressClick = false;
 			return;
 		}
-		if (event.detail === 0) return;
+		if (event.detail === 0) {
+			cancelPendingAdvance();
+			lastOptionTap = null;
+			return;
+		}
 		const option =
 			event.target instanceof Element &&
 			event.target.closest('.note-row button, .large-choices button, .extension-row button');
@@ -187,10 +206,14 @@
 		}
 		const tap = { x: event.clientX, y: event.clientY, time: performance.now() };
 		if (lastOptionTap && isCarouselDoubleTap(lastOptionTap, tap) && note) {
-			acceptAfterSelect = true;
+			cancelPendingAdvance();
 			lastOptionTap = null;
+			event.preventDefault();
+			event.stopPropagation();
+			acceptChord(note, quality, suffix, bassEnabled ? bass : null);
 			return;
 		}
+		pointerOptionClick = true;
 		lastOptionTap = tap;
 	}
 	function openDialog(node: HTMLDialogElement) {
@@ -265,6 +288,7 @@
 					aria-current={active === index ? 'step' : undefined}
 					disabled={active === 0 && index > 0 && !note}
 					onclick={() => {
+						cancelPendingAdvance();
 						lastOptionTap = null;
 						goTo(index);
 					}}

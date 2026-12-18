@@ -40,7 +40,17 @@ export default defineConfig({
 					environment: 'node',
 					testTimeout: 15000,
 					include: ['src/**/*.{test,spec}.{js,ts}', 'tests/**/*.{test,spec}.{js,ts}'],
-					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
+					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', 'tests/components/**']
+				}
+			},
+			{
+				extends: './vite.config.ts',
+				resolve: { conditions: ['browser'] },
+				test: {
+					name: 'client',
+					environment: 'jsdom',
+					testTimeout: 15000,
+					include: ['tests/components/**/*.{test,spec}.{js,ts}']
 				}
 			}
 		]

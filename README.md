@@ -7,6 +7,14 @@ Open-source songbook manager for ChordPro. Each account has a private song libra
 - Node.js 24 and npm
 - SQLite (managed through Prisma; no separate server required)
 
+## Recording and checking changes
+
+The short description of the working product is in [`PROYECTO.md`](PROYECTO.md). [`BITACORA.md`](BITACORA.md) links each request to its original wording in `intentions/` and separates user decisions from agent assumptions. Proposed rules, cases, technical decisions, and changes live in `specs/`, `cases/`, `adr/`, and `changes/`. Disposable experiments belong in `desechables/` and must not become dependencies of working files.
+
+The user alone runs `./aprobar` in an interactive terminal. It lists only pending approval proposals from `changes/`, numbered from 1. Enter a proposal's number to see every file and its hash, then enter `SI` to register approval. The approved hashes are stored in `.workflow/approved.json`. Do not run that command from an agent or an automated test. To check the approved files and run all tests, run `./comprobar`; `./comprobar --verify-only` checks hashes without running the test suite. The Git pre-commit hook runs `./comprobar` before lint-staged. During editing, start `npm run workflow:watch` in a separate terminal; while it remains active, observed file edits start `./comprobar`.
+
+This is a repository-level detection mechanism. The same operating-system account can change the files, their permissions, the hook, or the approval record and its checksum. Git hooks run at commit time, and the edit watcher runs only while active. Neither is an operating-system permission boundary against an agent with terminal access. Approved tests and cases are also marked read-only to reduce accidental edits.
+
 ## Run locally
 
 ```sh
