@@ -55,7 +55,8 @@ export interface AssistantSong {
 	body: AssistantNode[];
 }
 
-export type AssistantValidationCode = 'emptyText' | 'emptyBis' | 'emptySection' | 'bisEnvironment';
+export type AssistantValidationCode =
+	'emptyText' | 'emptyBis' | 'emptySection' | 'bisEnvironment' | 'emptyKey';
 export interface AssistantValidationIssue {
 	id: string;
 	code: AssistantValidationCode;
@@ -75,6 +76,8 @@ export function validateAssistantSong(song: AssistantSong): AssistantValidationI
 				issues.push({ id: node.id, code: 'bisEnvironment' });
 			if (node.kind === 'text' && !node.text?.trim())
 				issues.push({ id: node.id, code: 'emptyText' });
+			if (node.kind === 'key' && !node.value?.trim())
+				issues.push({ id: node.id, code: 'emptyKey' });
 			if (
 				node.kind === 'bis' &&
 				!node.children?.some((child) => child.kind === 'text' && child.text?.trim())
@@ -122,8 +125,22 @@ export function canInsertAssistantNode(
 	if (parent === 'bis')
 		return kind === 'text' || kind === 'comment' || (kind === 'bis' && bisDepth < 2);
 	if (parent === 'verse' || parent === 'chorus' || parent === 'bridge')
-		return kind === 'text' || (kind === 'bis' && bisDepth < 2);
+		return kind === 'text' || kind === 'key' || (kind === 'bis' && bisDepth < 2);
 	return false;
+}
+
+export function assistantSongKeyBeforeNode(song: AssistantSong, id: string): string {
+	let key = song.metadata.key;
+	function visit(nodes: AssistantNode[]): boolean {
+		for (const node of nodes) {
+			if (node.id === id) return true;
+			if (node.kind === 'key' && node.value) key = node.value;
+			if (node.children && visit(node.children)) return true;
+		}
+		return false;
+	}
+	visit(song.body);
+	return key;
 }
 export const assistantTextWrapperKinds = ['chorus', 'verse', 'bridge', 'comment', 'bis'] as const;
 export function canWrapAssistantText(

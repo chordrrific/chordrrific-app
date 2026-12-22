@@ -8,7 +8,7 @@ import {
 
 describe('chord picker extension catalog', () => {
 	it('keeps the supplied groups in order with at most one variant per row', () => {
-		expect(chordExtensionOptions.major).toHaveLength(43);
+		expect(chordExtensionOptions.major).toHaveLength(44);
 		expect(chordExtensionOptions.minor).toHaveLength(16);
 		expect(chordExtensionOptions.special).toHaveLength(6);
 		expect(chordExtensionOptions.major.slice(0, 3).map((option) => option.value)).toEqual([
@@ -48,7 +48,7 @@ describe('chord picker extension catalog', () => {
 		}
 	});
 
-	it('inserts each displayed variant literally and makes minor primary values minor', () => {
+	it('inserts each displayed variant canonically and makes minor primary values minor', () => {
 		for (const quality of [
 			'major',
 			'minor',
@@ -61,7 +61,7 @@ describe('chord picker extension catalog', () => {
 				if (option.variant) {
 					const variant = option.variant;
 					const selected = chordExtensionSuffix(quality, variant);
-					expect(selected).toBe(quality === 'minor' ? `m${variant}` : variant);
+					expect(selected).toBe(primary);
 					expect(canonicalChord(`C${selected}`, null)).toBe(`C${primary}`);
 				}
 			}

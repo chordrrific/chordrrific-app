@@ -129,8 +129,8 @@ describe('ChordPro formatting', () => {
 	it('converts numeric and Roman chords using the song key or its first absolute chord', () => {
 		const explicit = formatChordPro('{title: Test}\n{key: C}\n[6m7] [vi7] [V7] [♭VII]');
 		expect(explicit).toContain('[Am7] [Am7] [G7] [Bb]');
-		expect(formatChordPro('{title: Test}\n{key: F#}\n[7]')).toContain('[E#]');
-		expect(formatChordPro('{title: Test}\n{key: Gb}\n[IV]')).toContain('[Cb]');
+		expect(formatChordPro('{title: Test}\n{key: F#}\n[7]')).toContain('[F]');
+		expect(formatChordPro('{title: Test}\n{key: Gb}\n[IV]')).toContain('[B]');
 		const inferred = formatChordPro('{title: Test}\n[Do] [vi7]');
 		expect(inferred).toContain('[C] [Am7]');
 		expect(formatChordPro('{title: Test}\n{key: C}\n[Do/5]')).toContain('[C/G]');
@@ -158,5 +158,36 @@ describe('ChordPro formatting', () => {
 			'{title: Test}\n[Am7] [Cm7] [Cm9] [Cmaj7] [C7b5] [Cm7b5] [Am7b5] [Cm9maj7] [Cm9maj7] [Cdim] [Caug] [Ch9]';
 		expect(formatChordPro(source)).toBe(formatted);
 		expect(formatChordPro(formatted)).toBe(formatted);
+	});
+});
+
+describe('CHORD-003: normalizar cuatro grafías enarmónicas al guardar', () => {
+	it('C01: convierte raíces de acordes en letras y solfeo conservando los sufijos', () => {
+		const letters = formatChordPro('{title: Test}\n[B#] [E#m7] [Cb] [Fb7]');
+		expect(letters).toContain('[C] [Fm7] [B] [E7]');
+		const solfege = formatChordPro('{title: Test}\n[Si#] [Mi♯m7] [Do♭] [Fa♭7]');
+		expect(solfege).toContain('[C] [Fm7] [B] [E7]');
+	});
+
+	it('C02: convierte únicamente la grafía excluida del bajo', () => {
+		const saved = formatChordPro('{title: Test}\n[C/E#] [G/Cb] [Am/Fb] [D/B#]');
+		expect(saved).toContain('[C/F] [G/B] [Am/E] [D/C]');
+	});
+
+	it('C03: convierte las cuatro grafías en directivas de tonalidad', () => {
+		for (const [source, expected] of [
+			['E#m', 'Fm'],
+			['B#', 'C'],
+			['Cb', 'B'],
+			['Fb', 'E']
+		]) {
+			expect(formatChordPro(`{title: Test}\n{key: ${source}}`)).toContain(`{key: ${expected}}`);
+		}
+	});
+
+	it('C04: normaliza el resultado relativo y conserva otras grafías', () => {
+		expect(formatChordPro('{title: Test}\n{key: F#}\n[7]')).toContain('[F]');
+		expect(formatChordPro('{title: Test}\n{key: Gb}\n[IV]')).toContain('[B]');
+		expect(formatChordPro('{title: Test}\n[C#] [Db]')).toContain('[C#] [Db]');
 	});
 });

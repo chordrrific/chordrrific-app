@@ -157,7 +157,12 @@
 		}
 	}
 	async function remove(user: User) {
-		if (!(await confirmAction(t($locale, 'confirmDelete'), { destructive: true }))) return;
+		if (
+			!(await confirmAction(t($locale, 'confirmDeleteUser').replace('{email}', user.email), {
+				destructive: true
+			}))
+		)
+			return;
 		try {
 			const result = await request<{ ok: boolean; notificationSent: boolean }>(
 				`/api/users/${user.id}`,

@@ -1214,11 +1214,13 @@
 						$locale,
 						issue.code === 'emptyText'
 							? 'assistantEmptyText'
-							: issue.code === 'emptyBis'
-								? 'assistantEmptyBis'
-								: issue.code === 'bisEnvironment'
-									? 'assistantBisEnvironment'
-									: 'assistantEmptySection'
+							: issue.code === 'emptyKey'
+								? 'assistantEmptyKey'
+								: issue.code === 'emptyBis'
+									? 'assistantEmptyBis'
+									: issue.code === 'bisEnvironment'
+										? 'assistantBisEnvironment'
+										: 'assistantEmptySection'
 					)
 				)
 			)

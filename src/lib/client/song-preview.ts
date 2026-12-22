@@ -1,6 +1,7 @@
 type ChordSheetLibrary = typeof import('chordsheetjs');
 import { expandMetadataTemplate } from '#lib/core/metadata-template.js';
 import { chordProInlineTokens, isCommentDirective } from '#lib/core/chordpro-inline.js';
+import { normalizePreviewSolfege } from '#lib/core/chordpro-format.js';
 import { bisMetadataNames, defaultBisMarkerTemplate } from '#lib/core/user-preferences.js';
 import {
 	defaultTransposeDisplayPreferences,
@@ -786,7 +787,9 @@ export function renderSongPreview(
 	let currentKey: SongKey | null = null;
 	try {
 		let song = new library.ChordProParser().parse(
-			protectDirectiveClosures(protectLiteralHashes(protectAutomaticMetadata(content)))
+			protectDirectiveClosures(
+				protectLiteralHashes(protectAutomaticMetadata(normalizePreviewSolfege(content)))
+			)
 		);
 		restoreDirectiveClosures(library, song);
 		hasKey = Boolean(song.key);

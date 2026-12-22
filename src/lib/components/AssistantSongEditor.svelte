@@ -5,6 +5,7 @@
 		assistantId,
 		assistantLabelKind,
 		assistantSongLabels,
+		assistantSongKeyBeforeNode,
 		assistantTextWrapperKinds,
 		canInsertAssistantNode,
 		canMoveAssistantNodeToSlot,
@@ -27,6 +28,9 @@
 		type AssistantValidationIssue
 	} from '#lib/client/assistant-song.js';
 	import AssistantTextDialog from './AssistantTextDialog.svelte';
+	import CarouselChordPicker from './CarouselChordPicker.svelte';
+	import { songKeyValues } from '#lib/core/song-key-options.js';
+	import { songKeyOptionLabel } from '#lib/client/song-key-presentation.js';
 	import { assistantOtherSongText } from '#lib/client/assistant-chord-row.js';
 	import AssistantBlockTagDialog from './AssistantBlockTagDialog.svelte';
 	import AssistantMetadataTextInput from './AssistantMetadataTextInput.svelte';
@@ -85,6 +89,7 @@
 	let history = initialHistory();
 	let lastPublished = initialPublishedValue();
 	let editing = $state<AssistantNode | null>(null);
+	let keyPickerTarget = $state<'metadata' | AssistantNode | null>(null);
 	let labeling = $state<AssistantNode | null>(null);
 	let dragging = $state<string | null>(null);
 	let dropTarget = $state<string | null>(null);
@@ -160,7 +165,7 @@
 					normal: 'Normal',
 					italic: 'Cursiva',
 					box: 'Caja',
-					label: 'Etiqueta',
+					label: 'Rótulo',
 					repeat: 'Repeticiones',
 					delete: 'Eliminar',
 					duplicate: 'Duplicar',
@@ -173,7 +178,7 @@
 					addMeta: '＋ Añadir meta',
 					changeType: 'Cambiar tipo de elemento',
 					wrapText: 'Envolver texto',
-					chooseLabel: 'Elegir etiqueta'
+					chooseLabel: 'Elegir rótulo'
 				}
 			: {
 					add: 'Add here',
@@ -715,15 +720,28 @@
 							}}
 						/>
 					{:else if node.kind === 'key'}
-						<input
-							type="text"
-							aria-label="Tonalidad"
-							value={node.value}
-							oninput={(event) => {
-								node.value = event.currentTarget.value;
-								changed(`node:${node.id}:key`);
-							}}
-						/>
+						<div class="assistant-key-control">
+							<select
+								aria-label="Tonalidad"
+								value={node.value}
+								onchange={(event) => {
+									node.value = event.currentTarget.value;
+									changed(`node:${node.id}:key`);
+								}}
+							>
+								{#each songKeyValues as value (value)}<option {value}>
+										{songKeyOptionLabel(value, notation)}
+									</option>{/each}
+							</select>
+							<button
+								type="button"
+								class="icon-button"
+								aria-label={$locale === 'es' ? 'Insertar tonalidad' : 'Insert key'}
+								onclick={() => (keyPickerTarget = node)}
+							>
+								<Icon name="music" size={18} />
+							</button>
+						</div>
 					{/if}
 					<button
 						type="button"
@@ -800,6 +818,30 @@
 										changed('metadata:capo');
 									}}
 								/><output>{song.metadata.capo || 0}</output>
+							</div>
+						{:else if field === 'key'}
+							<div class="assistant-key-control">
+								<select
+									id={`assistant-metadata-${field}`}
+									value={song.metadata.key}
+									onchange={(event) => {
+										song.metadata.key = event.currentTarget.value;
+										changed('metadata:key');
+									}}
+								>
+									<option value="">{$locale === 'es' ? 'Sin tonalidad' : 'No key'}</option>
+									{#each songKeyValues as value (value)}<option {value}>
+											{songKeyOptionLabel(value, notation)}
+										</option>{/each}
+								</select>
+								<button
+									type="button"
+									class="icon-button"
+									aria-label={$locale === 'es' ? 'Insertar tonalidad' : 'Insert key'}
+									onclick={() => (keyPickerTarget = 'metadata')}
+								>
+									<Icon name="music" size={18} />
+								</button>
 							</div>
 						{:else}
 							<AssistantMetadataTextInput
@@ -899,7 +941,7 @@
 		{onZoomChange}
 		{notation}
 		{minorChordDisplaySuffix}
-		songKey={song.metadata.key}
+		songKey={editing ? assistantSongKeyBeforeNode(song, editing.id) : song.metadata.key}
 		singleLine={isCommentText(editing.id)}
 		onCancel={() => (editing = null)}
 		onSave={(value) => {
@@ -923,6 +965,26 @@
 			if (labeling) labeling.label = label;
 			labeling = null;
 			changed();
+		}}
+	/>
+{/if}
+{#if keyPickerTarget}
+	<CarouselChordPicker
+		mode="key"
+		{notation}
+		songKey={song.metadata.key}
+		{minorChordDisplaySuffix}
+		onCancel={() => (keyPickerTarget = null)}
+		onSelect={(value) => {
+			const target = keyPickerTarget;
+			keyPickerTarget = null;
+			if (target === 'metadata') {
+				song.metadata.key = value;
+				changed('metadata:key');
+			} else if (target) {
+				target.value = value;
+				changed(`node:${target.id}:key`);
+			}
 		}}
 	/>
 {/if}
@@ -983,6 +1045,21 @@
 	.assistant-metadata-field > label {
 		font-size: 0.85em;
 		font-weight: 600;
+	}
+	.assistant-key-control {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+		flex: 1 1 12rem;
+	}
+	.assistant-key-control select {
+		width: 100%;
+		min-width: 0;
+	}
+	.assistant-key-control button {
+		justify-self: end;
 	}
 	.assistant-range input,
 	.assistant-node input {

@@ -37,6 +37,10 @@ function normalizedAccidental(value: string): string {
 	return value.replaceAll('♯', '#').replaceAll('♭', 'b');
 }
 
+function normalizedEnharmonicRoot(root: string): string {
+	return ({ 'B#': 'C', 'E#': 'F', Cb: 'B', Fb: 'E' } as Record<string, string>)[root] ?? root;
+}
+
 function canonicalSuffix(value: string): string {
 	const suffix = normalizedAccidental(value);
 	const qualifier = minorQualifier.exec(suffix)?.[0];
@@ -74,13 +78,13 @@ function absoluteChord(value: string): AbsoluteChord | null {
 export function canonicalSongKey(value: string): string | null {
 	const chord = absoluteChord(value.trim());
 	return chord && (chord.suffix === '' || chord.suffix === 'm')
-		? `${chord.root}${chord.suffix}`
+		? `${normalizedEnharmonicRoot(chord.root)}${chord.suffix}`
 		: null;
 }
 
 export function inferredSongKey(value: string): string | null {
 	const chord = absoluteChord(value.split('/')[0]);
-	return chord ? `${chord.root}${chord.minor ? 'm' : ''}` : null;
+	return chord ? `${normalizedEnharmonicRoot(chord.root)}${chord.minor ? 'm' : ''}` : null;
 }
 
 function relativeChord(value: string, key: string): string | null {
@@ -106,7 +110,7 @@ function relativeChord(value: string, key: string): string | null {
 	if (roman && match[2] === match[2].toLowerCase() && !minorQualifier.test(suffix))
 		suffix = `m${suffix}`;
 	suffix = canonicalSuffix(suffix);
-	return `${root}${suffix}`;
+	return `${normalizedEnharmonicRoot(root)}${suffix}`;
 }
 
 export function canonicalChord(value: string, key: string | null): string | null {
@@ -120,7 +124,7 @@ export function canonicalChord(value: string, key: string | null): string | null
 	const main = bass ? value.slice(0, slash) : value;
 	const absolute = absoluteChord(main);
 	if (absolute)
-		return `${absolute.root}${absolute.suffix}${bass ? `/${bass.replace(/m$/, '')}` : ''}`;
+		return `${normalizedEnharmonicRoot(absolute.root)}${absolute.suffix}${bass ? `/${bass.replace(/m$/, '')}` : ''}`;
 	const relative = key ? relativeChord(main, key) : null;
 	if (relative) return `${relative}${bass ? `/${bass.replace(/m$/, '')}` : ''}`;
 	return null;

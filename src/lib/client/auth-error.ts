@@ -2,6 +2,9 @@ import { ApiError } from './api';
 import { t, type Locale, type TranslationKey } from './i18n';
 
 const messages: Record<string, TranslationKey> = {
+	'Invalid credentials': 'invalidCredentials',
+	'Current password is incorrect': 'currentPasswordIncorrect',
+	'User not found': 'accountNotFound',
 	'Registration is closed': 'registrationClosed',
 	'Invalid or expired link': 'invalidAuthLink',
 	'Passwords do not match': 'passwordsDoNotMatch',
@@ -26,6 +29,7 @@ export function authError(cause: unknown, language: Locale, fallback: Translatio
 		if (cause.status === 429) return t(language, 'tooManyRequests');
 		const key = messages[cause.message];
 		if (key) return t(language, key);
+		return t(language, fallback);
 	}
 	return cause instanceof Error ? cause.message : t(language, fallback);
 }

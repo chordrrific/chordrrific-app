@@ -16,6 +16,7 @@ export const chordExtensionOptions: Record<ChordQuality, readonly ChordExtension
 		{ value: 'sus4', category: 'suspended', priority: 1, variant: null },
 		{ value: '6', category: 'basic', priority: 1, variant: null },
 		{ value: '9', category: 'basic', priority: 1, variant: null },
+		{ value: 'add9', category: 'basic', priority: 1, variant: null },
 		{ value: '2', category: 'suspended', priority: 1, variant: null },
 		{ value: '5', category: 'basic', priority: 1, variant: null },
 		{ value: '7sus', category: 'suspended', priority: 1, variant: null },
@@ -84,5 +85,10 @@ export const chordExtensionOptions: Record<ChordQuality, readonly ChordExtension
 };
 
 export function chordExtensionSuffix(quality: ChordQuality, selected: string): string {
-	return quality === 'minor' ? `m${selected}` : selected;
+	const options = chordExtensionOptions[quality];
+	const canonical =
+		options.find((option) => option.value === selected)?.value ??
+		options.find((option) => option.variant === selected)?.value ??
+		selected;
+	return quality === 'minor' ? `m${canonical}` : canonical;
 }

@@ -22,12 +22,14 @@
 
 	let {
 		notation,
+		mode = 'chord',
 		songKey = '',
 		minorChordDisplaySuffix = 'm',
 		onSelect,
 		onCancel
 	} = $props<{
 		notation: Notation;
+		mode?: 'chord' | 'key';
 		songKey?: string;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
 		onSelect: (chord: string) => void;
@@ -73,8 +75,8 @@
 		carouselChord(
 			note,
 			quality,
-			suffix,
-			bassEnabled ? bass : null,
+			mode === 'key' ? null : suffix,
+			mode === 'chord' && bassEnabled ? bass : null,
 			notation,
 			songKey,
 			minorChordDisplaySuffix
@@ -82,8 +84,16 @@
 	);
 	let pages = $derived(
 		$locale === 'es'
-			? ['Raíz', 'Calidad', 'Extensión', ...(bassEnabled ? ['Bajo'] : [])]
-			: ['Root', 'Quality', 'Extension', ...(bassEnabled ? ['Bass'] : [])]
+			? [
+					'Raíz',
+					'Calidad',
+					...(mode === 'chord' ? ['Extensión', ...(bassEnabled ? ['Bajo'] : [])] : [])
+				]
+			: [
+					'Root',
+					'Quality',
+					...(mode === 'chord' ? ['Extension', ...(bassEnabled ? ['Bass'] : [])] : [])
+				]
 	);
 
 	function goTo(index: number) {
@@ -117,7 +127,7 @@
 	}
 	function selectQuality(next: ChordQuality) {
 		quality = next;
-		advanceAfterSelect(2);
+		if (mode === 'chord') advanceAfterSelect(2);
 	}
 	function setExtension(next: string | null) {
 		if (quality === 'minor') minorSuffix = next;
@@ -148,8 +158,8 @@
 		const selected = carouselChord(
 			selectedNote,
 			selectedQuality,
-			selectedSuffix,
-			selectedBass,
+			mode === 'key' ? null : selectedSuffix,
+			mode === 'key' ? null : selectedBass,
 			notation,
 			songKey,
 			minorChordDisplaySuffix
@@ -210,6 +220,10 @@
 			lastOptionTap = null;
 			event.preventDefault();
 			event.stopPropagation();
+			if (mode === 'chord' && active === 1 && quality === 'special') {
+				goTo(2);
+				return;
+			}
 			acceptChord(note, quality, suffix, bassEnabled ? bass : null);
 			return;
 		}
@@ -232,7 +246,13 @@
 	data-dialog-layer
 	use:openDialog
 	use:appBackDialog={onCancel}
-	aria-label={$locale === 'es' ? 'Seleccionar acorde' : 'Choose chord'}
+	aria-label={$locale === 'es'
+		? mode === 'key'
+			? 'Seleccionar tonalidad'
+			: 'Seleccionar acorde'
+		: mode === 'key'
+			? 'Choose key'
+			: 'Choose chord'}
 	oncancel={(event) => {
 		event.preventDefault();
 		event.stopPropagation();
@@ -274,12 +294,20 @@
 >
 	<div class="carousel-shell" data-tour="chord-shell">
 		<header>
-			<h2>{$locale === 'es' ? 'Insertar acorde' : 'Insert chord'}</h2>
+			<h2>
+				{$locale === 'es'
+					? mode === 'key'
+						? 'Insertar tonalidad'
+						: 'Insertar acorde'
+					: mode === 'key'
+						? 'Insert key'
+						: 'Insert chord'}
+			</h2>
 		</header>
 		<nav
 			class="carousel-steps"
 			data-tour="chord-levels"
-			aria-label={$locale === 'es' ? 'Niveles del acorde' : 'Chord steps'}
+			aria-label={$locale === 'es' ? 'Partes del acorde' : 'Parts of a chord'}
 		>
 			{#each pages as page, index (page)}
 				<button
@@ -367,70 +395,70 @@
 						>
 							{$locale === 'es' ? 'Menor' : 'Minor'}
 						</button>
-						<button
-							type="button"
-							class:selected={quality === 'special'}
-							aria-pressed={quality === 'special'}
-							onclick={() => selectQuality('special')}
-						>
-							{$locale === 'es' ? 'Especial' : 'Special'}
-						</button>
+						{#if mode === 'chord'}<button
+								type="button"
+								class:selected={quality === 'special'}
+								aria-pressed={quality === 'special'}
+								onclick={() => selectQuality('special')}
+							>
+								{$locale === 'es' ? 'Especial' : 'Special'}
+							</button>{/if}
 					</div>
 				</section>
-				<section
-					class="carousel-page"
-					data-tour="chord-extension-page"
-					aria-label={pages[2]}
-					aria-hidden={active !== 2}
-					inert={active !== 2}
-				>
-					<div class="extension-page">
-						{#if quality !== 'special'}
-							<div
-								class="category-filters"
-								role="group"
-								aria-label={$locale === 'es' ? 'Filtrar extensiones' : 'Filter extensions'}
-							>
-								{#each categories as category (category)}
-									<button
-										type="button"
-										role="switch"
-										class:on={categoryEnabled[category]}
-										aria-checked={categoryEnabled[category]}
-										onclick={() => toggleCategory(category)}
-									>
-										<span class="switch-track" aria-hidden="true">
-											<span class="switch-thumb"></span>
-										</span>
-										<span>{categoryLabels[category]}</span>
-									</button>
-								{/each}
-							</div>
-						{/if}
-						<div class="extension-choices">
-							{#each extensions as option, index (option.value)}
+				{#if mode === 'chord'}<section
+						class="carousel-page"
+						data-tour="chord-extension-page"
+						aria-label={pages[2]}
+						aria-hidden={active !== 2}
+						inert={active !== 2}
+					>
+						<div class="extension-page">
+							{#if quality !== 'special'}
 								<div
-									class="extension-row"
-									class:priority-break={index > 0 &&
-										option.priority !== extensions[index - 1]?.priority}
+									class="category-filters"
+									role="group"
+									aria-label={$locale === 'es' ? 'Filtrar extensiones' : 'Filter extensions'}
 								>
-									{#each [option.value, ...(option.variant ? [option.variant] : [])] as label (label)}
+									{#each categories as category (category)}
 										<button
 											type="button"
-											class:selected={suffix === chordExtensionSuffix(quality ?? 'major', label)}
-											aria-pressed={suffix === chordExtensionSuffix(quality ?? 'major', label)}
-											onclick={() =>
-												selectExtension(chordExtensionSuffix(quality ?? 'major', label))}
+											role="switch"
+											class:on={categoryEnabled[category]}
+											aria-checked={categoryEnabled[category]}
+											onclick={() => toggleCategory(category)}
 										>
-											{label}
+											<span class="switch-track" aria-hidden="true">
+												<span class="switch-thumb"></span>
+											</span>
+											<span>{categoryLabels[category]}</span>
 										</button>
 									{/each}
 								</div>
-							{/each}
+							{/if}
+							<div class="extension-choices">
+								{#each extensions as option, index (option.value)}
+									<div
+										class="extension-row"
+										class:priority-break={index > 0 &&
+											option.priority !== extensions[index - 1]?.priority}
+									>
+										{#each [option.value, ...(option.variant ? [option.variant] : [])] as label (label)}
+											<button
+												type="button"
+												class:selected={suffix === chordExtensionSuffix(quality ?? 'major', label)}
+												aria-pressed={suffix === chordExtensionSuffix(quality ?? 'major', label)}
+												onclick={() =>
+													selectExtension(chordExtensionSuffix(quality ?? 'major', label))}
+											>
+												{label}
+											</button>
+										{/each}
+									</div>
+								{/each}
+							</div>
 						</div>
-					</div>
-				</section>
-				{#if bassEnabled}
+					</section>{/if}
+				{#if mode === 'chord' && bassEnabled}
 					<section
 						class="carousel-page"
 						data-tour="chord-bass-page"
@@ -481,17 +509,17 @@
 				×
 			</button>
 			<div class="chord-summary">
-				<button
-					type="button"
-					class="bass-toggle"
-					data-tour="chord-bass"
-					class:active={bassEnabled}
-					aria-pressed={bassEnabled}
-					aria-label={$locale === 'es' ? 'Añadir bajo' : 'Add bass note'}
-					onclick={toggleBass}
-				>
-					/
-				</button>
+				{#if mode === 'chord'}<button
+						type="button"
+						class="bass-toggle"
+						data-tour="chord-bass"
+						class:active={bassEnabled}
+						aria-pressed={bassEnabled}
+						aria-label={$locale === 'es' ? 'Añadir bajo' : 'Add bass note'}
+						onclick={toggleBass}
+					>
+						/
+					</button>{/if}
 				<div class="formed-chord" data-tour="formed-chord" role="status">
 					{chord?.display ?? ' '}
 				</div>
@@ -500,7 +528,13 @@
 				type="button"
 				class="action-button accept"
 				data-tour="chord-accept"
-				aria-label={$locale === 'es' ? 'Aceptar acorde' : 'Accept chord'}
+				aria-label={$locale === 'es'
+					? mode === 'key'
+						? 'Aceptar tonalidad'
+						: 'Aceptar acorde'
+					: mode === 'key'
+						? 'Accept key'
+						: 'Accept chord'}
 				disabled={!chord}
 				onclick={() => {
 					if (chord) onSelect(chord.stored);

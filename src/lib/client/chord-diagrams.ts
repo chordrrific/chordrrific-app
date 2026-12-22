@@ -97,7 +97,10 @@ function chordSuffix(chord: Chord): string {
 }
 
 function matchingRoot(keys: string[], pitchClass: number): string | undefined {
-	return keys.find((key) => parseSongKey(key)?.pitchClass === pitchClass);
+	return keys.find(
+		(key) =>
+			parseSongKey(key.replace(/sharp$/i, '#').replace(/flat$/i, 'b'))?.pitchClass === pitchClass
+	);
 }
 
 function chordMatchesSuffix(
@@ -177,7 +180,7 @@ export async function chordDiagramShapes(
 	const quality = chordSuffix(chord);
 	if (instrument === 'piano') {
 		const database = await loadPianoDatabase();
-		const root = matchingRoot(database.keys, rootPitchClass);
+		const root = matchingRoot(Object.keys(database.chords), rootPitchClass);
 		if (!root) return [];
 		const pianoSuffix = quality === 'minor' ? 'm' : quality;
 		const entry = database.chords[root]?.find((item) => item.suffix === pianoSuffix);
@@ -187,7 +190,7 @@ export async function chordDiagramShapes(
 		]);
 	}
 	const database = await loadDatabase(instrument);
-	const root = matchingRoot(database.keys, rootPitchClass);
+	const root = matchingRoot(Object.keys(database.chords), rootPitchClass);
 	if (!root) return [];
 	const stored = database.chords[root]?.find((entry) =>
 		chordMatchesSuffix(entry.suffix, quality, bassPitchClass)

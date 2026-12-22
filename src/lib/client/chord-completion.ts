@@ -31,8 +31,12 @@ const naturalNotes: readonly NoteNames[] = [
 
 const notes: readonly NoteNames[] = [
 	...naturalNotes,
-	...naturalNotes.map((note) => ({ symbol: `${note.symbol}#`, solfege: `${note.solfege}#` })),
-	...naturalNotes.map((note) => ({ symbol: `${note.symbol}b`, solfege: `${note.solfege}b` }))
+	...naturalNotes
+		.filter((note) => note.symbol !== 'B' && note.symbol !== 'E')
+		.map((note) => ({ symbol: `${note.symbol}#`, solfege: `${note.solfege}#` })),
+	...naturalNotes
+		.filter((note) => note.symbol !== 'C' && note.symbol !== 'F')
+		.map((note) => ({ symbol: `${note.symbol}b`, solfege: `${note.solfege}b` }))
 ];
 
 export interface ChordSuggestion {

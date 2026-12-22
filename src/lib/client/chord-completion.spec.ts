@@ -11,7 +11,7 @@ describe('Chord completion', () => {
 		expect(chordSuggestions('sol')[0]).toEqual({ label: 'G / Sol', value: 'G' });
 		expect(chordSuggestions('sib')[0]).toEqual({ label: 'Bb / Sib', value: 'Bb' });
 		expect(chordSuggestions('Gm7')[0]).toEqual({ label: 'Gm7 / Solm7', value: 'Gm7' });
-		expect(chordSuggestions('')).toHaveLength(21);
+		expect(chordSuggestions('')).toHaveLength(17);
 	});
 
 	it('allows the primary notation and secondary label to be changed without a UI', () => {
@@ -55,5 +55,32 @@ describe('Chord completion', () => {
 		expect(
 			existing.slice(0, replacement.from) + replacement.text + existing.slice(replacement.to)
 		).toBe('La [G] palabra');
+	});
+});
+
+describe('CHORD-002: sugerencias sin cuatro grafías enarmónicas', () => {
+	it('C01: la lista inicial contiene 17 raíces válidas en ambas notaciones', () => {
+		for (const primaryNotation of ['symbol', 'solfege'] as const) {
+			const suggestions = chordSuggestions('', {
+				...defaultChordCompletionConfig,
+				primaryNotation
+			});
+			expect(suggestions).toHaveLength(17);
+			expect(suggestions.map((suggestion) => suggestion.value)).not.toContain('B#');
+			expect(suggestions.map((suggestion) => suggestion.value)).not.toContain('E#');
+			expect(suggestions.map((suggestion) => suggestion.value)).not.toContain('Cb');
+			expect(suggestions.map((suggestion) => suggestion.value)).not.toContain('Fb');
+		}
+	});
+
+	it('C02: no sugiere calidades de las cuatro raíces excluidas', () => {
+		for (const query of ['si#', 'mi#', 'do♭', 'fa♭', 'B#', 'E#', 'Cb', 'Fb', 'E#m7'])
+			expect(chordSuggestions(query), query).toEqual([]);
+	});
+
+	it('C03: conserva las sugerencias válidas y las inserta en letras', () => {
+		expect(chordSuggestions('sib')[0]).toEqual({ label: 'Bb / Sib', value: 'Bb' });
+		expect(chordSuggestions('fa#')[0]).toEqual({ label: 'F# / Fa#', value: 'F#' });
+		expect(chordSuggestions('do')[0]).toEqual({ label: 'C / Do', value: 'C' });
 	});
 });

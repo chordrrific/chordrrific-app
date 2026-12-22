@@ -47,7 +47,6 @@ const metadata = new Set([
 	'copyright',
 	'album',
 	'year',
-	'key',
 	'time',
 	'tempo',
 	'duration',
@@ -56,6 +55,7 @@ const metadata = new Set([
 ]);
 const valueDirectives = new Set([
 	...metadata,
+	'key',
 	'capo',
 	'chordfont',
 	'chordsize',
@@ -246,67 +246,30 @@ function unescapedBracket(line: string, start: number): boolean {
 	return backslashes % 2 === 0;
 }
 
-function chordValues(line: string): string[] {
-	return [...line.matchAll(/\[([^\]\n]*)\]/g)]
-		.filter((match) => unescapedBracket(line, match.index))
-		.map((match) => match[1]);
-}
-
-function normalizeChordTokens(line: string, key: string | null, lineNumber: number): string {
+function normalizeChordTokens(
+	line: string,
+	key: { current: string | null },
+	lineNumber: number
+): string {
 	return line.replace(/\[([^\]\n]*)\]/g, (original, value: string, start: number) => {
 		if (!unescapedBracket(line, start)) return original;
-		const chord = canonicalChord(value, key);
+		const chord = canonicalChord(value, key.current);
 		if (chord === null)
 			fail(
 				lineNumber,
-				isRelativeChord(value) && !key
+				isRelativeChord(value) && !key.current
 					? `A song key is required to convert [${value}] to letter notation`
 					: `Invalid chord [${value}]`
 			);
+		key.current ??= inferredSongKey(chord);
 		return `[${chord}]`;
 	});
 }
 
 function normalizeChordNotation(lines: string[]): string[] {
 	let raw: string | null = null;
-	let key: string | null = null;
-	for (let index = 0; index < lines.length; index++) {
-		const info = directive(lines[index]);
-		if (raw) {
-			if (info?.name === `end_of_${raw}`) raw = null;
-			continue;
-		}
-		const env = identity(info?.name ?? '');
-		if (env?.kind === 'start' && rawEnvironments.has(env.name)) raw = env.name;
-		if (info?.name !== 'key') continue;
-		const normalized = canonicalSongKey(info.value);
-		if (!normalized) fail(index + 1, `Invalid song key ${info.value}`);
-		key ??= normalized;
-	}
-	if (!key) {
-		raw = null;
-		for (const line of lines) {
-			const info = directive(line);
-			if (raw) {
-				if (info?.name === `end_of_${raw}`) raw = null;
-				continue;
-			}
-			const env = identity(info?.name ?? '');
-			if (env?.kind === 'start' && rawEnvironments.has(env.name)) {
-				raw = env.name;
-				continue;
-			}
-			if (line.startsWith('#')) continue;
-			if (info && !['comment', 'comment_italic', 'comment_box'].includes(info.name)) continue;
-			key =
-				chordValues(line)
-					.map(inferredSongKey)
-					.find((candidate) => candidate !== null) ?? null;
-			if (key) break;
-		}
-	}
+	const key: { current: string | null } = { current: null };
 	const result: string[] = [];
-	raw = null;
 	for (let index = 0; index < lines.length; index++) {
 		const line = lines[index];
 		const info = directive(line);
@@ -326,12 +289,15 @@ function normalizeChordNotation(lines: string[]): string[] {
 			continue;
 		}
 		if (info?.name === 'key') {
-			result.push(`{key: ${canonicalSongKey(info.value)}}`);
+			const normalized = canonicalSongKey(info.value);
+			if (!normalized) fail(index + 1, `Invalid song key ${info.value}`);
+			key.current = normalized;
+			result.push(`{key: ${normalized}}`);
 			continue;
 		}
 		if (info?.name === 'define' || info?.name === 'chord') {
 			const parts = /^(\S+)(.*)$/.exec(info.value);
-			const name = parts ? canonicalChord(parts[1], key) : null;
+			const name = parts ? canonicalChord(parts[1], key.current) : null;
 			if (!name) fail(index + 1, `Invalid chord definition ${info.value}`);
 			result.push(`{${info.name}: ${name}${parts![2]}}`);
 			continue;
@@ -341,6 +307,71 @@ function normalizeChordNotation(lines: string[]): string[] {
 			continue;
 		}
 		result.push(normalizeChordTokens(line, key, index + 1));
+	}
+	return result;
+}
+
+/** Prepare lowercase solfege chords for the viewer without rearranging or saving the source. */
+export function normalizePreviewSolfege(content: string): string {
+	const lowercaseSolfege = /^(?:sol|do|re|mi|fa|la|si)(?=$|[#b♯♭mM0-9+()/-])/;
+	let raw: string | null = null;
+	let key: string | null = null;
+	return content
+		.split('\n')
+		.map((line) => {
+			const info = directive(line);
+			if (raw) {
+				if (info?.name === `end_of_${raw}`) raw = null;
+				return line;
+			}
+			const environment = identity(info?.name ?? '');
+			if (environment?.kind === 'start' && rawEnvironments.has(environment.name)) {
+				raw = environment.name;
+				return line;
+			}
+			if (line.startsWith('#')) return line;
+			if (info?.name === 'key') {
+				key = canonicalSongKey(info.value) ?? key;
+				return line;
+			}
+			if (info && !['comment', 'comment_italic', 'comment_box'].includes(info.name)) return line;
+			return line.replace(/\[([^\]\n]*)\]/g, (original, value: string, start: number) => {
+				if (!unescapedBracket(line, start) || !lowercaseSolfege.test(value)) return original;
+				const canonical = canonicalChord(value, key);
+				if (!canonical) return original;
+				key ??= inferredSongKey(canonical);
+				return `[${canonical}]`;
+			});
+		})
+		.join('\n');
+}
+
+function foldSongKeys(lines: string[]): string[] {
+	const result: string[] = [];
+	let pendingKey: number | null = null;
+	let raw: string | null = null;
+	for (const line of lines) {
+		const info = directive(line);
+		if (raw) {
+			result.push(line);
+			if (info?.name === `end_of_${raw}`) raw = null;
+			continue;
+		}
+		const env = identity(info?.name ?? '');
+		if (info?.name === 'key') {
+			if (pendingKey !== null) result.splice(pendingKey, 1);
+			pendingKey = result.length;
+			result.push(line);
+			continue;
+		}
+		const separator =
+			(line.trim() !== '' && !line.startsWith('#') && !info) ||
+			Boolean(env) ||
+			info?.name === 'transpose' ||
+			info?.name === 'capo';
+		if (separator) pendingKey = null;
+		result.push(line);
+		if (env?.kind === 'start' && rawEnvironments.has(env.name)) raw = env.name;
 	}
 	return result;
 }
@@ -449,7 +480,7 @@ export function formatChordPro(content: string): string {
 	const header: string[] = [];
 	const body: string[] = [];
 	let rawBody: string | null = null;
-	for (const line of normalizeChordNotation(isolated)) {
+	for (const line of foldSongKeys(normalizeChordNotation(isolated))) {
 		if (rawBody) {
 			body.push(line);
 			if (directive(line)?.name === `end_of_${rawBody}`) rawBody = null;

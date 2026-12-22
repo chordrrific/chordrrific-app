@@ -312,7 +312,7 @@
 				textTools: {
 					title: 'Herramientas',
 					description:
-						'Las flechas mueven el cursor por carácter o palabra. Los botones de la derecha permiten insertar texto en línea con los acordes y acordes.'
+						'Las flechas mueven el cursor por carácter o palabra. Los botones de la derecha permiten insertar comentarios en la línea de acordes ([*]) y acordes ([]).'
 				},
 				textFrame: {
 					title: 'Texto de la canción',
@@ -335,7 +335,7 @@
 				},
 				pickerQuality: {
 					title: 'Calidad',
-					description: 'Elige Mayor, Menor o Especial (función no binaria).'
+					description: 'Elige Mayor, Menor o Especial (otra calidad de acorde).'
 				},
 				pickerExtension: {
 					title: 'Extensión',
@@ -368,7 +368,7 @@
 				assistantAdd: {
 					title: 'Insertar bloques',
 					description:
-						'Pulsa + entre dos bloques para insertar texto, estrofas, estribillos, comentarios u otros elementos permitidos.'
+						'Pulsa + entre dos bloques para insertar texto, versos, estribillos, comentarios u otros elementos permitidos.'
 				},
 				assistantReplace: {
 					title: 'Menú de bloque',
@@ -715,7 +715,7 @@
 				},
 				pickerQuality: {
 					title: 'Quality',
-					description: 'Choose Major, Minor or Special (a nonbinary function).'
+					description: 'Choose Major, Minor or Special (another chord quality).'
 				},
 				pickerExtension: {
 					title: 'Extension',

@@ -22,6 +22,7 @@ import { minimalSetup } from 'codemirror';
 import * as chordSheetLibrary from 'chordsheetjs';
 import type { Notation } from '#lib/core/viewer-preferences.js';
 import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
+import { songKeyValues } from '#lib/core/song-key-options.js';
 import { assistantChordPreviews } from './assistant-chord-preview.js';
 import { editorDragScrollSpeed, isEditorDoubleTap, type EditorTap } from './editor-drag-scroll.js';
 import { chordProWrapIndicators } from './chordpro-wrap-indicators.js';
@@ -452,6 +453,29 @@ export function createChordProEditor(
 				})
 			);
 			return options.length ? { from: chordContext.from + 1, options, filter: false } : null;
+		}
+		const keyValue = inside ? /^key\s*:\s*([A-Ga-g#b♯♭m]*)$/i.exec(fragment) : null;
+		if (keyValue) {
+			const prefix = keyValue[1].replaceAll('♯', '#').replaceAll('♭', 'b').toLowerCase();
+			const from = context.pos - keyValue[1].length;
+			const options: Completion[] = songKeyValues
+				.filter((value) => value.toLowerCase().startsWith(prefix))
+				.map((value) => ({
+					label: value,
+					type: 'variable',
+					apply(view) {
+						const remaining = view.state.sliceDoc(
+							context.pos,
+							view.state.doc.lineAt(context.pos).to
+						);
+						const text = `${value}${/^\s*}/.test(remaining) ? '' : '}'}`;
+						view.dispatch({
+							changes: { from, to: context.pos, insert: text },
+							selection: { anchor: from + text.length }
+						});
+					}
+				}));
+			return options.length ? { from, options, filter: false } : null;
 		}
 
 		const named = /^([A-Za-z_][\w-]*)(.*)$/.exec(fragment);
