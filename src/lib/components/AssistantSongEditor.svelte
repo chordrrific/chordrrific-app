@@ -31,7 +31,7 @@
 	import CarouselChordPicker from './CarouselChordPicker.svelte';
 	import { songKeyValues } from '#lib/core/song-key-options.js';
 	import { songKeyOptionLabel } from '#lib/client/song-key-presentation.js';
-	import { assistantOtherSongText } from '#lib/client/assistant-chord-row.js';
+	import { assistantSongContentAroundNode } from '#lib/client/assistant-chord-row.js';
 	import AssistantBlockTagDialog from './AssistantBlockTagDialog.svelte';
 	import AssistantMetadataTextInput from './AssistantMetadataTextInput.svelte';
 	import { createUndoHistory } from '#lib/client/undo-history.js';
@@ -936,7 +936,8 @@
 {#if editing}
 	<AssistantTextDialog
 		value={editing.text ?? ''}
-		songContent={assistantOtherSongText(song.body, editing.id)}
+		songContentBefore={assistantSongContentAroundNode(song, editing.id).before}
+		songContentAfter={assistantSongContentAroundNode(song, editing.id).after}
 		{zoom}
 		{onZoomChange}
 		{notation}

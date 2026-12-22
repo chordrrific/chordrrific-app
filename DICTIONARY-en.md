@@ -49,6 +49,7 @@
 | Bass              | An optional note after `/` in a chord, such as `B` in `G/B`.                                                    | Bass note                        | Root, bass instrument              |
 | Notation          | The system used to display note and chord names, such as letters, solfège, Nashville or Roman numerals.         | Music notation                   | Key, transposition                 |
 | Key               | A song's tonal reference; changing it in the viewer does not modify saved ChordPro.                             | Song key                         | Notation, chord                    |
+| Chord family      | Chords built on a key's scale degrees; here the list uses triads and combines natural and harmonic minor.       | Diatonic chords, harmonic field  | Common chords                      |
 | Transposition     | A change of musical pitch applied to the song display.                                                          | Transpose                        | Notation, content editing          |
 | Chord diagram     | A graphic representation of one way to play a chord on an instrument.                                           | Chord shape diagram              | Written chord, chord picker        |
 | Settings          | The application section containing Account and Preferences.                                                     | Options                          | Account, Preferences               |

@@ -18,7 +18,8 @@
 	import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
 	let {
 		value,
-		songContent = '',
+		songContentBefore = '',
+		songContentAfter = '',
 		onSave,
 		onCancel,
 		zoom = 100,
@@ -29,7 +30,8 @@
 		singleLine = false
 	} = $props<{
 		value: string;
-		songContent?: string;
+		songContentBefore?: string;
+		songContentAfter?: string;
 		onSave: (value: string) => void;
 		onCancel: () => void;
 		zoom?: number;
@@ -125,7 +127,8 @@
 			onChange={(next) => (text = singleLine ? next.replace(/\s*\n\s*/g, ' ') : next)}
 			label={$locale === 'es' ? 'Texto y acordes' : 'Text and chords'}
 			fragment
-			{songContent}
+			songContent={`${songContentBefore}${text}${songContentAfter}`}
+			completeSongContent
 			{notation}
 			{songKey}
 			{minorChordDisplaySuffix}

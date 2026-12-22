@@ -20,6 +20,7 @@
 		label,
 		fragment = false,
 		songContent = '',
+		completeSongContent = false,
 		notation,
 		songKey = '',
 		minorChordDisplaySuffix = 'm',
@@ -37,6 +38,7 @@
 		label: string;
 		fragment?: boolean;
 		songContent?: string;
+		completeSongContent?: boolean;
 		notation: Notation;
 		songKey?: string;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
@@ -129,6 +131,7 @@
 	<DynamicChordRow
 		text={value}
 		{songContent}
+		{completeSongContent}
 		{notation}
 		{songKey}
 		{minorChordDisplaySuffix}

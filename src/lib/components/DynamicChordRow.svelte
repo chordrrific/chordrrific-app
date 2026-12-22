@@ -9,6 +9,7 @@
 	let {
 		text,
 		songContent = '',
+		completeSongContent = false,
 		notation,
 		songKey = '',
 		minorChordDisplaySuffix = 'm',
@@ -17,6 +18,7 @@
 	} = $props<{
 		text: string;
 		songContent?: string;
+		completeSongContent?: boolean;
 		notation: Notation;
 		songKey?: string;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
@@ -89,7 +91,15 @@
 	});
 	let chords = $derived(
 		library
-			? assistantChordRow(text, songContent, notation, songKey, library, minorChordDisplaySuffix)
+			? assistantChordRow(
+					text,
+					songContent,
+					notation,
+					songKey,
+					library,
+					minorChordDisplaySuffix,
+					completeSongContent
+				)
 			: []
 	);
 </script>
