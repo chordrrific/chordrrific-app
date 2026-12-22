@@ -29,6 +29,12 @@
 		type AssistantValidationIssue
 	} from '#lib/client/assistant-song.js';
 	import { editorZoom, initEditorZoom, setEditorZoom } from '#lib/client/editor-zoom.js';
+	import {
+		readEditorMode,
+		rememberEditorMode,
+		tutorialEditorModeEvent,
+		type EditorMode
+	} from '#lib/client/editor-mode-preference.js';
 	import type {
 		AssistantTextInteractionMode,
 		ChordProEditorController
@@ -130,7 +136,7 @@
 		textEditorController?.setInteractionMode(mode);
 		textEditorController?.focus();
 	}
-	let editorMode = $state<'assistant' | 'text'>('assistant');
+	let editorMode = $state<EditorMode>('assistant');
 	let editorVersion = $state(0);
 	let assistantMetadataOpen = $state(true);
 	let assistantBodyOpen = $state(true);
@@ -469,7 +475,9 @@
 		const unregisterBack = registerAppBackHandler(handleLibraryBack);
 		window.addEventListener('chordrrific:tutorial-discard-editor', discardTutorialEditor);
 		window.addEventListener('chordrrific:tutorial-open-song', openTutorialSong);
+		window.addEventListener(tutorialEditorModeEvent, handleTutorialEditorMode);
 		initEditorZoom();
+		editorMode = readEditorMode(data.user?.id);
 		assistantMetadataOpen = localStorage.getItem(assistantMetadataStorageKey) !== 'false';
 		assistantBodyOpen = localStorage.getItem(assistantBodyStorageKey) !== 'false';
 		const savedSort = localStorage.getItem('chordrrific-song-sort');
@@ -489,6 +497,7 @@
 			unregisterBack();
 			window.removeEventListener('chordrrific:tutorial-discard-editor', discardTutorialEditor);
 			window.removeEventListener('chordrrific:tutorial-open-song', openTutorialSong);
+			window.removeEventListener(tutorialEditorModeEvent, handleTutorialEditorMode);
 			unsubscribe();
 			cancelDrag();
 			if (pendingLibraryIndexFrame !== null) cancelAnimationFrame(pendingLibraryIndexFrame);
@@ -623,6 +632,33 @@
 		assistantIssues = [];
 		showAssistantErrors = false;
 	}
+	function selectEditorMode(mode: EditorMode, remember = true): void {
+		if (editorMode !== mode) {
+			if (mode === 'text') {
+				content = serializeAssistantSong(parseAssistantSong(content));
+				if (!textViewVisited) {
+					textScrollTop = assistantScrollTop;
+					textViewVisited = true;
+				}
+				textHistory = { canUndo: false, canRedo: false };
+			} else {
+				editorZoomOpen = false;
+				assistantHistory = { canUndo: false, canRedo: false };
+				editorVersion++;
+			}
+			editorMode = mode;
+		}
+		if (remember) rememberEditorMode(data.user?.id, mode);
+	}
+	function handleTutorialEditorMode(event: Event): void {
+		if (!(event instanceof CustomEvent)) return;
+		const mode: unknown = event.detail?.mode;
+		if (mode === 'restore') {
+			selectEditorMode(readEditorMode(data.user?.id), false);
+		} else if (mode === 'assistant' || mode === 'text') {
+			selectEditorMode(mode, false);
+		}
+	}
 	function openSong(
 		song: Song,
 		mode: 'view' | 'edit' = 'view',
@@ -630,7 +666,7 @@
 	) {
 		resetEditorViewState();
 		viewerNotation = null;
-		editorMode = 'assistant';
+		editorMode = readEditorMode(data.user?.id);
 		editorVersion++;
 		sortMenuOpen = false;
 		libraryIndexOpen = false;
@@ -680,7 +716,7 @@
 	function startSongFromTemplate(template?: SongTemplate) {
 		resetEditorViewState();
 		viewerNotation = null;
-		editorMode = 'assistant';
+		editorMode = readEditorMode(data.user?.id);
 		editorVersion++;
 		sortMenuOpen = false;
 		libraryIndexOpen = false;
@@ -703,7 +739,7 @@
 	function editTemplate(scope: 'global' | 'user', template?: SongTemplate) {
 		resetEditorViewState();
 		viewerNotation = null;
-		editorMode = 'assistant';
+		editorMode = readEditorMode(data.user?.id);
 		editorVersion++;
 		if (scope === 'global' && !data.user?.isAdmin) return;
 		templateScope = scope;
@@ -843,7 +879,7 @@
 			requestLeaveEditor(creating ? 'close' : 'view');
 		} else {
 			resetEditorViewState();
-			editorMode = 'assistant';
+			editorMode = readEditorMode(data.user?.id);
 			editorVersion++;
 			content = modalSong?.content ?? '';
 			savedContent = content;
@@ -2268,14 +2304,7 @@
 									aria-label={t($locale, 'assistantMode')}
 									aria-selected={editorMode === 'assistant'}
 									class:active={editorMode === 'assistant'}
-									onclick={() => {
-										if (editorMode !== 'assistant') {
-											editorZoomOpen = false;
-											editorMode = 'assistant';
-											assistantHistory = { canUndo: false, canRedo: false };
-											editorVersion++;
-										}
-									}}
+									onclick={() => selectEditorMode('assistant')}
 								>
 									<span class="assistant-tab-caption">{t($locale, 'assistantMode')}</span>
 								</button>
@@ -2285,16 +2314,7 @@
 									aria-selected={editorMode === 'text'}
 									data-tour="text-tab"
 									class:active={editorMode === 'text'}
-									onclick={() => {
-										if (editorMode === 'assistant')
-											content = serializeAssistantSong(parseAssistantSong(content));
-										if (!textViewVisited) {
-											textScrollTop = assistantScrollTop;
-											textViewVisited = true;
-										}
-										editorMode = 'text';
-										textHistory = { canUndo: false, canRedo: false };
-									}}
+									onclick={() => selectEditorMode('text')}
 								>
 									{t($locale, 'textMode')}
 								</button>

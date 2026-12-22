@@ -6,6 +6,7 @@
 	import type { Checklist } from 'driver.js/checklist';
 	import type { Locale } from '#lib/client/i18n.js';
 	import { registerAppBackHandler } from '#lib/client/app-back.js';
+	import { requestTutorialEditorMode } from '#lib/client/editor-mode-preference.js';
 	import { registerTutorialOpener } from '#lib/client/tutorial-control.js';
 	import {
 		availableTutorialSections,
@@ -1132,16 +1133,8 @@
 					click('[data-tour="filters-close"]');
 			}
 			if (openedPicker) click('[data-tour="chord-cancel"]');
-			if (!openedDialog && previousEditorMode && visible('[data-tour="song-editor"]')) {
-				const textSelected =
-					visible('[data-tour="text-tab"]')?.getAttribute('aria-selected') === 'true';
-				if ((previousEditorMode === 'text') !== textSelected)
-					click(
-						previousEditorMode === 'text'
-							? '[data-tour="text-tab"]'
-							: '[data-tour="editor-modes"] button:first-child'
-					);
-			}
+			if (!openedDialog && previousEditorMode && visible('[data-tour="song-editor"]'))
+				requestTutorialEditorMode('restore');
 			if (openedDialog) {
 				if (id === 'editing' && visible('[data-tour="song-editor"]'))
 					window.dispatchEvent(new Event('chordrrific:tutorial-discard-editor'));
@@ -1220,7 +1213,7 @@
 						: 'assistant';
 			if (id === 'editing' && visible('[data-tour="song-editor"]')) {
 				if (visible('[data-tour="text-tab"]')?.getAttribute('aria-selected') === 'true') {
-					click('[data-tour="editor-modes"] button:first-child');
+					requestTutorialEditorMode('assistant');
 					await settle();
 				}
 				if (
@@ -1417,7 +1410,7 @@
 								}
 								if (id === 'editing') {
 									if (key === 'textMode')
-										tourStep.onHighlightStarted = () => click('[data-tour="text-tab"]');
+										tourStep.onHighlightStarted = () => requestTutorialEditorMode('text');
 									if (key === 'textPickerOpen') {
 										tourStep.disableActiveInteraction = false;
 										tourStep.advanceOn = 'click';
