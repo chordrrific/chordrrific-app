@@ -24,6 +24,7 @@
 		chordPreviewNotation = 'hidden',
 		chordPreviewSongKey = '',
 		chordPreviewMinorChordDisplaySuffix = 'm',
+		chordPreviewExtensionPosition = 'normal',
 		interactionMode = 'text',
 		onInteractionModeChange,
 		onHistoryChange,
@@ -44,6 +45,7 @@
 		chordPreviewNotation?: Notation;
 		chordPreviewSongKey?: string;
 		chordPreviewMinorChordDisplaySuffix?: MinorChordDisplaySuffix;
+		chordPreviewExtensionPosition?: string;
 		interactionMode?: AssistantTextInteractionMode;
 		onInteractionModeChange?: (mode: AssistantTextInteractionMode) => void;
 		onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
@@ -76,7 +78,8 @@
 						chordPreview: {
 							notation: chordPreviewNotation,
 							songKey: chordPreviewSongKey,
-							minorChordDisplaySuffix: chordPreviewMinorChordDisplaySuffix
+							minorChordDisplaySuffix: chordPreviewMinorChordDisplaySuffix,
+							extensionPosition: chordPreviewExtensionPosition
 						},
 						interactionMode,
 						onInteractionModeChange,
@@ -107,7 +110,8 @@
 		controller?.setChordPreview(
 			chordPreviewNotation,
 			chordPreviewSongKey,
-			chordPreviewMinorChordDisplaySuffix
+			chordPreviewMinorChordDisplaySuffix,
+			chordPreviewExtensionPosition
 		);
 		controller?.setInteractionMode(interactionMode);
 	});

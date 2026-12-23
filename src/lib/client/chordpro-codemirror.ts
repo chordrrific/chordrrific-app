@@ -11,6 +11,7 @@ import {
 	Decoration,
 	EditorView,
 	GutterMarker,
+	WidgetType,
 	ViewPlugin,
 	gutter,
 	keymap,
@@ -21,7 +22,12 @@ import {
 import { minimalSetup } from 'codemirror';
 import * as chordSheetLibrary from 'chordsheetjs';
 import type { Notation } from '#lib/core/viewer-preferences.js';
-import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
+import {
+	normalizeExtensionPosition,
+	type ExtensionPosition,
+	type MinorChordDisplaySuffix
+} from '#lib/core/user-preferences.js';
+import { splitChordLabel } from '#lib/core/chord-extension-presentation.js';
 import { songKeyValues } from '#lib/core/song-key-options.js';
 import { assistantChordPreviews } from './assistant-chord-preview.js';
 import { editorDragScrollSpeed, isEditorDoubleTap, type EditorTap } from './editor-drag-scroll.js';
@@ -80,7 +86,8 @@ export interface ChordProEditorController {
 	setChordPreview(
 		notation: Notation,
 		songKey: string,
-		minorChordDisplaySuffix?: MinorChordDisplaySuffix
+		minorChordDisplaySuffix?: MinorChordDisplaySuffix,
+		extensionPosition?: string
 	): void;
 	insert(text: string, cursorOffset?: number): void;
 	moveCursor(direction: -1 | 1, unit: 'character' | 'word'): void;
@@ -108,10 +115,55 @@ export interface ChordProEditorOptions {
 		notation: Notation;
 		songKey: string;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
+		extensionPosition?: string;
 	};
 }
 
 const hoveredDirective = StateEffect.define<number | null>();
+
+class ChordPreviewWidget extends WidgetType {
+	constructor(
+		readonly label: string,
+		readonly position: ExtensionPosition
+	) {
+		super();
+	}
+
+	eq(other: WidgetType): boolean {
+		return (
+			other instanceof ChordPreviewWidget &&
+			other.label === this.label &&
+			other.position === this.position
+		);
+	}
+
+	toDOM(): HTMLElement {
+		const anchor = document.createElement('span');
+		anchor.className = 'cm-assistant-chord-preview';
+		anchor.dataset.chordPreview = this.label;
+		anchor.setAttribute('aria-hidden', 'true');
+		const text = document.createElement('span');
+		text.className = 'cm-assistant-chord-preview-label';
+		const parts = splitChordLabel(this.label);
+		if (this.position === 'normal' || !parts.extension) {
+			text.textContent = this.label;
+		} else {
+			text.append(document.createTextNode(parts.prefix));
+			const extension = document.createElement('span');
+			extension.className = 'chord-extension';
+			extension.dataset.chordExtension = '';
+			extension.dataset.position = this.position;
+			extension.textContent = parts.extension;
+			text.append(extension, document.createTextNode(parts.bass));
+		}
+		anchor.append(text);
+		return anchor;
+	}
+
+	ignoreEvent(): boolean {
+		return true;
+	}
+}
 
 function findToken(
 	tokens: readonly DirectiveToken[],
@@ -247,6 +299,9 @@ export function createChordProEditor(
 	let previewNotation = options.chordPreview?.notation ?? 'hidden';
 	let previewSongKey = options.chordPreview?.songKey ?? '';
 	let previewMinorChordDisplaySuffix = options.chordPreview?.minorChordDisplaySuffix ?? 'm';
+	let previewExtensionPosition = normalizeExtensionPosition(
+		options.chordPreview?.extensionPosition ?? 'normal'
+	);
 	let interactionMode = options.interactionMode ?? 'text';
 	const interactionCompartment = new Compartment();
 	let selectedLines = new Set<number>();
@@ -314,12 +369,20 @@ export function createChordProEditor(
 					).map((preview) => [preview.from, preview.label])
 				);
 				return Decoration.set(
-					assistantInlineTokens(content).map((token) => {
+					assistantInlineTokens(content).flatMap((token) => {
 						const label = previews.get(token.from);
-						return Decoration.mark({
-							class: label ? 'cm-assistant-token cm-assistant-chord-preview' : 'cm-assistant-token',
-							...(label ? { attributes: { 'data-chord-preview': label } } : {})
+						const mark = Decoration.mark({
+							class: label ? 'cm-assistant-token cm-assistant-chord-token' : 'cm-assistant-token'
 						}).range(token.from, token.to);
+						return label
+							? [
+									mark,
+									Decoration.widget({
+										widget: new ChordPreviewWidget(label, previewExtensionPosition),
+										side: -1
+									}).range(token.from)
+								]
+							: [mark];
 					}),
 					true
 				);
@@ -1158,16 +1221,23 @@ export function createChordProEditor(
 		setChordCompletionConfig(config) {
 			currentChordConfig = config;
 		},
-		setChordPreview(notation, songKey, minorChordDisplaySuffix = 'm') {
+		setChordPreview(
+			notation,
+			songKey,
+			minorChordDisplaySuffix = 'm',
+			extensionPosition = 'normal'
+		) {
 			if (
 				previewNotation === notation &&
 				previewSongKey === songKey &&
-				previewMinorChordDisplaySuffix === minorChordDisplaySuffix
+				previewMinorChordDisplaySuffix === minorChordDisplaySuffix &&
+				previewExtensionPosition === extensionPosition
 			)
 				return;
 			previewNotation = notation;
 			previewSongKey = songKey;
 			previewMinorChordDisplaySuffix = minorChordDisplaySuffix;
+			previewExtensionPosition = normalizeExtensionPosition(extensionPosition);
 			view.dispatch({ effects: previewChanged.of(undefined) });
 		},
 		insert(text, cursorOffset = text.length) {

@@ -28,6 +28,7 @@ model User {
   copyrightPosition        String         @default("top")
   accidentalMode           String         @default("sharp")
   minorChordDisplaySuffix  String         @default("m")
+  extensionPosition        String         @default("normal")
   defaultInstrument        String         @default("guitar")
   defaultChorusMode        String         @default("label")
   defaultChordsMode        String         @default("hidden")

@@ -2363,6 +2363,8 @@
 								songKey={parseAssistantSong(content).metadata.key}
 								minorChordDisplaySuffix={data.user?.minorChordDisplaySuffix ??
 									defaultUserPreferences.minorChordDisplaySuffix}
+								extensionPosition={data.user?.extensionPosition ??
+									defaultUserPreferences.extensionPosition}
 								zoom={$editorZoom}
 								bind:mode={textInteractionMode}
 								initialScrollTop={textScrollTop}
@@ -2391,6 +2393,8 @@
 								notation={currentNotation}
 								minorChordDisplaySuffix={data.user?.minorChordDisplaySuffix ??
 									defaultUserPreferences.minorChordDisplaySuffix}
+								extensionPosition={data.user?.extensionPosition ??
+									defaultUserPreferences.extensionPosition}
 								onChange={(value) => (content = value)}
 								onHistoryChange={(state) => (assistantHistory = state)}
 								onHistoryReady={(actions) => (assistantHistoryActions = actions)}

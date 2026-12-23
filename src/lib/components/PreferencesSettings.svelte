@@ -8,6 +8,7 @@
 	import { locale, t } from '#lib/client/i18n.js';
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
 	import { notifyTransient } from '#lib/client/notifications.js';
+	import { rememberPreferencesExpander } from '#lib/client/preferences-expander-state.js';
 	import { expandMetadataTemplate } from '#lib/core/metadata-template.js';
 	import {
 		transposeDisplayText,
@@ -18,6 +19,7 @@
 		bisMetadataNames,
 		cleanUserPreferencesPatch,
 		defaultUserPreferences,
+		extensionPositions,
 		minorChordDisplaySuffixes,
 		type UserPreferences
 	} from '#lib/core/user-preferences.js';
@@ -187,6 +189,12 @@
 		flat: 'preferFlats',
 		directional: 'directionalAccidentals'
 	} as const;
+	const extensionPositionLabels = {
+		normal: 'extensionPositionNormal',
+		superscript: 'extensionPositionSuperscript',
+		subscript: 'extensionPositionSubscript',
+		midline: 'extensionPositionMidline'
+	} as const;
 	const timeZones = Array.from(new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]));
 
 	function fromUser(value: App.Locals['user']): UserPreferences {
@@ -196,6 +204,7 @@
 					copyrightPosition: value.copyrightPosition,
 					accidentalMode: value.accidentalMode,
 					minorChordDisplaySuffix: value.minorChordDisplaySuffix,
+					extensionPosition: value.extensionPosition,
 					defaultInstrument: value.defaultInstrument,
 					defaultChorusMode: value.defaultChorusMode,
 					defaultChordsMode: value.defaultChordsMode,
@@ -376,6 +385,7 @@
 	let openSelect = $state<
 		| 'notation'
 		| 'minorChordDisplaySuffix'
+		| 'extensionPosition'
 		| 'instrument'
 		| 'chorus'
 		| 'chords'
@@ -668,42 +678,56 @@
 							/>{t($locale, 'copyrightHidden')}
 						</label>
 					</PreferenceGroup>
-					<PreferenceSelect
-						id="preference-notation"
-						label={t($locale, 'defaultNotation')}
-						value={draft.defaultNotation}
-						options={viewerNotations.map((mode) => ({
-							value: mode,
-							label: t($locale, notationLabels[mode])
-						}))}
-						open={openSelect === 'notation'}
-						onOpenChange={(open) => (openSelect = open ? 'notation' : null)}
-						onChange={(value) => (draft.defaultNotation = value)}
-					/>
-					<PreferenceGroup title={t($locale, 'accidentalPreference')}>
-						{#each accidentalModes as mode (mode)}
-							<label class="choice">
-								<input
-									type="radio"
-									name="accidental-mode"
-									value={mode}
-									bind:group={draft.accidentalMode}
-								/>{t($locale, accidentalLabels[mode])}
-							</label>
-						{/each}
+					<PreferenceGroup title={t($locale, 'chordsTextGroup')}>
+						<PreferenceSelect
+							id="preference-notation"
+							label={t($locale, 'defaultNotation')}
+							value={draft.defaultNotation}
+							options={viewerNotations.map((mode) => ({
+								value: mode,
+								label: t($locale, notationLabels[mode])
+							}))}
+							open={openSelect === 'notation'}
+							onOpenChange={(open) => (openSelect = open ? 'notation' : null)}
+							onChange={(value) => (draft.defaultNotation = value)}
+						/>
+						<PreferenceGroup title={t($locale, 'accidentalPreference')}>
+							{#each accidentalModes as mode (mode)}
+								<label class="choice">
+									<input
+										type="radio"
+										name="accidental-mode"
+										value={mode}
+										bind:group={draft.accidentalMode}
+									/>{t($locale, accidentalLabels[mode])}
+								</label>
+							{/each}
+						</PreferenceGroup>
+						<PreferenceSelect
+							id="preference-minor-chord-suffix"
+							label={t($locale, 'minorChordDisplaySuffix')}
+							value={draft.minorChordDisplaySuffix}
+							options={minorChordDisplaySuffixes.map((suffix) => ({
+								value: suffix,
+								label: suffix
+							}))}
+							open={openSelect === 'minorChordDisplaySuffix'}
+							onOpenChange={(open) => (openSelect = open ? 'minorChordDisplaySuffix' : null)}
+							onChange={(value) => (draft.minorChordDisplaySuffix = value)}
+						/>
+						<PreferenceSelect
+							id="preference-extension-position"
+							label={t($locale, 'extensionPosition')}
+							value={draft.extensionPosition}
+							options={extensionPositions.map((position) => ({
+								value: position,
+								label: t($locale, extensionPositionLabels[position])
+							}))}
+							open={openSelect === 'extensionPosition'}
+							onOpenChange={(open) => (openSelect = open ? 'extensionPosition' : null)}
+							onChange={(value) => (draft.extensionPosition = value)}
+						/>
 					</PreferenceGroup>
-					<PreferenceSelect
-						id="preference-minor-chord-suffix"
-						label={t($locale, 'minorChordDisplaySuffix')}
-						value={draft.minorChordDisplaySuffix}
-						options={minorChordDisplaySuffixes.map((suffix) => ({
-							value: suffix,
-							label: suffix
-						}))}
-						open={openSelect === 'minorChordDisplaySuffix'}
-						onOpenChange={(open) => (openSelect = open ? 'minorChordDisplaySuffix' : null)}
-						onChange={(value) => (draft.minorChordDisplaySuffix = value)}
-					/>
 					<PreferenceGroup title={t($locale, 'transposeDisplayPreferences')}>
 						<label class="choice">
 							<input type="checkbox" bind:checked={draft.showTranspose} />{t(
@@ -734,7 +758,10 @@
 							/>
 						</label>
 						{#if transposeError}<p class="error" role="alert">{transposeError}</p>{/if}
-						<details class="bis-help-details">
+						<details
+							class="bis-help-details"
+							use:rememberPreferencesExpander={{ userId: user?.id, id: 'transpose-help' }}
+						>
 							<summary>{t($locale, 'bisTemplateHelp')}</summary>
 							<div class="bis-help">
 								<div>
@@ -779,7 +806,7 @@
 						onOpenChange={(open) => (openSelect = open ? 'instrument' : null)}
 						onChange={(value) => (draft.defaultInstrument = value)}
 					/>
-					<PreferenceGroup title={t($locale, 'chords')}>
+					<PreferenceGroup title={t($locale, 'chordImagesGroup')}>
 						<PreferenceSelect
 							id="preference-chords"
 							label={t($locale, 'defaultChordsMode')}
@@ -831,7 +858,11 @@
 								bind:checked={draft.defaultChordsScrollGlow}
 							/>{t($locale, 'chordsScrollIndicator')}
 						</label>
-						<details class="chord-preview-details" open>
+						<details
+							class="chord-preview-details"
+							open
+							use:rememberPreferencesExpander={{ userId: user?.id, id: 'chord-preview' }}
+						>
 							<summary>{t($locale, 'preview')}</summary>
 							<div
 								class="chord-list-preview"
@@ -844,6 +875,7 @@
 									size={draft.defaultChordsSize}
 									rows={draft.defaultChordsRows}
 									scrollGlow={draft.defaultChordsScrollGlow}
+									extensionPosition={draft.extensionPosition}
 								/>
 							</div>
 						</details>
@@ -870,7 +902,10 @@
 							aria-invalid={Boolean(bisError)}
 						/>
 						{#if bisError}<p class="error" role="alert">{bisError}</p>{/if}
-						<details class="bis-help-details">
+						<details
+							class="bis-help-details"
+							use:rememberPreferencesExpander={{ userId: user?.id, id: 'bis-help' }}
+						>
 							<summary>{t($locale, 'bisTemplateHelp')}</summary>
 							<div class="bis-help">
 								<div>
@@ -932,7 +967,11 @@
 							</button>
 						{/if}
 					</div>
-					<details class="style-group" open>
+					<details
+						class="style-group"
+						open
+						use:rememberPreferencesExpander={{ userId: user?.id, id: 'theme-colors' }}
+					>
 						<summary>{t($locale, 'styleThemeColorsGroup')}</summary>
 						<div class="theme-color-fields">
 							{#each themeColorFields as field (field.key)}
@@ -950,7 +989,11 @@
 						</div>
 					</details>
 					{#each styleGroups as group (group.title)}
-						<details class="style-group" open>
+						<details
+							class="style-group"
+							open
+							use:rememberPreferencesExpander={{ userId: user?.id, id: `style-${group.title}` }}
+						>
 							<summary>{t($locale, group.title)}</summary>
 							<div class="style-group-content">
 								{#each group.items as item (item.key)}
@@ -1022,7 +1065,11 @@
 							</div>
 						</details>
 					{/each}
-					<details class="style-group" open>
+					<details
+						class="style-group"
+						open
+						use:rememberPreferencesExpander={{ userId: user?.id, id: 'style-editor' }}
+					>
 						<summary>{t($locale, 'styleEditorGroup')}</summary>
 						<div class="style-group-content">
 							{#each editorStyleKeys as key (key)}

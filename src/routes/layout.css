@@ -1,5 +1,19 @@
 @import 'tailwindcss';
 
+.chord-extension {
+	font-size: 0.72em;
+	line-height: 0;
+}
+.chord-extension[data-position='superscript'] {
+	vertical-align: super;
+}
+.chord-extension[data-position='subscript'] {
+	vertical-align: sub;
+}
+.chord-extension[data-position='midline'] {
+	vertical-align: middle;
+}
+
 :root {
 	font-family:
 		system-ui,

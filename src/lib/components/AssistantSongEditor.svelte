@@ -49,6 +49,7 @@
 		onZoomChange,
 		notation = 'solfege',
 		minorChordDisplaySuffix = 'm',
+		extensionPosition = 'normal',
 		initialMetadataOpen = true,
 		initialBodyOpen = true,
 		initialScrollTop = 0,
@@ -65,6 +66,7 @@
 		onZoomChange: (value: number) => void;
 		notation?: Notation;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
+		extensionPosition?: string;
 		initialMetadataOpen?: boolean;
 		initialBodyOpen?: boolean;
 		initialScrollTop?: number;
@@ -942,6 +944,7 @@
 		{onZoomChange}
 		{notation}
 		{minorChordDisplaySuffix}
+		{extensionPosition}
 		songKey={editing ? assistantSongKeyBeforeNode(song, editing.id) : song.metadata.key}
 		singleLine={isCommentText(editing.id)}
 		onCancel={() => (editing = null)}
@@ -975,6 +978,7 @@
 		{notation}
 		songKey={song.metadata.key}
 		{minorChordDisplaySuffix}
+		{extensionPosition}
 		onCancel={() => (keyPickerTarget = null)}
 		onSelect={(value) => {
 			const target = keyPickerTarget;

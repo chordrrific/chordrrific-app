@@ -22,6 +22,11 @@ export const accidentalModes = ['sharp', 'flat', 'directional'] as const;
 export type AccidentalMode = (typeof accidentalModes)[number];
 export const minorChordDisplaySuffixes = ['m', 'mi', 'min', '-'] as const;
 export type MinorChordDisplaySuffix = (typeof minorChordDisplaySuffixes)[number];
+export const extensionPositions = ['normal', 'superscript', 'subscript', 'midline'] as const;
+export type ExtensionPosition = (typeof extensionPositions)[number];
+export function normalizeExtensionPosition(value: string): ExtensionPosition {
+	return extensionPositions.find((position) => position === value) ?? 'normal';
+}
 export const copyrightPositions = ['top', 'bottom', 'hidden'] as const;
 export type CopyrightPosition = (typeof copyrightPositions)[number];
 
@@ -33,6 +38,7 @@ export interface UserPreferences extends TransposeDisplayPreferences {
 	copyrightPosition: CopyrightPosition;
 	accidentalMode: AccidentalMode;
 	minorChordDisplaySuffix: MinorChordDisplaySuffix;
+	extensionPosition: ExtensionPosition;
 	defaultInstrument: (typeof viewerInstruments)[number];
 	defaultChorusMode: (typeof chorusModes)[number];
 	defaultChordsMode: ChordsMode;
@@ -57,6 +63,7 @@ export const defaultUserPreferences: UserPreferences = {
 	copyrightPosition: 'top',
 	accidentalMode: 'sharp',
 	minorChordDisplaySuffix: 'm',
+	extensionPosition: 'normal',
 	defaultInstrument: 'guitar',
 	defaultChorusMode: 'label',
 	defaultChordsMode: 'hidden',
@@ -124,6 +131,11 @@ export function cleanUserPreferencesPatch(
 				if (!minorChordDisplaySuffixes.some((value) => value === input[key]))
 					throw new ValidationError('Invalid minor chord display suffix');
 				patch.minorChordDisplaySuffix = input[key] as MinorChordDisplaySuffix;
+				break;
+			case 'extensionPosition':
+				if (!extensionPositions.some((value) => value === input[key]))
+					throw new ValidationError('Invalid extension position');
+				patch.extensionPosition = input[key] as ExtensionPosition;
 				break;
 			case 'defaultInstrument':
 				if (!viewerInstruments.some((value) => value === input[key]))

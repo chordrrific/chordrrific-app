@@ -27,6 +27,7 @@
 		notation = 'solfege',
 		songKey = '',
 		minorChordDisplaySuffix = 'm',
+		extensionPosition = 'normal',
 		singleLine = false
 	} = $props<{
 		value: string;
@@ -39,6 +40,7 @@
 		notation?: Notation;
 		songKey?: string;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
+		extensionPosition?: string;
 		singleLine?: boolean;
 	}>();
 	function initialText() {
@@ -132,6 +134,7 @@
 			{notation}
 			{songKey}
 			{minorChordDisplaySuffix}
+			{extensionPosition}
 			{zoom}
 			bind:mode
 			autoFocus

@@ -7,6 +7,7 @@
 		type ChordListEntry
 	} from '#lib/client/chord-list.js';
 	import ChordDiagram from './ChordDiagram.svelte';
+	import ChordLabel from './ChordLabel.svelte';
 
 	let {
 		chords,
@@ -15,6 +16,7 @@
 		rows = 0,
 		width,
 		scrollGlow = true,
+		extensionPosition = 'normal',
 		onChordClick
 	}: {
 		chords: readonly { label: string; symbol: string }[];
@@ -23,6 +25,7 @@
 		rows?: number;
 		width?: string;
 		scrollGlow?: boolean;
+		extensionPosition?: string;
 		onChordClick?: (chord: { label: string; symbol: string }) => void;
 	} = $props();
 
@@ -83,7 +86,9 @@
 
 {#snippet itemBody(entry: ChordListEntry)}
 	<ChordDiagram shape={entry.shape} ariaLabel={entry.chord.label} />
-	<span class="song-chord-caption">{entry.chord.label}</span>
+	<span class="song-chord-caption">
+		<ChordLabel label={entry.chord.label} {extensionPosition} />
+	</span>
 {/snippet}
 
 {#if entries.length > 0}

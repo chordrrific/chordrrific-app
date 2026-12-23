@@ -5,13 +5,16 @@
 	import { locale, t } from '#lib/client/i18n.js';
 	import HighlightedText from './HighlightedText.svelte';
 	import CommentContent from './CommentContent.svelte';
+	import ChordLabel from './ChordLabel.svelte';
 
 	let {
 		line,
+		extensionPosition = 'normal',
 		query = '',
 		onChordClick
 	} = $props<{
 		line: PreviewLine;
+		extensionPosition?: string;
 		query?: string;
 		onChordClick?: (label: string, symbol: string) => void;
 	}>();
@@ -42,9 +45,9 @@
 					aria-label={`${segment.chord}: ${t($locale, 'chordDiagram')}`}
 					onclick={() => onChordClick?.(segment.chord, symbolChord)}
 				>
-					{segment.chord}
+					<ChordLabel label={segment.chord} {extensionPosition} />
 				</button>
-			{:else}<div class="chord">{segment.chord}</div>{/if}
+			{:else}<div class="chord"><ChordLabel label={segment.chord} {extensionPosition} /></div>{/if}
 		{:else if segment.annotation}<div class="chord chord-annotation">
 				{segment.annotation}
 			</div>{/if}
@@ -61,7 +64,7 @@
 >
 	{#if line.commentParts}
 		<span class="comment-content">
-			<CommentContent parts={line.commentParts} {query} {onChordClick} />
+			<CommentContent parts={line.commentParts} {query} {onChordClick} {extensionPosition} />
 		</span>
 	{:else}{#each layout.groups as group, groupIndex (groupIndex)}
 			{#if group.length === 1}

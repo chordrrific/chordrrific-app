@@ -19,12 +19,14 @@
 	} from '#lib/core/chord-extensions.js';
 	import type { Notation } from '#lib/core/viewer-preferences.js';
 	import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
+	import ChordLabel from './ChordLabel.svelte';
 
 	let {
 		notation,
 		mode = 'chord',
 		songKey = '',
 		minorChordDisplaySuffix = 'm',
+		extensionPosition = 'normal',
 		onSelect,
 		onCancel
 	} = $props<{
@@ -32,6 +34,7 @@
 		mode?: 'chord' | 'key';
 		songKey?: string;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
+		extensionPosition?: string;
 		onSelect: (chord: string) => void;
 		onCancel: () => void;
 	}>();
@@ -521,7 +524,7 @@
 						/
 					</button>{/if}
 				<div class="formed-chord" data-tour="formed-chord" role="status">
-					{chord?.display ?? ' '}
+					<ChordLabel label={chord?.display ?? ' '} {extensionPosition} />
 				</div>
 			</div>
 			<button

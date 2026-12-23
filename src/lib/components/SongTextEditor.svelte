@@ -24,6 +24,7 @@
 		notation,
 		songKey = '',
 		minorChordDisplaySuffix = 'm',
+		extensionPosition = 'normal',
 		zoom = 100,
 		mode = $bindable('text'),
 		onReady,
@@ -42,6 +43,7 @@
 		notation: Notation;
 		songKey?: string;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
+		extensionPosition?: string;
 		zoom?: number;
 		mode?: AssistantTextInteractionMode;
 		onReady?: (controller: ChordProEditorController | null) => void;
@@ -135,6 +137,7 @@
 		{notation}
 		{songKey}
 		{minorChordDisplaySuffix}
+		{extensionPosition}
 		onChordClick={(chord) => controller?.insertAt(`[${chord}]`, controller.getCursor())}
 		onChordDrag={chordDrag}
 	/>
@@ -220,6 +223,7 @@
 			chordPreviewNotation={notation === 'hidden' ? 'symbol' : notation}
 			chordPreviewSongKey={songKey}
 			chordPreviewMinorChordDisplaySuffix={minorChordDisplaySuffix}
+			chordPreviewExtensionPosition={extensionPosition}
 			interactionMode={mode}
 			onInteractionModeChange={(next) => (mode = next)}
 			{onHistoryChange}
@@ -256,6 +260,7 @@
 		{notation}
 		{songKey}
 		{minorChordDisplaySuffix}
+		{extensionPosition}
 		onCancel={() => {
 			pickerOpen = false;
 			void tick().then(() => controller?.focus());
@@ -341,24 +346,30 @@
 	.insert-tools button {
 		font-size: 1.15rem;
 	}
-	.shared-editor-frame :global(.cm-assistant-chord-preview) {
+	.shared-editor-frame :global(.cm-assistant-chord-token) {
 		position: relative;
 		display: inline-block;
 		padding-top: 1.15em;
 		white-space: nowrap;
 	}
-	.shared-editor-frame :global(.cm-assistant-chord-preview::before) {
-		content: attr(data-chord-preview);
+	.shared-editor-frame :global(.cm-assistant-chord-preview) {
+		position: relative;
+		display: inline-block;
+		width: 0;
+		height: 0;
+		vertical-align: baseline;
+		pointer-events: none;
+		user-select: none;
+	}
+	.shared-editor-frame :global(.cm-assistant-chord-preview-label) {
 		position: absolute;
-		top: 0;
+		bottom: 1.15em;
 		left: 0;
-		max-width: 100%;
 		font-size: 0.82em;
 		line-height: 1.2;
 		font-weight: 700;
 		color: var(--accent);
-		pointer-events: none;
-		user-select: none;
+		white-space: nowrap;
 	}
 	.shared-editor-frame :global(.cm-assistant-caret) {
 		position: absolute;

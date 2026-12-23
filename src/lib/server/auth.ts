@@ -88,6 +88,9 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		minorChordDisplaySuffix: session.user.minorChordDisplaySuffix as NonNullable<
 			App.Locals['user']
 		>['minorChordDisplaySuffix'],
+		extensionPosition: session.user.extensionPosition as NonNullable<
+			App.Locals['user']
+		>['extensionPosition'],
 		defaultInstrument: session.user.defaultInstrument as NonNullable<
 			App.Locals['user']
 		>['defaultInstrument'],

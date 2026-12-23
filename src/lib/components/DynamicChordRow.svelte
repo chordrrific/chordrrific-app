@@ -5,6 +5,7 @@
 	import { locale } from '#lib/client/i18n.js';
 	import type { Notation } from '#lib/core/viewer-preferences.js';
 	import type { MinorChordDisplaySuffix } from '#lib/core/user-preferences.js';
+	import ChordLabel from './ChordLabel.svelte';
 
 	let {
 		text,
@@ -13,6 +14,7 @@
 		notation,
 		songKey = '',
 		minorChordDisplaySuffix = 'm',
+		extensionPosition = 'normal',
 		onChordClick,
 		onChordDrag
 	} = $props<{
@@ -22,6 +24,7 @@
 		notation: Notation;
 		songKey?: string;
 		minorChordDisplaySuffix?: MinorChordDisplaySuffix;
+		extensionPosition?: string;
 		onChordClick: (chord: string) => void;
 		onChordDrag?: (state: {
 			chord: string;
@@ -125,7 +128,7 @@
 					if (!suppressClick) onChordClick(item.chord);
 				}}
 			>
-				{item.label}
+				<ChordLabel label={item.label} {extensionPosition} />
 			</button>
 		{/each}
 	</div>

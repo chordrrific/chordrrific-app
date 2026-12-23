@@ -65,7 +65,7 @@
 		onNotationChange?: (notation: Notation) => void;
 		initialNotation?: Notation;
 		query?: string;
-		preferences?: UserPreferences;
+		preferences?: Omit<UserPreferences, 'extensionPosition'> & { extensionPosition: string };
 		readOnly?: boolean;
 	}>();
 	let content = $derived(song.content);
@@ -638,6 +638,7 @@
 			size={chordsSize}
 			rows={chordsRows}
 			scrollGlow={chordsScrollGlow}
+			extensionPosition={preferences.extensionPosition}
 			onChordClick={(chord) => void openChordDiagram(chord.label, chord.symbol)}
 		/>
 	{/if}
@@ -647,6 +648,7 @@
 	{#if part.kind === 'line'}
 		<SongLine
 			line={part}
+			extensionPosition={preferences.extensionPosition}
 			{query}
 			onChordClick={(label, symbol) => void openChordDiagram(label, symbol)}
 		/>
@@ -1165,6 +1167,7 @@
 						>
 							{#if block.parts}<CommentContent
 									parts={block.parts}
+									extensionPosition={preferences.extensionPosition}
 									{query}
 									onChordClick={(label, symbol) => void openChordDiagram(label, symbol)}
 								/>{:else}<HighlightedText text={block.text} {query} />{/if}
