@@ -7,7 +7,8 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"overrides": {
-		"effect": "3.22.1"
+		"effect": "3.22.1",
+		"mysql2": "3.27.0"
 	},
 	"scripts": {
 		"dev": "npm run db:generate && vite dev",
@@ -44,6 +45,7 @@
 		"eslint-plugin-svelte": "^3.19.0",
 		"globals": "^17.6.0",
 		"husky": "^9.1.7",
+		"jsdom": "^31.3.0",
 		"lint-staged": "^16.4.0",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.2.0",
