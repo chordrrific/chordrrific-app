@@ -2,6 +2,15 @@
 	import { onMount, tick } from 'svelte';
 	import type { PageData } from './$types';
 	import { ApiError, request } from '#lib/client/api.js';
+	import { createPresentationController } from '#lib/client/presentation-controller.js';
+	import {
+		presentationControllerTabStorageKey,
+		presentationControllerApi,
+		presentationTabId,
+		watchPresentation,
+		type PresentationSnapshot
+	} from '#lib/client/presentation-network.js';
+	import type { PresentationView } from '#lib/core/presentation.js';
 	import { collectionSongIds, shiftSelectedSongs, withSongOrder } from '#lib/client/catalog.js';
 	import { catalogRevision } from '#lib/client/catalog-state.js';
 	import { registerAppBackHandler } from '#lib/client/app-back.js';
@@ -84,6 +93,124 @@
 	import TagMembershipSelector from '#lib/components/TagMembershipSelector.svelte';
 
 	let { data } = $props<{ data: PageData }>();
+	let presentation = $state<PresentationSnapshot | null>(null);
+	let presentationTab = '';
+	let presentationController: ReturnType<typeof createPresentationController> | null = null;
+	let presentationUnsubscribe = (): void => {};
+	let presentationView: PresentationView | null = null;
+	let presentationViewerKey: string | null = null;
+	let presentationControlling = $state(false);
+	function presentationError(cause: unknown): void {
+		void notify(
+			'error',
+			t($locale, 'error'),
+			cause instanceof Error ? cause.message : String(cause)
+		);
+	}
+	function presentationCommandError(cause: unknown): void {
+		if (cause instanceof ApiError && cause.status === 404) {
+			applyPresentationSnapshot(null);
+			return;
+		}
+		if (cause instanceof ApiError && cause.status === 409) return;
+		presentationError(cause);
+	}
+	function applyPresentationSnapshot(next: PresentationSnapshot | null): void {
+		const previousId = presentation?.id;
+		presentation = next;
+		if (!next) {
+			presentationController?.acceptControlOwner(null, 0);
+			presentationController = null;
+			presentationControlling = false;
+			presentationUnsubscribe();
+			presentationUnsubscribe = () => {};
+			return;
+		}
+		let controller = presentationController;
+		const newController = !controller || next.id !== previousId;
+		if (newController) {
+			controller = createPresentationController(
+				presentationControllerApi(next.id),
+				presentationTab
+			);
+			presentationController = controller;
+		}
+		if (!controller) return;
+		controller.acceptControlOwner(next.controllerTabId, next.controlEpoch);
+		presentationControlling = next.controllerTabId === presentationTab;
+		if (newController && presentationControlling) {
+			const viewer = currentPresentationViewer();
+			if (viewer) void controller.viewerOpened(viewer).catch(presentationCommandError);
+		}
+	}
+	function followPresentation(next: PresentationSnapshot): void {
+		if (presentation?.id === next.id) {
+			applyPresentationSnapshot(next);
+			return;
+		}
+		presentationUnsubscribe();
+		applyPresentationSnapshot(next);
+		presentationUnsubscribe = watchPresentation(next.id, applyPresentationSnapshot, () =>
+			presentationError(new Error(t($locale, 'presentationConnectionLost')))
+		);
+	}
+	function currentPresentationViewer() {
+		return modalOpen && modalMode === 'view' && modalSong && presentationView
+			? { songId: modalSong.id, view: presentationView }
+			: null;
+	}
+	function updatePresentationView(view: PresentationView): void {
+		presentationView = view;
+		if (!modalSong || !modalOpen || modalMode !== 'view') return;
+		const key = `${modalSong.id}:${modalSong.content}`;
+		if (presentationViewerKey !== key) {
+			presentationViewerKey = key;
+			void presentationController
+				?.viewerOpened({ songId: modalSong.id, view })
+				.catch(presentationCommandError);
+		} else {
+			void presentationController?.viewerChanged(view).catch(presentationCommandError);
+		}
+	}
+	async function startPresentation(): Promise<void> {
+		const viewer = currentPresentationViewer();
+		if (!viewer) return;
+		const opened = window.open('', '_blank');
+		opened?.sessionStorage.removeItem(presentationControllerTabStorageKey);
+		try {
+			const next = await request<PresentationSnapshot>('/api/presentations', 'POST', viewer);
+			followPresentation(next);
+			const path = `/app/present/${encodeURIComponent(next.id)}`;
+			if (opened) opened.location.href = path;
+			else window.open(path, '_blank');
+		} catch (cause) {
+			opened?.close();
+			presentationError(cause);
+		}
+	}
+	async function togglePresentationControl(): Promise<void> {
+		if (!presentationController) return;
+		try {
+			if (presentationControlling) {
+				await presentationController.deactivate();
+				presentationControlling = false;
+			} else {
+				await presentationController.activate(currentPresentationViewer());
+				presentationControlling = true;
+			}
+		} catch (cause) {
+			presentationError(cause);
+		}
+	}
+	async function endPresentation(): Promise<void> {
+		if (!presentation) return;
+		try {
+			await request(`/api/presentations/${encodeURIComponent(presentation.id)}`, 'DELETE');
+			applyPresentationSnapshot(null);
+		} catch (cause) {
+			presentationError(cause);
+		}
+	}
 
 	let songs = $state<Song[]>([]);
 	let catalogLoaded = $state(false);
@@ -472,6 +599,17 @@
 		sessionStorage.removeItem('chordrrific-select-import-songId');
 	}
 	onMount(() => {
+		presentationTab = presentationTabId('controller');
+		const discoverPresentation = () => {
+			void request<PresentationSnapshot | null>('/api/presentations')
+				.then((active) => {
+					if (active) followPresentation(active);
+					else if (presentation) applyPresentationSnapshot(null);
+				})
+				.catch(() => undefined);
+		};
+		discoverPresentation();
+		const presentationDiscovery = setInterval(discoverPresentation, 5_000);
 		const unregisterBack = registerAppBackHandler(handleLibraryBack);
 		window.addEventListener('chordrrific:tutorial-discard-editor', discardTutorialEditor);
 		window.addEventListener('chordrrific:tutorial-open-song', openTutorialSong);
@@ -494,6 +632,8 @@
 		}
 		const unsubscribe = catalogRevision.subscribe(() => void loadCatalog());
 		return () => {
+			clearInterval(presentationDiscovery);
+			presentationUnsubscribe();
 			unregisterBack();
 			window.removeEventListener('chordrrific:tutorial-discard-editor', discardTutorialEditor);
 			window.removeEventListener('chordrrific:tutorial-open-song', openTutorialSong);
@@ -502,6 +642,12 @@
 			cancelDrag();
 			if (pendingLibraryIndexFrame !== null) cancelAnimationFrame(pendingLibraryIndexFrame);
 		};
+	});
+	$effect(() => {
+		if (modalOpen && modalMode === 'view' && modalSong) return;
+		presentationViewerKey = null;
+		presentationView = null;
+		presentationController?.viewerClosed();
 	});
 	function flashLibraryCard(card: HTMLElement) {
 		card.classList.remove('index-highlight');
@@ -2241,7 +2387,14 @@
 							)}
 							onToggle={() => toggleShareMenu('viewer')}
 							onSelect={() => modalSong && void shareSongs([modalSong])}
-						/>{/if}<button
+						/>{/if}{#if presentation}<button
+							class="icon-button"
+							aria-label={t($locale, 'endPresentation')}
+							title={t($locale, 'endPresentation')}
+							onclick={() => void endPresentation()}
+						>
+							<Icon name="close" />
+						</button>{/if}<button
 						class="icon-button danger"
 						disabled={busy || !modalSong}
 						onclick={() => modalSong && void deleteSongs([modalSong.id])}
@@ -2430,6 +2583,23 @@
 						onPinChange={updateViewerPins}
 						initialNotation={currentNotation}
 						onNotationChange={(notation) => (viewerNotation = notation)}
+						presentationAction={trashMode
+							? undefined
+							: presentation
+								? {
+										kind: 'control',
+										pressed: presentationControlling,
+										onClick: () => void togglePresentationControl()
+									}
+								: { kind: 'start', onClick: () => void startPresentation() }}
+						presentationStatus={presentation
+							? !presentation.displayConnected
+								? 'offline'
+								: presentation.appliedRevision < presentation.revision
+									? 'pending'
+									: 'applied'
+							: undefined}
+						onViewStateChange={updatePresentationView}
 					/>{/key}{/if}
 		</div>
 	</div>

@@ -1447,7 +1447,9 @@
 												: language === 'es'
 													? 'Pulsa una opción para continuar.'
 													: 'Choose an option to continue.';
-									if (tourStep.advanceOn) tourStep.advanceDelay = 150;
+								if (tourStep.advanceOn)
+									tourStep.advanceDelay =
+										key === 'pickerNotes' || key === 'pickerQuality' ? 400 : 150;
 								}
 								if (id === 'menus' && preferenceBlocks[key])
 									tourStep.onHighlightStarted = () => {

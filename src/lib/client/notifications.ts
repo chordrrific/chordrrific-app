@@ -84,8 +84,8 @@ export function resumeToast(entry: AppNotification): void {
 }
 
 function showToast(entry: AppNotification): void {
-	if (entry.kind !== 'error')
-		entry.expiresAt = Date.now() + (entry.durationMs ?? (entry.action ? 10_000 : 6000));
+	const expires = entry.kind !== 'error' || entry.durationMs !== undefined;
+	if (expires) entry.expiresAt = Date.now() + (entry.durationMs ?? (entry.action ? 10_000 : 6000));
 	let evicted: AppNotification[] = [];
 	toasts.update((current) => {
 		const next = [entry, ...current];
@@ -95,17 +95,23 @@ function showToast(entry: AppNotification): void {
 	for (const removed of evicted) {
 		holdToast(removed.id);
 	}
-	if (entry.kind !== 'error') resumeToast(entry);
+	if (expires) resumeToast(entry);
 }
 
-export function notifyTransient(kind: NotificationKind, title: string, body = ''): void {
+export function notifyTransient(
+	kind: NotificationKind,
+	title: string,
+	body = '',
+	options: { durationMs?: number } = {}
+): void {
 	showToast({
 		id: localNotificationId(),
 		kind,
 		title,
 		body,
 		readAt: null,
-		createdAt: new Date().toISOString()
+		createdAt: new Date().toISOString(),
+		...options
 	});
 }
 

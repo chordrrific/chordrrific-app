@@ -7,6 +7,11 @@
 	import { generalToneOffset } from '#lib/client/viewer-defaults.js';
 	import { defaultUserPreferences, type UserPreferences } from '#lib/core/user-preferences.js';
 	import { viewerStyleVariables } from '#lib/core/viewer-styles.js';
+	import {
+		resolvePresentationScrollTop,
+		type PresentationScroll,
+		type PresentationView
+	} from '#lib/core/presentation.js';
 	import { initViewerZoom, setViewerZoom, viewerZoom } from '#lib/client/viewer-zoom.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import type { Song } from '#lib/client/types.js';
@@ -56,7 +61,14 @@
 		initialNotation,
 		query = '',
 		preferences = defaultUserPreferences,
-		readOnly = false
+		readOnly = false,
+		presentationAction,
+		presentationStatus,
+		presentationOnly = false,
+		presentationView,
+		presentationRevision,
+		onPresentationReady,
+		onViewStateChange
 	} = $props<{
 		song: Song;
 		context?: ViewerPinContext | null;
@@ -67,6 +79,15 @@
 		query?: string;
 		preferences?: Omit<UserPreferences, 'extensionPosition'> & { extensionPosition: string };
 		readOnly?: boolean;
+		presentationAction?:
+			| { kind: 'start'; onClick: () => void }
+			| { kind: 'control'; pressed: boolean; onClick: () => void };
+		presentationStatus?: 'offline' | 'pending' | 'applied';
+		presentationOnly?: boolean;
+		presentationView?: PresentationView;
+		presentationRevision?: number;
+		onPresentationReady?: (revision: number) => void;
+		onViewStateChange?: (view: PresentationView) => void;
 	}>();
 	let content = $derived(song.content);
 	const viewerId = $props.id();
@@ -112,6 +133,15 @@
 	let returnReference = $state<{ sourceIndex: number; targetSourceIndex: number } | null>(null);
 	let pendingChorusFrame: number | null = null;
 	let chorusNavigation = 0;
+	let viewerElement = $state<HTMLElement | null>(null);
+	let viewerReady = $state(false);
+	let scrollState = $state<PresentationScroll>({
+		blockId: null,
+		offsetRatio: 0,
+		fallbackRatio: 0
+	});
+	let lastEmittedView = '';
+	let scrollApplySequence = 0;
 	const notationLabels = {
 		symbol: 'letters',
 		solfege: 'solfege',
@@ -145,6 +175,7 @@
 		chordsSize = effectivePins.pinnedChordsSize ?? preferences.defaultChordsSize;
 		chordsRows = effectivePins.pinnedChordsRows ?? preferences.defaultChordsRows;
 		chordsScrollGlow = effectivePins.pinnedChordsScrollGlow ?? preferences.defaultChordsScrollGlow;
+		viewerReady = true;
 		void import('chordsheetjs')
 			.then((chordSheet) => {
 				library = chordSheet;
@@ -161,8 +192,39 @@
 	let activeReferenceModes = $derived(
 		referenceModes.content === content ? referenceModes.modes : {}
 	);
+	let shownSemitones = $derived(
+		presentationOnly && presentationView ? presentationView.semitones : semitones
+	);
+	let shownNotation = $derived(
+		presentationOnly && presentationView ? presentationView.notation : notation
+	);
+	let shownInstrument = $derived(
+		presentationOnly && presentationView ? presentationView.instrument : instrument
+	);
+	let shownChorusMode = $derived(
+		presentationOnly && presentationView ? presentationView.chorusMode : chorusDisplay
+	);
+	let shownReferenceModes = $derived(
+		presentationOnly && presentationView ? presentationView.referenceModes : activeReferenceModes
+	);
+	let shownChordsMode = $derived(
+		presentationOnly && presentationView ? presentationView.chordsMode : chordsMode
+	);
+	let shownChordsSize = $derived(
+		presentationOnly && presentationView ? presentationView.chordsSize : chordsSize
+	);
+	let shownChordsRows = $derived(
+		presentationOnly && presentationView ? presentationView.chordsRows : chordsRows
+	);
+	let shownChordsScrollGlow = $derived(
+		presentationOnly && presentationView ? presentationView.chordsScrollGlow : chordsScrollGlow
+	);
+	let shownZoom = $derived(
+		presentationOnly && presentationView ? presentationView.zoom : $viewerZoom
+	);
+	let shownQuery = $derived(presentationOnly && presentationView ? presentationView.query : query);
 	let musicDisplay = $derived({
-		accidental: accidentalForOffset(preferences.accidentalMode, semitones),
+		accidental: accidentalForOffset(preferences.accidentalMode, shownSemitones),
 		accidentalMode: preferences.accidentalMode,
 		minorChordDisplaySuffix: preferences.minorChordDisplaySuffix
 	});
@@ -175,11 +237,11 @@
 			? renderSongPreview(
 					library,
 					content,
-					notation,
-					semitones,
-					chorusDisplay,
+					shownNotation,
+					shownSemitones,
+					shownChorusMode,
 					{ markerTemplate: preferences.bisMarkerTemplate },
-					activeReferenceModes,
+					shownReferenceModes,
 					musicDisplay,
 					preferences
 				)
@@ -191,7 +253,7 @@
 	let currentKey = $derived(preview?.currentKey ?? null);
 	let tones = $derived(
 		originalKey
-			? chromaticTones(originalKey, notation, musicDisplay, preferences.accidentalMode)
+			? chromaticTones(originalKey, shownNotation, musicDisplay, preferences.accidentalMode)
 			: []
 	);
 	function isTonePinned(offset: number): boolean {
@@ -224,6 +286,92 @@
 					: offsetForTone(originalKey, effectivePins.pinnedTone);
 			toneInitialized = true;
 		}
+	});
+
+	function visibleBlocks(viewer: HTMLElement) {
+		const viewerTop = viewer.getBoundingClientRect().top;
+		return [...viewer.querySelectorAll<HTMLElement>('[data-presentation-block]')].map(
+			(element) => ({
+				id: element.dataset.presentationBlock ?? '',
+				top: element.getBoundingClientRect().top - viewerTop + viewer.scrollTop,
+				height: element.getBoundingClientRect().height
+			})
+		);
+	}
+
+	function captureScroll(): void {
+		if (presentationOnly || !viewerElement) return;
+		const maximum = Math.max(0, viewerElement.scrollHeight - viewerElement.clientHeight);
+		const current = viewerElement.scrollTop;
+		const blocks = visibleBlocks(viewerElement);
+		const first = [...blocks].reverse().find((block) => block.top <= current + 1);
+		scrollState = {
+			blockId: first?.id ?? null,
+			offsetRatio: first
+				? Math.min(1, Math.max(0, (current - first.top) / Math.max(1, first.height)))
+				: 0,
+			fallbackRatio: maximum > 0 ? Math.min(1, Math.max(0, current / maximum)) : 0
+		};
+	}
+	$effect(() => {
+		if (presentationOnly || !viewerElement || !preview) return;
+		void tick().then(captureScroll);
+	});
+
+	$effect(() => {
+		if (
+			presentationOnly ||
+			!onViewStateChange ||
+			!viewerReady ||
+			!library ||
+			!preview ||
+			!notationInitialized ||
+			!instrumentInitialized ||
+			(originalKey !== null && !toneInitialized) ||
+			pinBusy
+		) {
+			return;
+		}
+		const view: PresentationView = {
+			semitones,
+			notation,
+			instrument,
+			chorusMode: chorusDisplay,
+			referenceModes: activeReferenceModes,
+			chordsMode,
+			chordsSize,
+			chordsRows,
+			chordsScrollGlow,
+			zoom: $viewerZoom,
+			query,
+			scroll: scrollState
+		};
+		const signature = JSON.stringify(view);
+		if (signature === lastEmittedView) return;
+		lastEmittedView = signature;
+		onViewStateChange(view);
+	});
+
+	$effect(() => {
+		if (!presentationOnly || !presentationView || !viewerElement || (!preview && !loadError))
+			return;
+		const anchor = presentationView.scroll;
+		const revision = presentationRevision;
+		const sequence = ++scrollApplySequence;
+		void tick().then(() => {
+			if (sequence !== scrollApplySequence || !viewerElement) return;
+			const maximum = Math.max(0, viewerElement.scrollHeight - viewerElement.clientHeight);
+			viewerElement.scrollTop = resolvePresentationScrollTop(
+				anchor,
+				visibleBlocks(viewerElement),
+				maximum
+			);
+			if (revision !== undefined) {
+				requestAnimationFrame(() => {
+					if (sequence === scrollApplySequence) onPresentationReady?.(revision);
+				});
+			}
+		});
 	});
 
 	async function savePin(patch: SongViewerPinUpdate): Promise<boolean> {
@@ -536,11 +684,11 @@
 		returnReference = null;
 	}
 	async function openChordDiagram(label: string, symbol: string) {
-		if (!library) return;
+		if (!library || presentationOnly) return;
 		const request = ++chordDialogRequest;
 		chordDialog = { label, symbol, shapes: [], loading: true };
 		try {
-			const shapes = await chordDiagramShapes(library, content, symbol, instrument);
+			const shapes = await chordDiagramShapes(library, content, symbol, shownInstrument);
 			if (request === chordDialogRequest) chordDialog = { label, symbol, shapes, loading: false };
 		} catch {
 			if (request === chordDialogRequest)
@@ -552,7 +700,7 @@
 		chordDialog = null;
 	}
 	$effect(() => {
-		if (!library || chordsMode === 'hidden' || !hasChords) {
+		if (!library || shownChordsMode === 'hidden' || !hasChords) {
 			inlineChordShapes = [];
 			return;
 		}
@@ -565,7 +713,7 @@
 		const chordsheet = library;
 		void Promise.all(
 			chords.map((chord) =>
-				chordDiagramShapes(chordsheet, content, chord.symbol, instrument).catch(
+				chordDiagramShapes(chordsheet, content, chord.symbol, shownInstrument).catch(
 					(): ChordDiagramShape[] => []
 				)
 			)
@@ -587,25 +735,29 @@
 	sectionLabel: string | null = null
 )}
 	<div id={`${viewerId}-chorus-reference-${sourceIndex}`} class="chorus-reference" class:expanded>
-		<button
-			type="button"
-			class="chorus-toggle"
-			aria-label={t($locale, expanded ? 'collapseChorus' : 'expandChorus')}
-			aria-expanded={expanded}
-			onclick={() => toggleReference(sourceIndex, expanded)}
-		>
-			<svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-				<path d="m7 4 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-			</svg>
-		</button>
-		<a
-			href={`#${viewerId}-section-${targetSourceIndex}`}
-			onclick={(event) => void followChorusReference(event, sourceIndex, targetSourceIndex)}
-		>
-			<HighlightedText text={t($locale, 'chorusLabel')} {query} />
-		</a>
+		{#if !presentationOnly}<button
+				type="button"
+				class="chorus-toggle"
+				aria-label={t($locale, expanded ? 'collapseChorus' : 'expandChorus')}
+				aria-expanded={expanded}
+				onclick={() => toggleReference(sourceIndex, expanded)}
+			>
+				<svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+					<path d="m7 4 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+				</svg>
+			</button>{/if}
+		{#if presentationOnly}<span>
+				<HighlightedText text={t($locale, 'chorusLabel')} query={shownQuery} />
+			</span>{:else}<a
+				href={`#${viewerId}-section-${targetSourceIndex}`}
+				onclick={(event) => void followChorusReference(event, sourceIndex, targetSourceIndex)}
+			>
+				<HighlightedText text={t($locale, 'chorusLabel')} query={shownQuery} />
+			</a>{/if}
 		{#if sectionLabel}
-			<span class="section-label-suffix">: <HighlightedText text={sectionLabel} {query} /></span>
+			<span class="section-label-suffix">
+				: <HighlightedText text={sectionLabel} query={shownQuery} />
+			</span>
 		{/if}
 	</div>
 {/snippet}
@@ -626,20 +778,22 @@
 		{#if preferences.showTransposeArrow && marker.direction}
 			<Icon name={marker.direction === 'up' ? 'arrow-up' : 'arrow-down'} size={18} />
 		{/if}
-		<HighlightedText text={marker.text} {query} />
+		<HighlightedText text={marker.text} query={shownQuery} />
 	</div>
 {/snippet}
 
 {#snippet chordList(position: 'above' | 'below')}
-	{#if chordsMode === position && preview && preview.chords.length > 0}
+	{#if shownChordsMode === position && preview && preview.chords.length > 0}
 		<ChordList
 			chords={preview.chords}
 			shapes={inlineChordShapes}
-			size={chordsSize}
-			rows={chordsRows}
-			scrollGlow={chordsScrollGlow}
+			size={shownChordsSize}
+			rows={shownChordsRows}
+			scrollGlow={shownChordsScrollGlow}
 			extensionPosition={preferences.extensionPosition}
-			onChordClick={(chord) => void openChordDiagram(chord.label, chord.symbol)}
+			onChordClick={presentationOnly
+				? undefined
+				: (chord) => void openChordDiagram(chord.label, chord.symbol)}
 		/>
 	{/if}
 {/snippet}
@@ -649,8 +803,10 @@
 		<SongLine
 			line={part}
 			extensionPosition={preferences.extensionPosition}
-			{query}
-			onChordClick={(label, symbol) => void openChordDiagram(label, symbol)}
+			query={shownQuery}
+			onChordClick={presentationOnly
+				? undefined
+				: (label, symbol) => void openChordDiagram(label, symbol)}
 		/>
 	{:else if part.kind === 'capo'}
 		{@render capoDiagram(part.fret)}
@@ -667,7 +823,7 @@
 			<div class="bis-annotation">
 				<span class="bis-marker">{part.marker}</span>
 				{#if part.label !== null}<span class="bis-label">
-						<HighlightedText text={part.label} {query} />
+						<HighlightedText text={part.label} query={shownQuery} />
 					</span>{/if}
 			</div>
 		</div>
@@ -675,425 +831,484 @@
 {/snippet}
 
 <div class="song-viewer" class:read-only={readOnly}>
-	<div class="viewer-controls">
-		{#if context && openMenu && openMenu !== 'zoom'}
-			<div class="viewer-pin-context-row">
-				<span class="viewer-pin-context-label">{t($locale, 'pinContext')}:</span>
-				<div class="viewer-pin-context-segments" role="group" aria-label={t($locale, 'pinContext')}>
-					<button
-						type="button"
-						data-pin-context="song"
-						aria-pressed={!pinContextSelected}
-						class:selected={!pinContextSelected}
-						disabled={pinBusy}
-						onclick={() => selectPinContext(false)}
+	{#if !presentationOnly}
+		<div class="viewer-controls">
+			{#if context && openMenu && openMenu !== 'zoom'}
+				<div class="viewer-pin-context-row">
+					<span class="viewer-pin-context-label">{t($locale, 'pinContext')}:</span>
+					<div
+						class="viewer-pin-context-segments"
+						role="group"
+						aria-label={t($locale, 'pinContext')}
 					>
-						{t($locale, 'song')}
-					</button>
-					<button
-						type="button"
-						data-pin-context="context"
-						aria-label={`${t($locale, context.kind)}: ${context.name}`}
-						title={context.name}
-						aria-pressed={pinContextSelected}
-						class:selected={pinContextSelected}
-						disabled={pinBusy}
-						onclick={() => selectPinContext(true)}
-					>
-						<span>{context.name}</span>
-					</button>
+						<button
+							type="button"
+							data-pin-context="song"
+							aria-pressed={!pinContextSelected}
+							class:selected={!pinContextSelected}
+							disabled={pinBusy}
+							onclick={() => selectPinContext(false)}
+						>
+							{t($locale, 'song')}
+						</button>
+						<button
+							type="button"
+							data-pin-context="context"
+							aria-label={`${t($locale, context.kind)}: ${context.name}`}
+							title={context.name}
+							aria-pressed={pinContextSelected}
+							class:selected={pinContextSelected}
+							disabled={pinBusy}
+							onclick={() => selectPinContext(true)}
+						>
+							<span>{context.name}</span>
+						</button>
+					</div>
 				</div>
-			</div>
-		{/if}
-		<div class="toolbar">
-			{#if hasChords && originalKey && currentKey}
-				<div class="viewer-menu-control viewer-transpose-control">
-					<button
-						type="button"
-						class="viewer-control-button viewer-tone-button"
-						class:pinned={effectivePins.pinnedTone !== null}
-						aria-label={`${t($locale, 'transpose')}: ${toneLabel(currentKey, notation, musicDisplay)}`}
-						title={t($locale, 'transpose')}
-						aria-expanded={openMenu === 'transpose'}
-						onclick={() => (openMenu = openMenu === 'transpose' ? null : 'transpose')}
-					>
-						<Icon name="tuning-fork" size={22} /><span class="viewer-key-badge">
-							{toneLabel(currentKey, notation, musicDisplay)}
-						</span>
-					</button>
-					{#if openMenu === 'transpose'}
-						<div class="viewer-tone-popover" role="group" aria-label={t($locale, 'transpose')}>
-							<button class="viewer-original-reset" type="button" onclick={() => (semitones = 0)}>
-								{t($locale, 'originalTone')} · {toneLabel(
-									originalKey,
-									notation,
-									originalMusicDisplay
-								)}
-							</button>
-							<div class="viewer-tone-track">
-								<input
-									type="range"
-									min="-5"
-									max="6"
-									step="1"
-									bind:value={semitones}
-									aria-label={t($locale, 'transpose')}
-								/>
-								<div class="viewer-tone-scale">
-									{#each tones as tone (tone.offset)}
-										<div class="viewer-tone-option">
-											<button
-												type="button"
-												class="viewer-tone-value"
-												class:original={tone.offset === 0}
-												class:active={tone.offset === semitones}
-												title={tone.label}
-												aria-label={`${tone.label}${tone.offset === 0 ? ` (${t($locale, 'originalTone')})` : ''}`}
-												onclick={() => (semitones = tone.offset)}
-											>
-												{tone.label}
-											</button>
-											<button
-												type="button"
-												class="viewer-tone-pin"
-												class:active={isTonePinned(tone.offset)}
-												disabled={pinBusy}
-												aria-label={`${pinActionLabel(isTonePinned(tone.offset))}: ${tone.label}`}
-												aria-pressed={isTonePinned(tone.offset)}
-												onclick={() => toggleTonePin(tone.offset)}
-											>
-												<Icon name="pin" size={13} />
-											</button>
-										</div>
-									{/each}
+			{/if}
+			<div class="toolbar">
+				{#if hasChords && originalKey && currentKey}
+					<div class="viewer-menu-control viewer-transpose-control">
+						<button
+							type="button"
+							class="viewer-control-button viewer-tone-button"
+							class:pinned={effectivePins.pinnedTone !== null}
+							aria-label={`${t($locale, 'transpose')}: ${toneLabel(currentKey, notation, musicDisplay)}`}
+							title={t($locale, 'transpose')}
+							aria-expanded={openMenu === 'transpose'}
+							onclick={() => (openMenu = openMenu === 'transpose' ? null : 'transpose')}
+						>
+							<Icon name="tuning-fork" size={22} /><span class="viewer-key-badge">
+								{toneLabel(currentKey, notation, musicDisplay)}
+							</span>
+						</button>
+						{#if openMenu === 'transpose'}
+							<div class="viewer-tone-popover" role="group" aria-label={t($locale, 'transpose')}>
+								<button class="viewer-original-reset" type="button" onclick={() => (semitones = 0)}>
+									{t($locale, 'originalTone')} · {toneLabel(
+										originalKey,
+										notation,
+										originalMusicDisplay
+									)}
+								</button>
+								<div class="viewer-tone-track">
+									<input
+										type="range"
+										min="-5"
+										max="6"
+										step="1"
+										bind:value={semitones}
+										aria-label={t($locale, 'transpose')}
+									/>
+									<div class="viewer-tone-scale">
+										{#each tones as tone (tone.offset)}
+											<div class="viewer-tone-option">
+												<button
+													type="button"
+													class="viewer-tone-value"
+													class:original={tone.offset === 0}
+													class:active={tone.offset === semitones}
+													title={tone.label}
+													aria-label={`${tone.label}${tone.offset === 0 ? ` (${t($locale, 'originalTone')})` : ''}`}
+													onclick={() => (semitones = tone.offset)}
+												>
+													{tone.label}
+												</button>
+												<button
+													type="button"
+													class="viewer-tone-pin"
+													class:active={isTonePinned(tone.offset)}
+													disabled={pinBusy}
+													aria-label={`${pinActionLabel(isTonePinned(tone.offset))}: ${tone.label}`}
+													aria-pressed={isTonePinned(tone.offset)}
+													onclick={() => toggleTonePin(tone.offset)}
+												>
+													<Icon name="pin" size={13} />
+												</button>
+											</div>
+										{/each}
+									</div>
 								</div>
 							</div>
-						</div>
-					{/if}
-				</div>
-				<div class="viewer-notation-control viewer-menu-control">
-					<button
-						type="button"
-						class="viewer-control-button viewer-notation-button"
-						class:pinned={effectivePins.pinnedNotation !== null}
-						aria-label={`${t($locale, 'notation')}: ${t($locale, notationLabels[notation])}`}
-						title={`${t($locale, 'notation')}: ${t($locale, notationLabels[notation])}`}
-						aria-expanded={openMenu === 'notation'}
-						onclick={() => (openMenu = openMenu === 'notation' ? null : 'notation')}
-					>
-						<Icon name="music" size={22} /><span class="viewer-key-badge">
-							{toneLabel(originalKey, notation, originalMusicDisplay)}
-						</span>
-					</button>
-					{#if openMenu === 'notation'}
-						<div
-							class="viewer-control-menu"
-							role="menu"
-							tabindex="-1"
-							aria-label={t($locale, 'notation')}
+						{/if}
+					</div>
+					<div class="viewer-notation-control viewer-menu-control">
+						<button
+							type="button"
+							class="viewer-control-button viewer-notation-button"
+							class:pinned={effectivePins.pinnedNotation !== null}
+							aria-label={`${t($locale, 'notation')}: ${t($locale, notationLabels[notation])}`}
+							title={`${t($locale, 'notation')}: ${t($locale, notationLabels[notation])}`}
+							aria-expanded={openMenu === 'notation'}
+							onclick={() => (openMenu = openMenu === 'notation' ? null : 'notation')}
 						>
-							{#each viewerNotations as mode (mode)}
-								<div class="viewer-option-row" role="none">
-									<button
-										type="button"
-										role="menuitemradio"
-										aria-checked={notation === mode}
-										class:active={notation === mode}
-										onclick={() => chooseNotation(mode)}
-									>
-										{t($locale, notationLabels[mode])}
-									</button>
-									<button
-										type="button"
-										class="viewer-option-pin"
-										class:active={selectedPins?.pinnedNotation === mode}
-										role="menuitemcheckbox"
-										aria-checked={selectedPins?.pinnedNotation === mode}
-										disabled={pinBusy}
-										aria-label={`${pinActionLabel(selectedPins?.pinnedNotation === mode)}: ${t($locale, notationLabels[mode])}`}
-										onclick={() => toggleNotationPin(mode)}
-									>
-										<Icon name="pin" size={14} />
-									</button>
-								</div>
-							{/each}
-						</div>
-					{/if}
-				</div>
-				<div class="viewer-instrument-control viewer-menu-control">
-					<button
-						type="button"
-						class="viewer-control-button viewer-instrument-button"
-						class:pinned={effectivePins.pinnedInstrument !== null}
-						aria-label={`${t($locale, 'instrument')}: ${t($locale, instrumentLabels[instrument])}`}
-						title={`${t($locale, 'instrument')}: ${t($locale, instrumentLabels[instrument])}`}
-						aria-expanded={openMenu === 'instrument'}
-						onclick={() => (openMenu = openMenu === 'instrument' ? null : 'instrument')}
-					>
-						<Icon name="guitar" size={22} /><span class="viewer-key-badge">
-							{instrumentBadges[instrument]}
-						</span>
-					</button>
-					{#if openMenu === 'instrument'}
-						<div
-							class="viewer-control-menu"
-							role="menu"
-							tabindex="-1"
-							aria-label={t($locale, 'instrument')}
+							<Icon name="music" size={22} /><span class="viewer-key-badge">
+								{toneLabel(originalKey, notation, originalMusicDisplay)}
+							</span>
+						</button>
+						{#if openMenu === 'notation'}
+							<div
+								class="viewer-control-menu"
+								role="menu"
+								tabindex="-1"
+								aria-label={t($locale, 'notation')}
+							>
+								{#each viewerNotations as mode (mode)}
+									<div class="viewer-option-row" role="none">
+										<button
+											type="button"
+											role="menuitemradio"
+											aria-checked={notation === mode}
+											class:active={notation === mode}
+											onclick={() => chooseNotation(mode)}
+										>
+											{t($locale, notationLabels[mode])}
+										</button>
+										<button
+											type="button"
+											class="viewer-option-pin"
+											class:active={selectedPins?.pinnedNotation === mode}
+											role="menuitemcheckbox"
+											aria-checked={selectedPins?.pinnedNotation === mode}
+											disabled={pinBusy}
+											aria-label={`${pinActionLabel(selectedPins?.pinnedNotation === mode)}: ${t($locale, notationLabels[mode])}`}
+											onclick={() => toggleNotationPin(mode)}
+										>
+											<Icon name="pin" size={14} />
+										</button>
+									</div>
+								{/each}
+							</div>
+						{/if}
+					</div>
+					<div class="viewer-instrument-control viewer-menu-control">
+						<button
+							type="button"
+							class="viewer-control-button viewer-instrument-button"
+							class:pinned={effectivePins.pinnedInstrument !== null}
+							aria-label={`${t($locale, 'instrument')}: ${t($locale, instrumentLabels[instrument])}`}
+							title={`${t($locale, 'instrument')}: ${t($locale, instrumentLabels[instrument])}`}
+							aria-expanded={openMenu === 'instrument'}
+							onclick={() => (openMenu = openMenu === 'instrument' ? null : 'instrument')}
 						>
-							{#each viewerInstruments as value (value)}
-								<div class="viewer-option-row" role="none">
-									<button
-										type="button"
-										role="menuitemradio"
-										aria-checked={instrument === value}
-										class:active={instrument === value}
-										onclick={() => chooseInstrument(value)}
-									>
-										{t($locale, instrumentLabels[value])}
-									</button>
-									<button
-										type="button"
-										class="viewer-option-pin"
-										class:active={selectedPins?.pinnedInstrument === value}
-										role="menuitemcheckbox"
-										aria-checked={selectedPins?.pinnedInstrument === value}
-										disabled={pinBusy}
-										aria-label={`${pinActionLabel(selectedPins?.pinnedInstrument === value)}: ${t($locale, instrumentLabels[value])}`}
-										onclick={() => toggleInstrumentPin(value)}
-									>
-										<Icon name="pin" size={14} />
-									</button>
-								</div>
-							{/each}
-						</div>
-					{/if}
-				</div>
-				<div class="viewer-menu-control viewer-chords-control">
-					<button
-						type="button"
-						class="viewer-control-button"
-						class:pinned={chordsPinned}
-						aria-label={t($locale, 'chords')}
-						title={t($locale, 'chords')}
-						aria-expanded={openMenu === 'chords'}
-						onclick={() => (openMenu = openMenu === 'chords' ? null : 'chords')}
-					>
-						<Icon name="chord" size={20} />
-					</button>
-					{#if openMenu === 'chords'}
-						<div
-							class="viewer-control-menu"
-							data-tour="viewer-chords-menu"
-							role="menu"
-							tabindex="-1"
+							<Icon name="guitar" size={22} /><span class="viewer-key-badge">
+								{instrumentBadges[instrument]}
+							</span>
+						</button>
+						{#if openMenu === 'instrument'}
+							<div
+								class="viewer-control-menu"
+								role="menu"
+								tabindex="-1"
+								aria-label={t($locale, 'instrument')}
+							>
+								{#each viewerInstruments as value (value)}
+									<div class="viewer-option-row" role="none">
+										<button
+											type="button"
+											role="menuitemradio"
+											aria-checked={instrument === value}
+											class:active={instrument === value}
+											onclick={() => chooseInstrument(value)}
+										>
+											{t($locale, instrumentLabels[value])}
+										</button>
+										<button
+											type="button"
+											class="viewer-option-pin"
+											class:active={selectedPins?.pinnedInstrument === value}
+											role="menuitemcheckbox"
+											aria-checked={selectedPins?.pinnedInstrument === value}
+											disabled={pinBusy}
+											aria-label={`${pinActionLabel(selectedPins?.pinnedInstrument === value)}: ${t($locale, instrumentLabels[value])}`}
+											onclick={() => toggleInstrumentPin(value)}
+										>
+											<Icon name="pin" size={14} />
+										</button>
+									</div>
+								{/each}
+							</div>
+						{/if}
+					</div>
+					<div class="viewer-menu-control viewer-chords-control">
+						<button
+							type="button"
+							class="viewer-control-button"
+							class:pinned={chordsPinned}
 							aria-label={t($locale, 'chords')}
-							use:clampMenu
+							title={t($locale, 'chords')}
+							aria-expanded={openMenu === 'chords'}
+							onclick={() => (openMenu = openMenu === 'chords' ? null : 'chords')}
 						>
-							{#each chordsModes as mode (mode)}
-								<div class="viewer-option-row" role="none">
-									<button
-										type="button"
-										role="menuitemradio"
-										aria-checked={chordsMode === mode}
-										class:active={chordsMode === mode}
-										onclick={() => chooseChordsMode(mode)}
-									>
-										{t($locale, chordsModeLabels[mode])}
-									</button>
+							<Icon name="chord" size={20} />
+						</button>
+						{#if openMenu === 'chords'}
+							<div
+								class="viewer-control-menu"
+								data-tour="viewer-chords-menu"
+								role="menu"
+								tabindex="-1"
+								aria-label={t($locale, 'chords')}
+								use:clampMenu
+							>
+								{#each chordsModes as mode (mode)}
+									<div class="viewer-option-row" role="none">
+										<button
+											type="button"
+											role="menuitemradio"
+											aria-checked={chordsMode === mode}
+											class:active={chordsMode === mode}
+											onclick={() => chooseChordsMode(mode)}
+										>
+											{t($locale, chordsModeLabels[mode])}
+										</button>
+										<button
+											type="button"
+											class="viewer-option-pin"
+											class:active={selectedPins?.pinnedChordsMode === mode}
+											role="menuitemcheckbox"
+											aria-checked={selectedPins?.pinnedChordsMode === mode}
+											disabled={pinBusy}
+											aria-label={`${pinActionLabel(selectedPins?.pinnedChordsMode === mode)}: ${t($locale, chordsModeLabels[mode])}`}
+											onclick={() => toggleChordsPin(mode)}
+										>
+											<Icon name="pin" size={14} />
+										</button>
+									</div>
+								{/each}
+								<div
+									class="viewer-option-row viewer-slider-row viewer-slider-separator"
+									role="none"
+								>
+									<label for={`${viewerId}-chords-size`}>{t($locale, 'chordsSize')}</label>
+									<input
+										id={`${viewerId}-chords-size`}
+										type="range"
+										min={chordsSizeRange.min}
+										max={chordsSizeRange.max}
+										step={chordsSizeRange.step}
+										value={chordsSize}
+										aria-label={t($locale, 'chordsSize')}
+										oninput={(event) => (chordsSize = Number(event.currentTarget.value))}
+									/>
+									<output for={`${viewerId}-chords-size`}>{chordsSize}%</output>
 									<button
 										type="button"
 										class="viewer-option-pin"
-										class:active={selectedPins?.pinnedChordsMode === mode}
+										class:active={selectedPins?.pinnedChordsSize === chordsSize}
 										role="menuitemcheckbox"
-										aria-checked={selectedPins?.pinnedChordsMode === mode}
+										aria-checked={selectedPins?.pinnedChordsSize === chordsSize}
 										disabled={pinBusy}
-										aria-label={`${pinActionLabel(selectedPins?.pinnedChordsMode === mode)}: ${t($locale, chordsModeLabels[mode])}`}
-										onclick={() => toggleChordsPin(mode)}
+										aria-label={`${pinActionLabel(selectedPins?.pinnedChordsSize === chordsSize)}: ${t($locale, 'chordsSize')}`}
+										onclick={() => toggleChordsSizePin()}
 									>
 										<Icon name="pin" size={14} />
 									</button>
 								</div>
-							{/each}
-							<div class="viewer-option-row viewer-slider-row viewer-slider-separator" role="none">
-								<label for={`${viewerId}-chords-size`}>{t($locale, 'chordsSize')}</label>
-								<input
-									id={`${viewerId}-chords-size`}
-									type="range"
-									min={chordsSizeRange.min}
-									max={chordsSizeRange.max}
-									step={chordsSizeRange.step}
-									value={chordsSize}
-									aria-label={t($locale, 'chordsSize')}
-									oninput={(event) => (chordsSize = Number(event.currentTarget.value))}
-								/>
-								<output for={`${viewerId}-chords-size`}>{chordsSize}%</output>
-								<button
-									type="button"
-									class="viewer-option-pin"
-									class:active={selectedPins?.pinnedChordsSize === chordsSize}
-									role="menuitemcheckbox"
-									aria-checked={selectedPins?.pinnedChordsSize === chordsSize}
-									disabled={pinBusy}
-									aria-label={`${pinActionLabel(selectedPins?.pinnedChordsSize === chordsSize)}: ${t($locale, 'chordsSize')}`}
-									onclick={() => toggleChordsSizePin()}
-								>
-									<Icon name="pin" size={14} />
-								</button>
+								<div class="viewer-option-row viewer-slider-row" role="none">
+									<label for={`${viewerId}-chords-rows`}>{t($locale, 'chordsRows')}</label>
+									<input
+										id={`${viewerId}-chords-rows`}
+										type="range"
+										min="1"
+										max="6"
+										value={rowsToSlider(chordsRows)}
+										aria-label={t($locale, 'chordsRows')}
+										aria-valuetext={chordsRows === 0
+											? t($locale, 'unlimitedRows')
+											: String(chordsRows)}
+										oninput={(event) =>
+											(chordsRows = sliderToRows(Number(event.currentTarget.value)))}
+									/>
+									<output>
+										{chordsRows === 0 ? t($locale, 'unlimitedRows') : String(chordsRows)}
+									</output>
+									<button
+										type="button"
+										class="viewer-option-pin"
+										class:active={selectedPins?.pinnedChordsRows === chordsRows}
+										role="menuitemcheckbox"
+										aria-checked={selectedPins?.pinnedChordsRows === chordsRows}
+										disabled={pinBusy}
+										aria-label={`${pinActionLabel(selectedPins?.pinnedChordsRows === chordsRows)}: ${t($locale, 'chordsRows')}`}
+										onclick={() => toggleChordsRowsPin()}
+									>
+										<Icon name="pin" size={14} />
+									</button>
+								</div>
+								<div class="viewer-option-row" role="none">
+									<button
+										type="button"
+										role="menuitemcheckbox"
+										aria-checked={chordsScrollGlow}
+										class:active={chordsScrollGlow}
+										onclick={() => (chordsScrollGlow = !chordsScrollGlow)}
+									>
+										{t($locale, 'chordsScrollIndicator')}
+									</button>
+									<button
+										type="button"
+										class="viewer-option-pin"
+										class:active={selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow}
+										role="menuitemcheckbox"
+										aria-checked={selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow}
+										disabled={pinBusy}
+										aria-label={`${pinActionLabel(selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow)}: ${t($locale, 'chordsScrollIndicator')}`}
+										onclick={() => toggleChordsScrollGlowPin()}
+									>
+										<Icon name="pin" size={14} />
+									</button>
+								</div>
 							</div>
-							<div class="viewer-option-row viewer-slider-row" role="none">
-								<label for={`${viewerId}-chords-rows`}>{t($locale, 'chordsRows')}</label>
-								<input
-									id={`${viewerId}-chords-rows`}
-									type="range"
-									min="1"
-									max="6"
-									value={rowsToSlider(chordsRows)}
-									aria-label={t($locale, 'chordsRows')}
-									aria-valuetext={chordsRows === 0
-										? t($locale, 'unlimitedRows')
-										: String(chordsRows)}
-									oninput={(event) =>
-										(chordsRows = sliderToRows(Number(event.currentTarget.value)))}
-								/>
-								<output>
-									{chordsRows === 0 ? t($locale, 'unlimitedRows') : String(chordsRows)}
-								</output>
-								<button
-									type="button"
-									class="viewer-option-pin"
-									class:active={selectedPins?.pinnedChordsRows === chordsRows}
-									role="menuitemcheckbox"
-									aria-checked={selectedPins?.pinnedChordsRows === chordsRows}
-									disabled={pinBusy}
-									aria-label={`${pinActionLabel(selectedPins?.pinnedChordsRows === chordsRows)}: ${t($locale, 'chordsRows')}`}
-									onclick={() => toggleChordsRowsPin()}
-								>
-									<Icon name="pin" size={14} />
-								</button>
-							</div>
-							<div class="viewer-option-row" role="none">
-								<button
-									type="button"
-									role="menuitemcheckbox"
-									aria-checked={chordsScrollGlow}
-									class:active={chordsScrollGlow}
-									onclick={() => (chordsScrollGlow = !chordsScrollGlow)}
-								>
-									{t($locale, 'chordsScrollIndicator')}
-								</button>
-								<button
-									type="button"
-									class="viewer-option-pin"
-									class:active={selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow}
-									role="menuitemcheckbox"
-									aria-checked={selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow}
-									disabled={pinBusy}
-									aria-label={`${pinActionLabel(selectedPins?.pinnedChordsScrollGlow === chordsScrollGlow)}: ${t($locale, 'chordsScrollIndicator')}`}
-									onclick={() => toggleChordsScrollGlowPin()}
-								>
-									<Icon name="pin" size={14} />
-								</button>
-							</div>
-						</div>
-					{/if}
-				</div>
-			{/if}
-			{#if hasChorusReferences}
-				<div class="viewer-menu-control viewer-chorus-control">
+						{/if}
+					</div>
+				{/if}
+				{#if hasChorusReferences}
+					<div class="viewer-menu-control viewer-chorus-control">
+						<button
+							type="button"
+							class="viewer-control-button"
+							class:pinned={effectivePins.pinnedChorusMode !== null}
+							aria-label={t($locale, 'chorusDisplay')}
+							title={t($locale, 'chorusDisplay')}
+							aria-expanded={openMenu === 'chorus'}
+							onclick={() => (openMenu = openMenu === 'chorus' ? null : 'chorus')}
+						>
+							<Icon name="chorus" size={20} />
+						</button>
+						{#if openMenu === 'chorus'}<div
+								class="viewer-control-menu"
+								role="menu"
+								tabindex="-1"
+								aria-label={t($locale, 'chorusDisplay')}
+							>
+								{#each chorusModes as mode (mode)}
+									<div class="viewer-option-row" role="none">
+										<button
+											type="button"
+											role="menuitemradio"
+											aria-checked={chorusDisplay === mode}
+											class:active={chorusDisplay === mode}
+											onclick={() => chooseChorusMode(mode)}
+										>
+											{t(
+												$locale,
+												mode === 'label'
+													? 'chorusOptionLabel'
+													: mode === 'expanded'
+														? 'chorusExpanded'
+														: 'chorusHidden'
+											)}
+										</button>
+										<button
+											type="button"
+											class="viewer-option-pin"
+											class:active={selectedPins?.pinnedChorusMode === mode}
+											role="menuitemcheckbox"
+											aria-checked={selectedPins?.pinnedChorusMode === mode}
+											disabled={pinBusy}
+											aria-label={`${pinActionLabel(selectedPins?.pinnedChorusMode === mode)}: ${t($locale, mode === 'label' ? 'chorusOptionLabel' : mode === 'expanded' ? 'chorusExpanded' : 'chorusHidden')}`}
+											onclick={() => toggleChorusPin(mode)}
+										>
+											<Icon name="pin" size={14} />
+										</button>
+									</div>
+								{/each}
+							</div>{/if}
+					</div>
+				{/if}
+				<div class="viewer-menu-control viewer-zoom-control">
 					<button
 						type="button"
 						class="viewer-control-button"
-						class:pinned={effectivePins.pinnedChorusMode !== null}
-						aria-label={t($locale, 'chorusDisplay')}
-						title={t($locale, 'chorusDisplay')}
-						aria-expanded={openMenu === 'chorus'}
-						onclick={() => (openMenu = openMenu === 'chorus' ? null : 'chorus')}
+						aria-label={`${t($locale, 'zoom')}: ${$viewerZoom}%`}
+						title={`${t($locale, 'zoom')}: ${$viewerZoom}%`}
+						aria-expanded={openMenu === 'zoom'}
+						onclick={() => (openMenu = openMenu === 'zoom' ? null : 'zoom')}
 					>
-						<Icon name="chorus" size={20} />
+						<Icon name="search" size={20} />
 					</button>
-					{#if openMenu === 'chorus'}<div
-							class="viewer-control-menu"
-							role="menu"
-							tabindex="-1"
-							aria-label={t($locale, 'chorusDisplay')}
-						>
-							{#each chorusModes as mode (mode)}
-								<div class="viewer-option-row" role="none">
-									<button
-										type="button"
-										role="menuitemradio"
-										aria-checked={chorusDisplay === mode}
-										class:active={chorusDisplay === mode}
-										onclick={() => chooseChorusMode(mode)}
-									>
-										{t(
-											$locale,
-											mode === 'label'
-												? 'chorusOptionLabel'
-												: mode === 'expanded'
-													? 'chorusExpanded'
-													: 'chorusHidden'
-										)}
-									</button>
-									<button
-										type="button"
-										class="viewer-option-pin"
-										class:active={selectedPins?.pinnedChorusMode === mode}
-										role="menuitemcheckbox"
-										aria-checked={selectedPins?.pinnedChorusMode === mode}
-										disabled={pinBusy}
-										aria-label={`${pinActionLabel(selectedPins?.pinnedChorusMode === mode)}: ${t($locale, mode === 'label' ? 'chorusOptionLabel' : mode === 'expanded' ? 'chorusExpanded' : 'chorusHidden')}`}
-										onclick={() => toggleChorusPin(mode)}
-									>
-										<Icon name="pin" size={14} />
-									</button>
-								</div>
-							{/each}
-						</div>{/if}
+					{#if openMenu === 'zoom'}
+						<TextZoomPopover value={$viewerZoom} onChange={setViewerZoom} />
+					{/if}
 				</div>
-			{/if}
-			<div class="viewer-menu-control viewer-zoom-control">
-				<button
-					type="button"
-					class="viewer-control-button"
-					aria-label={`${t($locale, 'zoom')}: ${$viewerZoom}%`}
-					title={`${t($locale, 'zoom')}: ${$viewerZoom}%`}
-					aria-expanded={openMenu === 'zoom'}
-					onclick={() => (openMenu = openMenu === 'zoom' ? null : 'zoom')}
-				>
-					<Icon name="search" size={20} />
-				</button>
-				{#if openMenu === 'zoom'}
-					<TextZoomPopover value={$viewerZoom} onChange={setViewerZoom} />
+				{#if presentationAction}
+					<div class="viewer-menu-control viewer-presentation-control">
+						<button
+							type="button"
+							class="viewer-control-button"
+							class:active={presentationAction.kind === 'control' && presentationAction.pressed}
+							aria-label={t(
+								$locale,
+								presentationAction.kind === 'start' ? 'openPresentation' : 'controlPresentation'
+							)}
+							aria-pressed={presentationAction.kind === 'control'
+								? presentationAction.pressed
+								: undefined}
+							title={t(
+								$locale,
+								presentationAction.kind === 'start' ? 'openPresentation' : 'controlPresentation'
+							)}
+							onclick={presentationAction.onClick}
+						>
+							<Icon name={presentationAction.kind === 'start' ? 'play' : 'remote'} size={20} />
+						</button>
+						{#if presentationAction.kind === 'control' && presentationStatus}
+							<span
+								class="presentation-status"
+								class:offline={presentationStatus === 'offline'}
+								class:pending={presentationStatus === 'pending'}
+								class:applied={presentationStatus === 'applied'}
+								role="img"
+								aria-label={t(
+									$locale,
+									presentationStatus === 'offline'
+										? 'presentationOffline'
+										: presentationStatus === 'pending'
+											? 'presentationPending'
+											: 'presentationApplied'
+								)}
+								title={t(
+									$locale,
+									presentationStatus === 'offline'
+										? 'presentationOffline'
+										: presentationStatus === 'pending'
+											? 'presentationPending'
+											: 'presentationApplied'
+								)}
+							></span>
+						{/if}
+					</div>
 				{/if}
 			</div>
 		</div>
-	</div>
+	{/if}
 	<div
 		id={`${viewerId}-viewer`}
 		class="viewer"
+		bind:this={viewerElement}
+		onscroll={captureScroll}
 		style={viewerStyleVariables(preferences.viewerStyles)}
 		aria-label={t($locale, 'preview')}
-		use:preventChordOverlap={$viewerZoom}
+		use:preventChordOverlap={shownZoom}
 	>
 		{#if loadError}<p class="error" role="alert">{t($locale, 'previewError')}: {loadError}</p>
 		{:else if preview?.error}<p class="error" role="alert">
 				{t($locale, 'previewError')}: {preview.error}
 			</p>
 		{:else if preview}
-			<div class="chord-sheet" style={`--viewer-zoom: ${$viewerZoom / 100}`}>
+			<div class="chord-sheet" style={`--viewer-zoom: ${shownZoom / 100}`}>
 				{#if preview.title}<h1 class="title">
-						<HighlightedText text={preview.title} {query} />
+						<HighlightedText text={preview.title} query={shownQuery} />
 					</h1>{/if}
 				{#if preview.subtitle}<p class="subtitle">
-						<HighlightedText text={preview.subtitle} {query} />
+						<HighlightedText text={preview.subtitle} query={shownQuery} />
 					</p>{/if}
 				{#if preview.byline}<p class="byline">
-						<HighlightedText text={preview.byline} {query} />
+						<HighlightedText text={preview.byline} query={shownQuery} />
 					</p>{/if}
 				{#if preview.copyright && preferences.copyrightPosition === 'top'}<p class="copyright">
-						<HighlightedText text={preview.copyright} {query} />
+						<HighlightedText text={preview.copyright} query={shownQuery} />
 					</p>{/if}
 				{@render chordList('above')}
 				{#each preview.blocks as block, blockIndex (blockIndex)}
@@ -1113,17 +1328,18 @@
 								class:label-chorus={block.section === 'chorus'}
 								class:label-bridge={block.section === 'bridge'}
 							>
-								<HighlightedText text={block.label} {query} />
+								<HighlightedText text={block.label} query={shownQuery} />
 							</div>
 						{/if}
 						<div
 							id={`${viewerId}-section-${block.sourceIndex}`}
 							class="paragraph"
+							data-presentation-block={String(blockIndex)}
 							class:chorus={block.section === 'chorus'}
 							class:bridge={block.section === 'bridge'}
 							class:recalled={block.recalled}
 						>
-							{#if block.section === 'chorus' && !block.recalled && returnReference?.targetSourceIndex === block.sourceIndex}
+							{#if !presentationOnly && block.section === 'chorus' && !block.recalled && returnReference?.targetSourceIndex === block.sourceIndex}
 								<div class="chorus-return">
 									<button
 										type="button"
@@ -1156,21 +1372,24 @@
 							block.sectionLabel
 						)}
 					{:else if block.kind === 'missing-chorus'}
-						<div class="error" role="status">
+						<div class="error" role="status" data-presentation-block={String(blockIndex)}>
 							{t($locale, 'chorusMissing')}{block.label ? `: ${block.label}` : ''}
 						</div>
 					{:else if block.kind === 'comment'}
 						<div
 							class="song-comment"
+							data-presentation-block={String(blockIndex)}
 							class:italic={block.style === 'italic'}
 							class:box={block.style === 'box'}
 						>
 							{#if block.parts}<CommentContent
 									parts={block.parts}
 									extensionPosition={preferences.extensionPosition}
-									{query}
-									onChordClick={(label, symbol) => void openChordDiagram(label, symbol)}
-								/>{:else}<HighlightedText text={block.text} {query} />{/if}
+									query={shownQuery}
+									onChordClick={presentationOnly
+										? undefined
+										: (label, symbol) => void openChordDiagram(label, symbol)}
+								/>{:else}<HighlightedText text={block.text} query={shownQuery} />{/if}
 						</div>
 					{:else if block.kind === 'capo'}
 						{@render capoDiagram(block.fret)}
@@ -1180,13 +1399,13 @@
 				{/each}
 				{@render chordList('below')}
 				{#if preview.copyright && preferences.copyrightPosition === 'bottom'}<p class="copyright">
-						<HighlightedText text={preview.copyright} {query} />
+						<HighlightedText text={preview.copyright} query={shownQuery} />
 					</p>{/if}
 			</div>
 		{:else}<p>{t($locale, 'loading')}</p>{/if}
 	</div>
 </div>
-{#if chordDialog}
+{#if chordDialog && !presentationOnly}
 	<ChordDiagramDialog
 		label={chordDialog.label}
 		symbol={chordDialog.symbol}

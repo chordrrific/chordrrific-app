@@ -26,6 +26,9 @@
 			| 'right'
 			| 'menu'
 			| 'search'
+			| 'play'
+			| 'remote'
+			| 'fullscreen'
 			| 'upload'
 			| 'share'
 			| 'check'
@@ -94,6 +97,13 @@
 	{:else if name === 'right'}<path d="m9 5 7 7-7 7" />
 	{:else if name === 'menu'}<path d="M4 6h16M4 12h16M4 18h16" />
 	{:else if name === 'search'}<circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" />
+	{:else if name === 'play'}<path d="M7 4.5v15l12-7.5L7 4.5Z" />
+	{:else if name === 'remote'}<rect x="7" y="2" width="10" height="20" rx="3" /><circle
+			cx="12"
+			cy="7"
+			r="1.5"
+		/><path d="M10 12h4M10 16h4" />
+	{:else if name === 'fullscreen'}<path d="M8 3H3v5M16 3h5v5M3 16v5h5m16-5v5h-5" />
 	{:else if name === 'upload'}<path d="M12 16V3m-4 4 4-4 4 4M4 16v5h16v-5" />
 	{:else if name === 'share'}<circle cx="18" cy="5" r="2.4" /><circle
 			cx="6"

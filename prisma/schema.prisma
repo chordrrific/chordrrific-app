@@ -8,42 +8,43 @@ datasource db {
 }
 
 model User {
-  id                       String         @id @default(cuid())
-  email                    String         @unique
+  id                       String               @id @default(cuid())
+  email                    String               @unique
   passwordHash             String?
   emailVerifiedAt          DateTime?
-  isActive                 Boolean        @default(true)
-  googleSubject            String?        @unique
-  preferredLocale          String         @default("es")
-  isAdmin                  Boolean        @default(false)
-  exportCollections        Boolean        @default(true)
-  exportTags               Boolean        @default(true)
-  useTrash                 Boolean        @default(true)
-  trashRetentionDays       Int            @default(30)
-  preserveCreationDate     Boolean        @default(true)
-  preserveModificationDate Boolean        @default(true)
-  preserveImportationDate  Boolean        @default(true)
-  timeZone                 String         @default("local")
-  defaultNotation          String         @default("solfege")
-  copyrightPosition        String         @default("top")
-  accidentalMode           String         @default("sharp")
-  minorChordDisplaySuffix  String         @default("m")
-  extensionPosition        String         @default("normal")
-  defaultInstrument        String         @default("guitar")
-  defaultChorusMode        String         @default("label")
-  defaultChordsMode        String         @default("hidden")
-  defaultChordsSize        Int            @default(100)
-  defaultChordsRows        Int            @default(0)
-  defaultChordsScrollGlow  Boolean        @default(true)
-  showTranspose            Boolean        @default(true)
-  showInitialTranspose     Boolean        @default(false)
-  showTransposeArrow       Boolean        @default(true)
-  transposeTextTemplate    String         @default("%{transpose}")
-  metadataSeparator        String         @default(" / ")
-  bisMarkerTemplate        String         @default("%{chordrrific.bis.repeat|(x%{})|(bis)}")
+  isActive                 Boolean              @default(true)
+  googleSubject            String?              @unique
+  preferredLocale          String               @default("es")
+  isAdmin                  Boolean              @default(false)
+  exportCollections        Boolean              @default(true)
+  exportTags               Boolean              @default(true)
+  useTrash                 Boolean              @default(true)
+  trashRetentionDays       Int                  @default(30)
+  preserveCreationDate     Boolean              @default(true)
+  preserveModificationDate Boolean              @default(true)
+  preserveImportationDate  Boolean              @default(true)
+  timeZone                 String               @default("local")
+  defaultNotation          String               @default("solfege")
+  copyrightPosition        String               @default("top")
+  accidentalMode           String               @default("sharp")
+  minorChordDisplaySuffix  String               @default("m")
+  extensionPosition        String               @default("normal")
+  defaultInstrument        String               @default("guitar")
+  defaultChorusMode        String               @default("label")
+  defaultChordsMode        String               @default("hidden")
+  defaultChordsSize        Int                  @default(100)
+  defaultChordsRows        Int                  @default(0)
+  defaultChordsScrollGlow  Boolean              @default(true)
+  showTranspose            Boolean              @default(true)
+  showInitialTranspose     Boolean              @default(false)
+  showTransposeArrow       Boolean              @default(true)
+  transposeTextTemplate    String               @default("%{transpose}")
+  metadataSeparator        String               @default(" / ")
+  bisMarkerTemplate        String               @default("%{chordrrific.bis.repeat|(x%{})|(bis)}")
   viewerStyles             Json?
-  createdAt                DateTime       @default(now())
+  createdAt                DateTime             @default(now())
   sessions                 Session[]
+  presentationSession      PresentationSession?
   songs                    Song[]
   templates                SongTemplate[]
   collections              Collection[]
@@ -119,6 +120,25 @@ model Session {
   @@index([userId])
 }
 
+model PresentationSession {
+  id                String    @id @default(cuid())
+  ownerId           String    @unique
+  songId            String?
+  view              Json
+  revision          Int       @default(1)
+  appliedRevision   Int       @default(0)
+  displayTabId      String?
+  displayLeaseUntil DateTime?
+  displayLeavingAt  DateTime?
+  controllerTabId   String?
+  controlEpoch      Int       @default(0)
+  expiresAt         DateTime
+  createdAt         DateTime  @default(now())
+  owner             User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
 model Song {
   id                     String           @id @default(cuid())
   ownerId                String
@@ -180,9 +200,9 @@ model Collection {
 }
 
 model CollectionSong {
-  collectionId String
-  songId       String
-  position     Int
+  collectionId           String
+  songId                 String
+  position               Int
   pinnedTone             Int?
   pinnedNotation         String?
   pinnedInstrument       String?
@@ -191,8 +211,8 @@ model CollectionSong {
   pinnedChordsSize       Int?
   pinnedChordsRows       Int?
   pinnedChordsScrollGlow Boolean?
-  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
-  song         Song       @relation(fields: [songId], references: [id], onDelete: Cascade)
+  collection             Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  song                   Song       @relation(fields: [songId], references: [id], onDelete: Cascade)
 
   @@id([collectionId, songId])
   @@index([collectionId, position])
@@ -209,8 +229,8 @@ model Tag {
 }
 
 model SongTag {
-  songId String
-  tagId  String
+  songId                 String
+  tagId                  String
   pinnedTone             Int?
   pinnedNotation         String?
   pinnedInstrument       String?
@@ -219,8 +239,8 @@ model SongTag {
   pinnedChordsSize       Int?
   pinnedChordsRows       Int?
   pinnedChordsScrollGlow Boolean?
-  song   Song   @relation(fields: [songId], references: [id], onDelete: Cascade)
-  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  song                   Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  tag                    Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
 
   @@id([songId, tagId])
 }

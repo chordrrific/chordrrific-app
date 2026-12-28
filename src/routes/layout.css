@@ -2249,6 +2249,70 @@ button.dialog-scrim.template-picker-scrim {
 .viewer-control-button.pinned {
 	border-color: var(--accent);
 }
+.viewer-presentation-control .viewer-control-button.active {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--surface);
+}
+.presentation-status {
+	position: absolute;
+	right: -0.15rem;
+	bottom: -0.15rem;
+	width: 0.6rem;
+	height: 0.6rem;
+	border: 1px solid var(--surface);
+	border-radius: 50%;
+	background: var(--accent);
+}
+.presentation-status.offline {
+	background: var(--muted);
+}
+.presentation-status.pending {
+	background: var(--warning, #b27b00);
+}
+.presentation-main {
+	width: 100%;
+	height: 100dvh;
+	min-height: 0;
+	padding: 0;
+}
+.presentation-screen {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+.presentation-screen:fullscreen {
+	width: 100%;
+	height: 100dvh;
+	background: var(--canvas);
+}
+.presentation-fullscreen-button {
+	position: fixed;
+	top: calc(0.75rem + env(safe-area-inset-top, 0px));
+	right: calc(0.75rem + env(safe-area-inset-right, 0px));
+	z-index: 81;
+	display: grid;
+	place-items: center;
+	width: 2.5rem;
+	height: 2.5rem;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: 0.6rem;
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: 0 2px 10px #0002;
+	opacity: 0.72;
+}
+.presentation-fullscreen-button:hover,
+.presentation-fullscreen-button:focus-visible {
+	opacity: 1;
+}
+.presentation-screen .viewer {
+	flex: 1;
+	min-height: 0;
+	max-width: 100%;
+}
 .viewer-tone-button,
 .viewer-notation-button {
 	position: relative;

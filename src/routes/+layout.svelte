@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { asset, resolve } from '$app/paths';
 	import { locale, initLocale, setLocale, t } from '#lib/client/i18n.js';
 	import { request } from '#lib/client/api.js';
@@ -25,6 +26,7 @@
 	import './layout.css';
 
 	let { data, children } = $props();
+	let isPresentation = $derived(page.url.pathname.startsWith('/app/present/'));
 	let dark = $state(false);
 	let openMenu = $state<'language' | 'notifications' | 'user' | null>(null);
 	let importing = $state(false);
@@ -141,146 +143,148 @@
 	}
 </script>
 
-{#if data.user}<AppBackNavigation />{/if}
-{#if data.user}{#key `${data.user.id}:${data.user.isAdmin}:${$locale}`}<TutorialManager
-			userId={data.user.id}
-			language={$locale}
-			isAdmin={data.user.isAdmin}
-		/>{/key}{/if}
 <svelte:window onpointerdown={outsideMenu} onkeydown={closeMenuOnEscape} />
-<header class="site-header">
-	<a class="brand" data-tour="brand-logo" href={resolve(data.user ? '/app' : '/login')}>
-		<img
-			class="brand-logo"
-			src={asset('chordrrific-logo.png')}
-			alt="Chordrrific"
-			width="600"
-			height="200"
-		/>
-	</a>
-	<nav class="header-actions" aria-label="Main navigation">
-		<button
-			class="icon-button"
-			type="button"
-			data-tour="theme-button"
-			onclick={toggleTheme}
-			aria-label={t($locale, dark ? 'lightMode' : 'darkMode')}
-			title={t($locale, dark ? 'lightMode' : 'darkMode')}
-		>
-			<Icon name={dark ? 'sun' : 'moon'} />
-		</button>
-		<div class="header-menu">
+{#if !isPresentation}
+	{#if data.user}<AppBackNavigation />{/if}
+	{#if data.user}{#key `${data.user.id}:${data.user.isAdmin}:${$locale}`}<TutorialManager
+				userId={data.user.id}
+				language={$locale}
+				isAdmin={data.user.isAdmin}
+			/>{/key}{/if}
+	<header class="site-header">
+		<a class="brand" data-tour="brand-logo" href={resolve(data.user ? '/app' : '/login')}>
+			<img
+				class="brand-logo"
+				src={asset('chordrrific-logo.png')}
+				alt="Chordrrific"
+				width="600"
+				height="200"
+			/>
+		</a>
+		<nav class="header-actions" aria-label="Main navigation">
 			<button
 				class="icon-button"
 				type="button"
-				data-tour="language-button"
-				aria-label={t($locale, 'language')}
-				title={t($locale, 'language')}
-				aria-expanded={openMenu === 'language'}
-				onclick={() => toggleMenu('language')}
+				data-tour="theme-button"
+				onclick={toggleTheme}
+				aria-label={t($locale, dark ? 'lightMode' : 'darkMode')}
+				title={t($locale, dark ? 'lightMode' : 'darkMode')}
 			>
-				<Icon name="globe" />
+				<Icon name={dark ? 'sun' : 'moon'} />
 			</button>
-			{#if openMenu === 'language'}<div class="header-dropdown language-options">
-					<button
-						type="button"
-						class:active={$locale === 'es'}
-						onclick={() => chooseLanguage('es')}
-					>
-						Español
-					</button><button
-						type="button"
-						class:active={$locale === 'en'}
-						onclick={() => chooseLanguage('en')}
-					>
-						English
-					</button>
-				</div>{/if}
-		</div>
-		{#if data.user}
-			<NotificationCenter
-				open={openMenu === 'notifications'}
-				onToggle={() => toggleMenu('notifications')}
-				onClose={() => (openMenu = null)}
-			/>
 			<div class="header-menu">
 				<button
 					class="icon-button"
 					type="button"
-					data-tour="user-menu-trigger"
-					aria-label={t($locale, 'userMenu')}
-					title={t($locale, 'userMenu')}
-					aria-expanded={openMenu === 'user'}
-					onclick={() => toggleMenu('user')}
+					data-tour="language-button"
+					aria-label={t($locale, 'language')}
+					title={t($locale, 'language')}
+					aria-expanded={openMenu === 'language'}
+					onclick={() => toggleMenu('language')}
 				>
-					<Icon name="user" />
+					<Icon name="globe" />
 				</button>
-				{#if openMenu === 'user'}
-					<div class="header-dropdown user-dropdown">
-						<a
-							class="menu-email menu-entry"
-							data-tour="settings-entry"
-							href={resolve('/app/settings')}
-							aria-label={`${t($locale, 'settings')}: ${data.user.email}`}
-							title={data.user.email}
-							onclick={() => (openMenu = null)}
+				{#if openMenu === 'language'}<div class="header-dropdown language-options">
+						<button
+							type="button"
+							class:active={$locale === 'es'}
+							onclick={() => chooseLanguage('es')}
 						>
-							<Icon name="settings" size={18} /><span class="menu-settings-label">
-								<strong>{t($locale, 'settings')}</strong><small>{data.user.email}</small>
-							</span>
-						</a>
-						{#if data.user.isAdmin}
+							Español
+						</button><button
+							type="button"
+							class:active={$locale === 'en'}
+							onclick={() => chooseLanguage('en')}
+						>
+							English
+						</button>
+					</div>{/if}
+			</div>
+			{#if data.user}
+				<NotificationCenter
+					open={openMenu === 'notifications'}
+					onToggle={() => toggleMenu('notifications')}
+					onClose={() => (openMenu = null)}
+				/>
+				<div class="header-menu">
+					<button
+						class="icon-button"
+						type="button"
+						data-tour="user-menu-trigger"
+						aria-label={t($locale, 'userMenu')}
+						title={t($locale, 'userMenu')}
+						aria-expanded={openMenu === 'user'}
+						onclick={() => toggleMenu('user')}
+					>
+						<Icon name="user" />
+					</button>
+					{#if openMenu === 'user'}
+						<div class="header-dropdown user-dropdown">
 							<a
-								class="menu-entry-no-icon"
-								href={resolve('/app/admin')}
+								class="menu-email menu-entry"
+								data-tour="settings-entry"
+								href={resolve('/app/settings')}
+								aria-label={`${t($locale, 'settings')}: ${data.user.email}`}
+								title={data.user.email}
 								onclick={() => (openMenu = null)}
 							>
-								{t($locale, 'admin')}
+								<Icon name="settings" size={18} /><span class="menu-settings-label">
+									<strong>{t($locale, 'settings')}</strong><small>{data.user.email}</small>
+								</span>
 							</a>
-						{/if}
-						<button
-							class="menu-entry"
-							type="button"
-							onclick={() => {
-								openMenu = null;
-								openTutorial();
-							}}
-						>
-							<Icon name="document" size={18} /><span>Tutorial</span>
-						</button>
-						<button
-							class="menu-entry"
-							type="button"
-							data-tour="import-entry"
-							disabled={importing || !importReady}
-							onclick={openImportPicker}
-						>
-							<Icon name="import-file" size={18} />
-							<span>
-								{t(
-									$locale,
-									importing ? 'importingSongs' : importReady ? 'importSongs' : 'checkingProviders'
-								)}
-							</span>
-						</button>
-						<a
-							class="menu-entry"
-							href="https://chordrrific.fider.io/"
-							target="_blank"
-							rel="noopener noreferrer"
-							onclick={() => (openMenu = null)}
-						>
-							<Icon name="message" size={18} /><span>{t($locale, 'suggestions')}</span>
-						</a>
-						<button class="menu-entry" type="button" onclick={signOut}>
-							<Icon name="sign-out" size={18} /><span>{t($locale, 'signOut')}</span>
-						</button>
-					</div>
-				{/if}
-			</div>
-		{/if}
-	</nav>
-</header>
+							{#if data.user.isAdmin}
+								<a
+									class="menu-entry-no-icon"
+									href={resolve('/app/admin')}
+									onclick={() => (openMenu = null)}
+								>
+									{t($locale, 'admin')}
+								</a>
+							{/if}
+							<button
+								class="menu-entry"
+								type="button"
+								onclick={() => {
+									openMenu = null;
+									openTutorial();
+								}}
+							>
+								<Icon name="document" size={18} /><span>Tutorial</span>
+							</button>
+							<button
+								class="menu-entry"
+								type="button"
+								data-tour="import-entry"
+								disabled={importing || !importReady}
+								onclick={openImportPicker}
+							>
+								<Icon name="import-file" size={18} />
+								<span>
+									{t(
+										$locale,
+										importing ? 'importingSongs' : importReady ? 'importSongs' : 'checkingProviders'
+									)}
+								</span>
+							</button>
+							<a
+								class="menu-entry"
+								href="https://chordrrific.fider.io/"
+								target="_blank"
+								rel="noopener noreferrer"
+								onclick={() => (openMenu = null)}
+							>
+								<Icon name="message" size={18} /><span>{t($locale, 'suggestions')}</span>
+							</a>
+							<button class="menu-entry" type="button" onclick={signOut}>
+								<Icon name="sign-out" size={18} /><span>{t($locale, 'signOut')}</span>
+							</button>
+						</div>
+					{/if}
+				</div>
+			{/if}
+		</nav>
+	</header>
+{/if}
 <input
 	bind:this={importInput}
 	type="file"
@@ -290,9 +294,9 @@
 	aria-label={t($locale, 'importSongs')}
 	onchange={importSelected}
 />
-<main>{@render children()}</main>
-<ToastStack />
-{#if $confirmation}<ConfirmationDialog
+<main class:presentation-main={isPresentation}>{@render children()}</main>
+{#if !isPresentation}<ToastStack />{/if}
+{#if !isPresentation && $confirmation}<ConfirmationDialog
 		request={$confirmation}
 		onResolve={resolveConfirmation}
 	/>{/if}
