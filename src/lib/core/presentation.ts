@@ -11,6 +11,7 @@ import {
 	type ViewerInstrument
 } from './viewer-preferences.js';
 import { ValidationError } from './validation.js';
+import type { ViewerTheme } from './viewer-styles.js';
 
 export interface PresentationScroll {
 	blockId: string | null;
@@ -19,6 +20,7 @@ export interface PresentationScroll {
 }
 
 export interface PresentationView {
+	themeMode?: ViewerTheme;
 	semitones: number;
 	notation: Notation;
 	instrument: ViewerInstrument;
@@ -113,6 +115,9 @@ export function parsePresentationView(input: unknown): PresentationView {
 		throw new ValidationError('Chord rows are invalid');
 	}
 	return {
+		...(value.themeMode === undefined
+			? {}
+			: { themeMode: choice(value.themeMode, ['light', 'dark'] as const, 'Theme mode') }),
 		semitones: integer(value.semitones, 'Semitones', -5, 6),
 		notation: choice(value.notation, viewerNotations, 'Notation'),
 		instrument: choice(value.instrument, viewerInstruments, 'Instrument'),

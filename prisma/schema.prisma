@@ -125,6 +125,7 @@ model PresentationSession {
   ownerId           String    @unique
   songId            String?
   view              Json
+  visualPreferences Json
   revision          Int       @default(1)
   appliedRevision   Int       @default(0)
   displayTabId      String?

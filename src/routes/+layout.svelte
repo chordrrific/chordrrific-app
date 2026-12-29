@@ -17,6 +17,7 @@
 	import { initializeNotifications } from '#lib/client/notifications.js';
 	import { refreshCatalog } from '#lib/client/catalog-state.js';
 	import { chordProFileAccept } from '#lib/client/song-import.js';
+	import { themeChangedEvent } from '#lib/client/theme.js';
 	import { importSongsWithReport } from '#lib/client/song-import-flow.js';
 	import {
 		defaultViewerStyles,
@@ -42,7 +43,6 @@
 		}, 10);
 		initLocale();
 		dark = localStorage.getItem('chordrrific-theme') === 'dark';
-		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 		window.addEventListener('chordrrific-providers-changed', refreshImportFileAccept);
 		return () => {
 			unregisterBack();
@@ -61,6 +61,8 @@
 	});
 	$effect(() => {
 		if (typeof document === 'undefined') return;
+		if (isPresentation) return;
+		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 		const styles = data.user?.viewerStyles ?? defaultViewerStyles;
 		for (const [name, color] of themePaletteVariables(styles))
 			document.documentElement.style.setProperty(name, color);
@@ -71,6 +73,7 @@
 		dark = !dark;
 		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 		localStorage.setItem('chordrrific-theme', dark ? 'dark' : 'light');
+		window.dispatchEvent(new Event(themeChangedEvent));
 	}
 	function toggleMenu(menu: 'language' | 'notifications' | 'user') {
 		openMenu = openMenu === menu ? null : menu;

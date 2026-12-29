@@ -11,6 +11,7 @@
 		type PresentationSnapshot
 	} from '#lib/client/presentation-network.js';
 	import type { PresentationView } from '#lib/core/presentation.js';
+	import { currentThemeMode, themeChangedEvent } from '#lib/client/theme.js';
 	import { collectionSongIds, shiftSelectedSongs, withSongOrder } from '#lib/client/catalog.js';
 	import { catalogRevision } from '#lib/client/catalog-state.js';
 	import { registerAppBackHandler } from '#lib/client/app-back.js';
@@ -156,21 +157,25 @@
 	}
 	function currentPresentationViewer() {
 		return modalOpen && modalMode === 'view' && modalSong && presentationView
-			? { songId: modalSong.id, view: presentationView }
+			? { songId: modalSong.id, view: { ...presentationView, themeMode: currentThemeMode() } }
 			: null;
 	}
 	function updatePresentationView(view: PresentationView): void {
-		presentationView = view;
+		const themedView = { ...view, themeMode: currentThemeMode() };
+		presentationView = themedView;
 		if (!modalSong || !modalOpen || modalMode !== 'view') return;
 		const key = `${modalSong.id}:${modalSong.content}`;
 		if (presentationViewerKey !== key) {
 			presentationViewerKey = key;
 			void presentationController
-				?.viewerOpened({ songId: modalSong.id, view })
+				?.viewerOpened({ songId: modalSong.id, view: themedView })
 				.catch(presentationCommandError);
 		} else {
-			void presentationController?.viewerChanged(view).catch(presentationCommandError);
+			void presentationController?.viewerChanged(themedView).catch(presentationCommandError);
 		}
+	}
+	function handleThemeChanged(): void {
+		if (presentationView) updatePresentationView(presentationView);
 	}
 	async function startPresentation(): Promise<void> {
 		const viewer = currentPresentationViewer();
@@ -614,6 +619,7 @@
 		window.addEventListener('chordrrific:tutorial-discard-editor', discardTutorialEditor);
 		window.addEventListener('chordrrific:tutorial-open-song', openTutorialSong);
 		window.addEventListener(tutorialEditorModeEvent, handleTutorialEditorMode);
+		window.addEventListener(themeChangedEvent, handleThemeChanged);
 		initEditorZoom();
 		editorMode = readEditorMode(data.user?.id);
 		assistantMetadataOpen = localStorage.getItem(assistantMetadataStorageKey) !== 'false';
@@ -638,6 +644,7 @@
 			window.removeEventListener('chordrrific:tutorial-discard-editor', discardTutorialEditor);
 			window.removeEventListener('chordrrific:tutorial-open-song', openTutorialSong);
 			window.removeEventListener(tutorialEditorModeEvent, handleTutorialEditorMode);
+			window.removeEventListener(themeChangedEvent, handleThemeChanged);
 			unsubscribe();
 			cancelDrag();
 			if (pendingLibraryIndexFrame !== null) cancelAnimationFrame(pendingLibraryIndexFrame);

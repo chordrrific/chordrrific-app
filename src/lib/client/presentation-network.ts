@@ -1,11 +1,13 @@
 import { request } from './api.js';
 import type { PresentationControllerApi } from './presentation-controller.js';
 import type { PresentationView } from '../core/presentation.js';
+import type { UserPreferences } from '../core/user-preferences.js';
 
 export interface PresentationSnapshot {
 	id: string;
 	songId: string | null;
 	view: PresentationView;
+	visualPreferences?: UserPreferences;
 	revision: number;
 	appliedRevision: number;
 	displayTabId: string | null;

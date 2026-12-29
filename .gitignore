@@ -17,14 +17,15 @@ node_modules
 !/.agents/skills/documentar/
 !/.agents/skills/documentar/SKILL.md
 !/AGENTS.md
-!/BITACORA.md
+/BITACORA.md
 !/PROYECTO.md
 /adr/
 /cases/
 /changes/
 /intentions/
-/scripts/
 /specs/
+/scripts/workflow.mjs
+/scripts/workflow-watch.mjs
 /.workflow/
 /aprobar
 /comprobar

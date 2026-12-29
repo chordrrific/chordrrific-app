@@ -1,10 +1,15 @@
 import { error } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
 import { parsePresentationView, type PresentationView } from '#lib/core/presentation.js';
+import { type UserPreferences } from '#lib/core/user-preferences.js';
 import { ValidationError } from '#lib/core/validation.js';
 import { getSong } from './catalog.js';
 import { db } from './db.js';
 import { broadcastPresentation } from './presentation-events.js';
+import {
+	loadPresentationVisualPreferences,
+	parsePresentationVisualPreferences
+} from './presentation-preferences.js';
 
 const sessionLifetimeMs = 24 * 60 * 60 * 1000;
 const displayLeaseMs = 20 * 1000;
@@ -15,6 +20,7 @@ export interface PresentationSnapshot {
 	id: string;
 	songId: string | null;
 	view: PresentationView;
+	visualPreferences: UserPreferences;
 	revision: number;
 	appliedRevision: number;
 	displayTabId: string | null;
@@ -35,6 +41,7 @@ function snapshot(row: {
 	id: string;
 	songId: string | null;
 	view: unknown;
+	visualPreferences: unknown;
 	revision: number;
 	appliedRevision: number;
 	displayTabId: string | null;
@@ -48,6 +55,7 @@ function snapshot(row: {
 		id: row.id,
 		songId: row.songId,
 		view: parsePresentationView(row.view),
+		visualPreferences: parsePresentationVisualPreferences(row.visualPreferences),
 		revision: row.revision,
 		appliedRevision: row.appliedRevision,
 		displayTabId: row.displayTabId,
@@ -113,6 +121,7 @@ export async function beginPresentation(
 ): Promise<PresentationSnapshot> {
 	await getSong(ownerId, input.songId);
 	const view = parsePresentationView(input.view);
+	const visualPreferences = await loadPresentationVisualPreferences(ownerId);
 	const existing = await db.presentationSession.findUnique({ where: { ownerId } });
 	if (existing) {
 		const now = new Date();
@@ -129,6 +138,7 @@ export async function beginPresentation(
 			ownerId,
 			songId: input.songId,
 			view: JSON.parse(JSON.stringify(view)),
+			visualPreferences: JSON.parse(JSON.stringify(visualPreferences)),
 			displayLeaseUntil: new Date(Date.now() + displayStartupMs),
 			expiresAt: new Date(Date.now() + sessionLifetimeMs)
 		}
@@ -222,6 +232,7 @@ export async function activatePresentationControl(
 	const ownerTab = tabId(controllerId);
 	if (viewer) await getSong(ownerId, viewer.songId);
 	const view = viewer ? parsePresentationView(viewer.view) : null;
+	const visualPreferences = await loadPresentationVisualPreferences(ownerId);
 	const row = await db.$transaction(async (tx) => {
 		const current = validSession(
 			await tx.presentationSession.findUnique({ where: { id } }),
@@ -232,6 +243,7 @@ export async function activatePresentationControl(
 			data: {
 				controllerTabId: ownerTab,
 				controlEpoch: current.controlEpoch + 1,
+				visualPreferences: JSON.parse(JSON.stringify(visualPreferences)),
 				revision: current.revision + 1,
 				...(viewer && view ? { songId: viewer.songId, view: JSON.parse(JSON.stringify(view)) } : {})
 			}
@@ -307,6 +319,28 @@ export async function publishPresentationView(
 		});
 	});
 	return publish(row);
+}
+
+export async function refreshActivePresentationPreferences(
+	ownerId: string,
+	visualPreferences: UserPreferences
+): Promise<void> {
+	const now = new Date();
+	const updated = await db.presentationSession.updateMany({
+		where: {
+			ownerId,
+			controllerTabId: { not: null },
+			expiresAt: { gt: now },
+			displayLeaseUntil: { gt: now }
+		},
+		data: {
+			visualPreferences: JSON.parse(JSON.stringify(visualPreferences)),
+			revision: { increment: 1 }
+		}
+	});
+	if (updated.count === 0) return;
+	const row = await db.presentationSession.findUnique({ where: { ownerId } });
+	if (row) publish(row);
 }
 
 export async function acknowledgePresentation(

@@ -9,6 +9,7 @@
 	} from '#lib/client/presentation-network.js';
 	import type { Song } from '#lib/client/types.js';
 	import { defaultUserPreferences } from '#lib/core/user-preferences.js';
+	import { themePaletteVariables, type ViewerTheme } from '#lib/core/viewer-styles.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { notifyTransient } from '#lib/client/notifications.js';
 	import Icon from '#lib/components/Icon.svelte';
@@ -22,6 +23,11 @@
 	let problem = $state<string | null>(null);
 	let fullscreenAvailable = $state(false);
 	let fullscreenActive = $state(false);
+	let localTheme = $state<ViewerTheme | null>(null);
+	let shownTheme = $derived(localTheme ?? presentation.view.themeMode ?? 'light');
+	let visualPreferences = $derived(
+		presentation.visualPreferences ?? data.user ?? defaultUserPreferences
+	);
 	let screenElement: HTMLDivElement;
 	let displayId = '';
 	let sequence = 0;
@@ -29,6 +35,18 @@
 	let renderedRevision = -1;
 	let renderWaiters: Array<{ revision: number; resolve: () => void }> = [];
 	let root = $derived(`/api/presentations/${encodeURIComponent(data.presentation.id)}`);
+	let localThemeKey = $derived(`chordrrific-presentation-theme-${data.presentation.id}`);
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		document.documentElement.dataset.theme = shownTheme;
+		for (const [name, color] of themePaletteVariables(visualPreferences.viewerStyles)) {
+			document.documentElement.style.setProperty(name, color);
+		}
+	});
+	function toggleTheme(): void {
+		localTheme = shownTheme === 'dark' ? 'light' : 'dark';
+		sessionStorage.setItem(localThemeKey, localTheme);
+	}
 	function updateFullscreenState(): void {
 		fullscreenAvailable =
 			typeof screenElement?.requestFullscreen === 'function' &&
@@ -47,6 +65,8 @@
 		}
 	}
 	onMount(() => {
+		const stored = sessionStorage.getItem(localThemeKey);
+		if (stored === 'light' || stored === 'dark') localTheme = stored;
 		updateFullscreenState();
 		document.addEventListener('fullscreenchange', updateFullscreenState);
 		return () => document.removeEventListener('fullscreenchange', updateFullscreenState);
@@ -181,6 +201,15 @@
 
 <svelte:head><title>{song?.title ?? t($locale, 'preview')} · Chordrrific</title></svelte:head>
 <div class="presentation-screen" bind:this={screenElement}>
+	<button
+		type="button"
+		class="presentation-theme-button"
+		aria-label={t($locale, shownTheme === 'dark' ? 'lightMode' : 'darkMode')}
+		title={t($locale, shownTheme === 'dark' ? 'lightMode' : 'darkMode')}
+		onclick={toggleTheme}
+	>
+		<Icon name={shownTheme === 'dark' ? 'sun' : 'moon'} size={19} />
+	</button>
 	{#if fullscreenAvailable && !fullscreenActive}<button
 			type="button"
 			class="presentation-fullscreen-button"
@@ -194,7 +223,7 @@
 	{#if song}
 		<SongViewer
 			{song}
-			preferences={data.user ?? defaultUserPreferences}
+			preferences={visualPreferences}
 			onPinChange={async () => false}
 			presentationOnly
 			presentationView={presentation.view}

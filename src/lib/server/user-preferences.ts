@@ -1,6 +1,11 @@
 import { cleanUserPreferencesPatch, defaultUserPreferences } from '#lib/core/user-preferences.js';
 import { db } from './db.js';
 import { pruneExpiredTrash } from './trash.js';
+import {
+	isVisualPreferencePatch,
+	parsePresentationVisualPreferences
+} from './presentation-preferences.js';
+import { refreshActivePresentationPreferences } from './presentations.js';
 
 export async function updateOwnPreferences(userId: string, input: Record<string, unknown>) {
 	const patch = cleanUserPreferencesPatch(input);
@@ -38,6 +43,9 @@ export async function updateOwnPreferences(userId: string, input: Record<string,
 		}
 	});
 	if (patch.trashRetentionDays !== undefined) await pruneExpiredTrash(userId);
+	if (isVisualPreferencePatch(patch)) {
+		await refreshActivePresentationPreferences(userId, parsePresentationVisualPreferences(user));
+	}
 	return {
 		...user,
 		viewerStyles: user.viewerStyles ?? defaultUserPreferences.viewerStyles
