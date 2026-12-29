@@ -14,7 +14,7 @@ export interface SharedSong {
 const collectionStart = /^\s*\{x_chordrrific_collection\b/i;
 const collectionDirective =
 	/^\s*\{x_chordrrific_collection\s+name=("(?:\\.|[^"\\])*")\s+order="(\d+)"\s*\}\s*$/i;
-const songSeparator = /^\s*\{(?:new_song|ns)(?:\s+[^{}]*)?\}\s*$/i;
+const songSeparator = /^\s*\{(?:new_song|ns)(?:\s*:\s*[^{}]*|\s+[^{}]*)?\}\s*$/i;
 
 export function cleanSharedCollection(value: SharedCollection): SharedCollection {
 	const name = cleanText(value.name, 'Collection name', 100);

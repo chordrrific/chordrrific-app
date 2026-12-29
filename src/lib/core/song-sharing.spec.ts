@@ -44,6 +44,20 @@ describe('ChordPro sharing format', () => {
 		]);
 	});
 
+	it('accepts labelled separators and ignores text beside a separator', () => {
+		expect(
+			splitImportedChordPro(
+				'{new_song: Estribillo}\n{title: Uno}\n\n{ns: Etiqueta}\n\n{title: Dos}'
+			)
+		).toEqual([
+			{ content: '{title: Uno}', collections: [] },
+			{ content: '{title: Dos}', collections: [] }
+		]);
+		expect(splitImportedChordPro('{new_song} a media línea\n{title: Uno}')).toEqual([
+			{ content: '{new_song} a media línea\n{title: Uno}', collections: [] }
+		]);
+	});
+
 	it('rejects malformed or duplicated collection metadata', () => {
 		expect(() =>
 			splitImportedChordPro('{x_chordrrific_collection name="Prueba" order="0"}\n{title: Uno}')

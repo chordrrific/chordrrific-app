@@ -10,13 +10,11 @@ export interface PreparedImportSong {
 
 export function prepareImportedChordPro(
 	originalContent: string,
-	fileNameWithoutExtension: string,
-	singleSong = false
+	fileNameWithoutExtension: string
 ): PreparedImportSong[] {
 	if (!originalContent.trim()) throw new Error('The file is empty');
 	const parts = splitImportedChordPro(originalContent);
 	if (!parts.length) throw new Error('The file contains no songs');
-	if (singleSong && parts.length !== 1) throw new Error('Provider returned more than one song');
 	const fallbackTitle = fileNameWithoutExtension.replace(/[{}\r\n]/g, ' ');
 	return parts.map((part, index) => {
 		const existingTitle = hasTitleDirective(part.content);

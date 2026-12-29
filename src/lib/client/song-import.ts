@@ -31,10 +31,9 @@ export async function prepareChordProFile(
 export function prepareChordProContent(
 	originalContent: string,
 	fileNameWithoutExtension: string,
-	library: ChordSheetLibrary,
-	singleSong = false
+	library: ChordSheetLibrary
 ): NewSong[] {
-	const songs = prepareImportedChordPro(originalContent, fileNameWithoutExtension, singleSong);
+	const songs = prepareImportedChordPro(originalContent, fileNameWithoutExtension);
 	for (const song of songs) new library.ChordProParser().parse(song.content);
 	return songs;
 }
@@ -52,7 +51,7 @@ export async function prepareSongFile(
 	for (const candidate of candidates) {
 		try {
 			const content = await convert(candidate.id, file);
-			return prepareChordProContent(content, file.name.replace(/\.[^.]+$/, ''), library, true);
+			return prepareChordProContent(content, file.name.replace(/\.[^.]+$/, ''), library);
 		} catch (cause) {
 			failures.push(`${candidate.name}: ${cause instanceof Error ? cause.message : String(cause)}`);
 		}

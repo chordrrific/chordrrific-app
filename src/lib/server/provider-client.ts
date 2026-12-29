@@ -8,7 +8,7 @@ import {
 
 const requestTimeout = 60_000;
 const healthTimeout = 3_000;
-const responseLimit = 1_000_000;
+const responseLimit = 8_000_000;
 
 export function normalizeProviderUrl(value: unknown): string {
 	if (typeof value !== 'string' || value.length > 2048)

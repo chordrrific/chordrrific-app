@@ -30,9 +30,15 @@ describe('provider protocol', () => {
 		).toThrow();
 	});
 
-	it('rejects missing, oversized and multi-song conversions', () => {
+	it('accepts multi-song conversions and rejects missing or oversized content', () => {
 		expect(parseConversion({ content: '{title: Song}\n[C]Hello' })).toBe('{title: Song}\n[C]Hello');
+		const several = '{title: A}\n[C]One\n\n{new_song: Coro}\n\n{title: B}\n[G]Two';
+		expect(parseConversion({ content: several })).toBe(several);
 		expect(() => parseConversion({ content: ' ' })).toThrow();
-		expect(() => parseConversion({ content: '{title: A}\n{new_song}\n{title: B}' })).toThrow();
+		const atLimit = '{title: A}'.padEnd(4_000_000, 'a');
+		expect(parseConversion({ content: atLimit })).toBe(atLimit);
+		expect(() => parseConversion({ content: `${atLimit}a` })).toThrow(
+			'Provider returned invalid ChordPro'
+		);
 	});
 });

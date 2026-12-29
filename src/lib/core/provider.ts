@@ -101,10 +101,9 @@ export function parseConversion(value: unknown): string {
 	if (
 		typeof response.content !== 'string' ||
 		!response.content.trim() ||
-		response.content.length > 200_000 ||
-		/(?:^|\n)\s*\{new_song(?:\s*:[^}]*)?\}\s*(?:\n|$)/i.test(response.content)
+		response.content.length > 4_000_000
 	)
-		throw new ValidationError('Provider returned invalid single-song ChordPro');
+		throw new ValidationError('Provider returned invalid ChordPro');
 	return response.content;
 }
 

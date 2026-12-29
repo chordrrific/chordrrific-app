@@ -150,4 +150,68 @@ describe('global file importers in SQLite', () => {
 		]);
 		await deleteProvider(second.id);
 	});
+
+	it('passes through a conversion that contains several songs', async () => {
+		process.env.PROVIDER_ENCRYPTION_KEY = Buffer.alloc(32, 6).toString('base64');
+		const several = '{title: Una}\n[C]A\n\n{new_song: Coro}\n\n{title: Dos}\n[D]B';
+		vi.stubGlobal('fetch', async (input: string) => {
+			const url = new URL(input);
+			if (url.pathname.endsWith('/api'))
+				return Response.json({
+					name: 'Multi',
+					auth: { versions: [0] },
+					types: { importer: { versions: [0], file: { versions: [0] } } }
+				});
+			if (url.pathname.endsWith('/api/auth/v0')) return new Response(null, { status: 204 });
+			if (url.pathname.endsWith('/api/health/v0')) return new Response(null, { status: 204 });
+			if (url.pathname.endsWith('/api/importer/file/v0/formats'))
+				return Response.json({
+					formats: [{ id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] }]
+				});
+			if (url.pathname.endsWith('/api/importer/file/v0/convert'))
+				return Response.json({ content: several });
+			return new Response(null, { status: 404 });
+		});
+		const provider = await createProvider({ baseUrl: 'http://multi.test', token: 'multi-token' });
+		expect(await convertProviderFile(provider.id, new File(['pdf'], 'songs.pdf'))).toBe(several);
+		await deleteProvider(provider.id);
+	});
+
+	it('rejects conversion responses above the size limits', async () => {
+		process.env.PROVIDER_ENCRYPTION_KEY = Buffer.alloc(32, 8).toString('base64');
+		let content = '';
+		vi.stubGlobal('fetch', async (input: string) => {
+			const url = new URL(input);
+			if (url.pathname.endsWith('/api'))
+				return Response.json({
+					name: 'Limits',
+					auth: { versions: [0] },
+					types: { importer: { versions: [0], file: { versions: [0] } } }
+				});
+			if (url.pathname.endsWith('/api/auth/v0')) return new Response(null, { status: 204 });
+			if (url.pathname.endsWith('/api/health/v0')) return new Response(null, { status: 204 });
+			if (url.pathname.endsWith('/api/importer/file/v0/formats'))
+				return Response.json({
+					formats: [{ id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] }]
+				});
+			if (url.pathname.endsWith('/api/importer/file/v0/convert')) return Response.json({ content });
+			return new Response(null, { status: 404 });
+		});
+		const provider = await createProvider({ baseUrl: 'http://limits.test', token: 'limits-token' });
+		const file = new File(['pdf'], 'songs.pdf');
+
+		content = 'a'.repeat(1_500_000);
+		expect(await convertProviderFile(provider.id, file)).toBe(content);
+
+		content = 'a'.repeat(4_000_001);
+		await expect(convertProviderFile(provider.id, file)).rejects.toThrow(
+			'Provider returned invalid ChordPro'
+		);
+
+		content = 'a'.repeat(8_000_001);
+		await expect(convertProviderFile(provider.id, file)).rejects.toThrow(
+			'Provider response is too large'
+		);
+		await deleteProvider(provider.id);
+	});
 });

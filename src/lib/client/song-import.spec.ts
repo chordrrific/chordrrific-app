@@ -174,4 +174,87 @@ describe('ChordPro import', () => {
 		expect(convert.mock.calls.map(([id]) => id)).toEqual(['one', 'two', 'three']);
 		expect(await pdf.text()).toBe('PDF data');
 	});
+
+	it('imports several songs from one provider conversion', async () => {
+		const pdf = new File(['PDF data'], 'songbook.PDF', { type: 'application/pdf' });
+		const providers = ['pdf'].map((id) => ({
+			id,
+			name: id,
+			outputFormat: 'chordpro' as const,
+			formats: [{ id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] }]
+		}));
+		const convert = vi.fn(
+			async () =>
+				'{title: Primera}\n' +
+				'{x_chordrrific_collection name="Prueba" order="8"}\n[C]Uno\n\n' +
+				'{new_song: Coro}\n\n' +
+				'{title: Segunda}\n[D]Dos'
+		);
+		expect(await prepareSongFile(pdf, library, providers, convert)).toEqual([
+			{
+				title: 'Primera',
+				content: '{title: Primera}\n[C]Uno',
+				collections: [{ name: 'Prueba', order: 8 }]
+			},
+			{ title: 'Segunda', content: '{title: Segunda}\n[D]Dos', collections: [] }
+		]);
+		expect(convert).toHaveBeenCalledTimes(1);
+		expect(convert).toHaveBeenCalledWith('pdf', pdf);
+		expect(await pdf.text()).toBe('PDF data');
+	});
+
+	it('numbers untitled songs from a provider conversion', async () => {
+		const pdf = new File(['PDF data'], 'songbook.pdf', { type: 'application/pdf' });
+		const providers = ['pdf'].map((id) => ({
+			id,
+			name: id,
+			outputFormat: 'chordpro' as const,
+			formats: [{ id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] }]
+		}));
+		const convert = vi.fn(async () => '[C]One\n\n{new_song}\n\n[G]Two');
+		expect(await prepareSongFile(pdf, library, providers, convert)).toEqual([
+			{ title: 'songbook (1)', content: '{title: songbook (1)}\n[C]One', collections: [] },
+			{ title: 'songbook (2)', content: '{title: songbook (2)}\n[G]Two', collections: [] }
+		]);
+	});
+
+	it('discards a conversion with an invalid part and imports the next provider', async () => {
+		const pdf = new File(['PDF data'], 'songbook.pdf', { type: 'application/pdf' });
+		const providers = ['one', 'two'].map((id) => ({
+			id,
+			name: id,
+			outputFormat: 'chordpro' as const,
+			formats: [{ id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] }]
+		}));
+		const convert = vi.fn(async (id: string) =>
+			id === 'one' ? '{title: A}\n{new_song}\n{title' : '{title: B}\n{new_song}\n{title: C}'
+		);
+		expect(await prepareSongFile(pdf, library, providers, convert)).toEqual([
+			{ title: 'B', content: '{title: B}', collections: [] },
+			{ title: 'C', content: '{title: C}', collections: [] }
+		]);
+		expect(convert.mock.calls.map(([id]) => id)).toEqual(['one', 'two']);
+	});
+
+	it('imports one hundred songs from a single conversion', async () => {
+		const pdf = new File(['PDF data'], 'songbook.pdf', { type: 'application/pdf' });
+		const providers = ['pdf'].map((id) => ({
+			id,
+			name: id,
+			outputFormat: 'chordpro' as const,
+			formats: [{ id: 'pdf', extensions: ['.pdf'], mediaTypes: ['application/pdf'] }]
+		}));
+		const convert = vi.fn(async () =>
+			Array.from(
+				{ length: 100 },
+				(_, index) => `{title: Song ${index + 1}}\n${'[C]line\n'.repeat(250)}`
+			).join('\n{new_song}\n')
+		);
+		const songs = await prepareSongFile(pdf, library, providers, convert);
+		expect(songs).toHaveLength(100);
+		expect(songs[0].title).toBe('Song 1');
+		expect(songs[99].title).toBe('Song 100');
+		expect(songs.every((song) => song.content.length > 2_000)).toBe(true);
+		expect(songs.every((song) => song.content.length < 40_000)).toBe(true);
+	});
 });
