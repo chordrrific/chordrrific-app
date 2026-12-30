@@ -1,6 +1,10 @@
 import { error } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
-import { parsePresentationView, type PresentationView } from '#lib/core/presentation.js';
+import {
+	parsePresentationView,
+	retainPresentationAdvance,
+	type PresentationView
+} from '#lib/core/presentation.js';
 import { type UserPreferences } from '#lib/core/user-preferences.js';
 import { ValidationError } from '#lib/core/validation.js';
 import { getSong } from './catalog.js';
@@ -287,11 +291,19 @@ export async function publishPresentationViewer(
 			ownerId
 		);
 		ownControl(current, controllerId, epoch);
+		const previous = parsePresentationView(current.view);
+		const nextView = {
+			...view,
+			scroll:
+				current.songId === viewer.songId
+					? retainPresentationAdvance(previous.scroll, view.scroll)
+					: view.scroll
+		};
 		return tx.presentationSession.update({
 			where: { id },
 			data: {
 				songId: viewer.songId,
-				view: JSON.parse(JSON.stringify(view)),
+				view: JSON.parse(JSON.stringify(nextView)),
 				revision: current.revision + 1
 			}
 		});
@@ -313,9 +325,50 @@ export async function publishPresentationView(
 			ownerId
 		);
 		ownControl(current, controllerId, epoch);
+		const previous = parsePresentationView(current.view);
+		const nextView = {
+			...view,
+			scroll: retainPresentationAdvance(previous.scroll, view.scroll)
+		};
 		return tx.presentationSession.update({
 			where: { id },
-			data: { view: JSON.parse(JSON.stringify(view)), revision: current.revision + 1 }
+			data: { view: JSON.parse(JSON.stringify(nextView)), revision: current.revision + 1 }
+		});
+	});
+	return publish(row);
+}
+
+export async function advancePresentationScroll(
+	ownerId: string,
+	id: string,
+	controllerId: string,
+	epoch: number
+): Promise<PresentationSnapshot> {
+	const row = await db.$transaction(async (tx) => {
+		const current = validSession(
+			await tx.presentationSession.findUnique({ where: { id } }),
+			ownerId
+		);
+		ownControl(current, controllerId, epoch);
+		if (
+			!current.displayTabId ||
+			current.displayLeavingAt ||
+			!current.displayLeaseUntil ||
+			current.displayLeaseUntil <= new Date()
+		) {
+			error(409, 'Presentation display disconnected');
+		}
+		const view = parsePresentationView(current.view);
+		const nextView: PresentationView = {
+			...view,
+			scroll: {
+				...view.scroll,
+				advanceSteps: Math.min(1000, (view.scroll.advanceSteps ?? 0) + 1)
+			}
+		};
+		return tx.presentationSession.update({
+			where: { id },
+			data: { view: JSON.parse(JSON.stringify(nextView)), revision: current.revision + 1 }
 		});
 	});
 	return publish(row);

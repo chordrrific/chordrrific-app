@@ -13,6 +13,7 @@ export interface PresentationControllerApi {
 	release(tabId: string, epoch: number): Promise<void>;
 	showViewer(tabId: string, epoch: number, viewer: PresentationViewerEnvelope): Promise<void>;
 	setView(tabId: string, epoch: number, view: PresentationView): Promise<void>;
+	advanceScroll?(tabId: string, epoch: number): Promise<void>;
 }
 
 interface PendingWork {
@@ -119,6 +120,11 @@ export function createPresentationController(
 		viewerChanged(view: PresentationView): Promise<void> {
 			if (!active || !viewerOpen) return Promise.resolve();
 			return enqueue('view', view);
+		},
+		async advanceScroll(): Promise<void> {
+			if (!active || controlEpoch === null) return;
+			if (!api.advanceScroll) throw new Error('Presentation advance unavailable');
+			await api.advanceScroll(tabId, controlEpoch);
 		},
 		acceptControlOwner(ownerTabId: string | null, epoch: number): void {
 			if (ownerTabId === tabId) {

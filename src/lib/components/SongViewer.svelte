@@ -63,6 +63,8 @@
 		preferences = defaultUserPreferences,
 		readOnly = false,
 		presentationAction,
+		presentationEndAction,
+		presentationAdvanceAction,
 		presentationStatus,
 		presentationOnly = false,
 		presentationView,
@@ -82,6 +84,8 @@
 		presentationAction?:
 			| { kind: 'start'; onClick: () => void }
 			| { kind: 'control'; pressed: boolean; onClick: () => void };
+		presentationEndAction?: () => void;
+		presentationAdvanceAction?: { onClick: () => void; disabled: boolean };
 		presentationStatus?: 'offline' | 'pending' | 'applied';
 		presentationOnly?: boolean;
 		presentationView?: PresentationView;
@@ -134,6 +138,10 @@
 	let pendingChorusFrame: number | null = null;
 	let chorusNavigation = 0;
 	let viewerElement = $state<HTMLElement | null>(null);
+	let zoomButtonElement = $state<HTMLButtonElement | null>(null);
+	let zoomPopoverTop = $state(0);
+	let wheelGestureUntil = 0;
+	let touchStartY: number | null = null;
 	let viewerReady = $state(false);
 	let scrollState = $state<PresentationScroll>({
 		blockId: null,
@@ -313,6 +321,56 @@
 			fallbackRatio: maximum > 0 ? Math.min(1, Math.max(0, current / maximum)) : 0
 		};
 	}
+	function canAdvancePresentation(): boolean {
+		return (
+			!presentationOnly &&
+			presentationAction?.kind === 'control' &&
+			presentationAction.pressed &&
+			Boolean(presentationAdvanceAction && !presentationAdvanceAction.disabled)
+		);
+	}
+	function viewerAtBottom(): boolean {
+		if (!viewerElement) return false;
+		return (
+			viewerElement.scrollTop >=
+			Math.max(0, viewerElement.scrollHeight - viewerElement.clientHeight) - 1
+		);
+	}
+	function handlePresentationWheel(event: WheelEvent): void {
+		if (!canAdvancePresentation() || event.deltaY <= 0 || !viewerAtBottom()) return;
+		const now = Date.now();
+		if (now < wheelGestureUntil) {
+			wheelGestureUntil = now + 250;
+			return;
+		}
+		wheelGestureUntil = now + 250;
+		presentationAdvanceAction?.onClick();
+	}
+	function handlePresentationTouchStart(event: TouchEvent): void {
+		touchStartY = event.touches[0]?.clientY ?? null;
+	}
+	function handlePresentationTouchEnd(event: TouchEvent): void {
+		const endY = event.changedTouches[0]?.clientY;
+		if (
+			touchStartY !== null &&
+			endY !== undefined &&
+			touchStartY - endY > 24 &&
+			canAdvancePresentation() &&
+			viewerAtBottom()
+		) {
+			presentationAdvanceAction?.onClick();
+		}
+		touchStartY = null;
+	}
+	function positionZoomPopover(): void {
+		if (!zoomButtonElement) return;
+		zoomPopoverTop = zoomButtonElement.getBoundingClientRect().bottom + 6;
+	}
+	function toggleZoomPopover(): void {
+		const opening = openMenu !== 'zoom';
+		openMenu = opening ? 'zoom' : null;
+		if (opening) positionZoomPopover();
+	}
 	$effect(() => {
 		if (presentationOnly || !viewerElement || !preview) return;
 		void tick().then(captureScroll);
@@ -364,7 +422,8 @@
 			viewerElement.scrollTop = resolvePresentationScrollTop(
 				anchor,
 				visibleBlocks(viewerElement),
-				maximum
+				maximum,
+				viewerElement.clientHeight
 			);
 			if (revision !== undefined) {
 				requestAnimationFrame(() => {
@@ -726,6 +785,7 @@
 <svelte:window
 	onpointerdown={closeMenuOutside}
 	onkeydown={openMenu ? closeMenuOnEscape : undefined}
+	onresize={openMenu === 'zoom' ? positionZoomPopover : undefined}
 />
 
 {#snippet chorusReference(
@@ -1220,16 +1280,21 @@
 				<div class="viewer-menu-control viewer-zoom-control">
 					<button
 						type="button"
+						bind:this={zoomButtonElement}
 						class="viewer-control-button"
 						aria-label={`${t($locale, 'zoom')}: ${$viewerZoom}%`}
 						title={`${t($locale, 'zoom')}: ${$viewerZoom}%`}
 						aria-expanded={openMenu === 'zoom'}
-						onclick={() => (openMenu = openMenu === 'zoom' ? null : 'zoom')}
+						onclick={toggleZoomPopover}
 					>
 						<Icon name="search" size={20} />
 					</button>
 					{#if openMenu === 'zoom'}
-						<TextZoomPopover value={$viewerZoom} onChange={setViewerZoom} />
+						<TextZoomPopover
+							value={$viewerZoom}
+							onChange={setViewerZoom}
+							viewportTop={zoomPopoverTop}
+						/>
 					{/if}
 				</div>
 				{#if presentationAction}
@@ -1286,8 +1351,12 @@
 	<div
 		id={`${viewerId}-viewer`}
 		class="viewer"
+		role="region"
 		bind:this={viewerElement}
 		onscroll={captureScroll}
+		onwheel={handlePresentationWheel}
+		ontouchstart={handlePresentationTouchStart}
+		ontouchend={handlePresentationTouchEnd}
 		style={viewerStyleVariables(preferences.viewerStyles)}
 		aria-label={t($locale, 'preview')}
 		use:preventChordOverlap={shownZoom}
@@ -1403,7 +1472,39 @@
 					</p>{/if}
 			</div>
 		{:else}<p>{t($locale, 'loading')}</p>{/if}
+		{#if presentationOnly && preview}
+			<div
+				class="presentation-scroll-tail"
+				aria-hidden="true"
+				style="height: calc(100dvh / 3)"
+			></div>
+		{/if}
 	</div>
+	{#if !presentationOnly && presentationAction?.kind === 'control' && presentationAction.pressed}
+		{#if presentationEndAction}
+			<button
+				type="button"
+				class="viewer-presentation-fab viewer-presentation-fab-end"
+				aria-label={t($locale, 'endPresentation')}
+				title={t($locale, 'endPresentation')}
+				onclick={presentationEndAction}
+			>
+				<Icon name="play-off" size={23} />
+			</button>
+		{/if}
+		{#if presentationAdvanceAction}
+			<button
+				type="button"
+				class="viewer-presentation-fab viewer-presentation-fab-advance"
+				aria-label={t($locale, 'advancePresentation')}
+				title={t($locale, 'advancePresentation')}
+				disabled={presentationAdvanceAction.disabled}
+				onclick={presentationAdvanceAction.onClick}
+			>
+				<Icon name="double-down" size={24} />
+			</button>
+		{/if}
+	{/if}
 </div>
 {#if chordDialog && !presentationOnly}
 	<ChordDiagramDialog

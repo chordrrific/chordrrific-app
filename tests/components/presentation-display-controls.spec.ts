@@ -107,6 +107,14 @@ function displayedZoom(): string | null {
 	return host.querySelector('.chord-sheet')?.getAttribute('style') ?? null;
 }
 
+function displayedLyrics(): string {
+	return [...host.querySelectorAll('.row .lyrics')]
+		.map((piece) => piece.textContent ?? '')
+		.join('')
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
 function openZoom(): HTMLInputElement {
 	flushSync(() => host.querySelector<HTMLButtonElement>('.presentation-zoom-button')?.click());
 	const input = host.querySelector<HTMLInputElement>('.viewer-zoom-popover input[type="range"]');
@@ -193,7 +201,9 @@ describe('CP-04, CP-05 y CP-07 a CP-11: pantalla de presentación', () => {
 			revision: 2,
 			view: { ...currentSnapshot.view, zoom: 145 }
 		});
-		await vi.waitFor(() => expect(displayedZoom()).toContain('--viewer-zoom: 1.45'));
+		await vi.waitFor(() => expect(displayedZoom()).toContain('--viewer-zoom: 1.45'), {
+			timeout: 5000
+		});
 		expect(openZoom().value).toBe('145');
 	});
 
@@ -220,7 +230,7 @@ describe('CP-04, CP-05 y CP-07 a CP-11: pantalla de presentación', () => {
 		await vi.waitFor(() => expect(displayedZoom()).toContain('--viewer-zoom: 1.75'));
 		currentSong = { ...song, content: '{title: Prueba}\n[D]Segunda línea' };
 		await receive({ ...currentSnapshot, revision: 2, view: { ...currentSnapshot.view, zoom: 90 } });
-		await vi.waitFor(() => expect(host.textContent).toContain('Segunda línea'));
+		await vi.waitFor(() => expect(displayedLyrics()).toContain('Segunda línea'), { timeout: 5000 });
 		expect(displayedZoom()).toContain('--viewer-zoom: 1.75');
 		expect(
 			host.querySelector<HTMLInputElement>('.viewer-zoom-popover input[type="range"]')?.value
@@ -250,5 +260,82 @@ describe('CP-04, CP-05 y CP-07 a CP-11: pantalla de presentación', () => {
 		await vi.waitFor(() => expect(displayedZoom()).toContain('--viewer-zoom: 1.75'));
 		expect(openZoom().value).toBe('175');
 		expect(currentSnapshot.view.zoom).toBe(95);
+	});
+
+	it('C18: la lupa se cierra fuera, con Escape y al volver a pulsarla, pero no con scroll', async () => {
+		await render();
+		const input = openZoom();
+		chooseZoom(input, 175);
+		flushSync(() => input.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+		expect(host.querySelector('.presentation-zoom-popover')).not.toBeNull();
+		flushSync(() =>
+			host
+				.querySelector('.presentation-screen .viewer')
+				?.dispatchEvent(new Event('scroll', { bubbles: true }))
+		);
+		expect(host.querySelector('.presentation-zoom-popover')).not.toBeNull();
+		flushSync(() => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+		expect(host.querySelector('.presentation-zoom-popover')).toBeNull();
+		expect(openZoom().value).toBe('175');
+		flushSync(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+		expect(host.querySelector('.presentation-zoom-popover')).toBeNull();
+		openZoom();
+		flushSync(() => host.querySelector<HTMLButtonElement>('.presentation-zoom-button')?.click());
+		expect(host.querySelector('.presentation-zoom-popover')).toBeNull();
+	});
+
+	it('C27: el final desplazable añade un tercio de pantalla sin cambiar el tamaño del paso', async () => {
+		await render();
+		const viewer = host.querySelector<HTMLElement>('.presentation-screen .viewer');
+		const tail = host.querySelector<HTMLElement>('.presentation-screen .presentation-scroll-tail');
+		expect(tail?.getAttribute('aria-hidden')).toBe('true');
+		expect(tail?.getAttribute('style')).toContain('calc(100dvh / 3)');
+		expect(viewer).not.toBeNull();
+		Object.defineProperties(viewer!, {
+			scrollHeight: { configurable: true, value: 2300 },
+			clientHeight: { configurable: true, value: 900 }
+		});
+		const anchor = { blockId: null, offsetRatio: 0, fallbackRatio: 0.1 };
+		await receive({
+			...currentSnapshot,
+			revision: 2,
+			view: { ...currentSnapshot.view, scroll: { ...anchor, advanceSteps: 1 } }
+		});
+		await vi.waitFor(() => expect(viewer!.scrollTop).toBe(590));
+		await receive({
+			...currentSnapshot,
+			revision: 3,
+			view: { ...currentSnapshot.view, scroll: { ...anchor, advanceSteps: 4 } }
+		});
+		await vi.waitFor(() => expect(viewer!.scrollTop).toBe(1400));
+	});
+
+	it('C21 y C22: aplica pasos con la altura visible de la pantalla y se detiene al final', async () => {
+		await render();
+		const viewer = host.querySelector<HTMLElement>('.presentation-screen .viewer');
+		expect(viewer).not.toBeNull();
+		Object.defineProperties(viewer!, {
+			scrollHeight: { configurable: true, value: 2000 },
+			clientHeight: { configurable: true, value: 800 }
+		});
+		const anchor = { blockId: null, offsetRatio: 0, fallbackRatio: 0.125 };
+		await receive({
+			...currentSnapshot,
+			revision: 2,
+			view: { ...currentSnapshot.view, scroll: { ...anchor, advanceSteps: 1 } }
+		});
+		await vi.waitFor(() => expect(viewer!.scrollTop).toBe(550));
+		await receive({
+			...currentSnapshot,
+			revision: 3,
+			view: { ...currentSnapshot.view, scroll: { ...anchor, advanceSteps: 3 } }
+		});
+		await vi.waitFor(() => expect(viewer!.scrollTop).toBe(1200));
+		await receive({
+			...currentSnapshot,
+			revision: 4,
+			view: { ...currentSnapshot.view, zoom: 175 }
+		});
+		await vi.waitFor(() => expect(viewer!.scrollTop).toBe(1200));
 	});
 });

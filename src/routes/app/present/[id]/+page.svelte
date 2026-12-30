@@ -12,8 +12,10 @@
 	import { themePaletteVariables, type ViewerTheme } from '#lib/core/viewer-styles.js';
 	import { locale, t } from '#lib/client/i18n.js';
 	import { notifyTransient } from '#lib/client/notifications.js';
+	import { readPresentationZoom, savePresentationZoom } from '#lib/client/presentation-zoom.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import SongViewer from '#lib/components/SongViewer.svelte';
+	import TextZoomPopover from '#lib/components/TextZoomPopover.svelte';
 	import ToastStack from '#lib/components/ToastStack.svelte';
 
 	let { data } = $props<{ data: PageData }>();
@@ -21,10 +23,15 @@
 	let presentation = $state<PresentationSnapshot>(data.presentation);
 	let song = $state<Song | null>(null);
 	let problem = $state<string | null>(null);
+	let ended = $state(false);
 	let fullscreenAvailable = $state(false);
 	let fullscreenActive = $state(false);
 	let localTheme = $state<ViewerTheme | null>(null);
+	let localZoom = $state<number | null>(null);
+	let zoomOpen = $state(false);
 	let shownTheme = $derived(localTheme ?? presentation.view.themeMode ?? 'light');
+	let shownZoom = $derived(localZoom ?? presentation.view.zoom);
+	let screenView = $derived({ ...presentation.view, zoom: shownZoom });
 	let visualPreferences = $derived(
 		presentation.visualPreferences ?? data.user ?? defaultUserPreferences
 	);
@@ -47,6 +54,23 @@
 		localTheme = shownTheme === 'dark' ? 'light' : 'dark';
 		sessionStorage.setItem(localThemeKey, localTheme);
 	}
+	function setZoom(value: number): void {
+		localZoom = savePresentationZoom(data.presentation.id, value);
+	}
+	function closeZoomOutside(event: PointerEvent): void {
+		if (
+			zoomOpen &&
+			event.target instanceof Element &&
+			!event.target.closest('.presentation-zoom-button, .presentation-zoom-popover')
+		) {
+			zoomOpen = false;
+		}
+	}
+	function closeZoomOnEscape(event: KeyboardEvent): void {
+		if (!zoomOpen || event.key !== 'Escape') return;
+		event.preventDefault();
+		zoomOpen = false;
+	}
 	function updateFullscreenState(): void {
 		fullscreenAvailable =
 			typeof screenElement?.requestFullscreen === 'function' &&
@@ -67,11 +91,13 @@
 	onMount(() => {
 		const stored = sessionStorage.getItem(localThemeKey);
 		if (stored === 'light' || stored === 'dark') localTheme = stored;
+		localZoom = readPresentationZoom(data.presentation.id);
 		updateFullscreenState();
 		document.addEventListener('fullscreenchange', updateFullscreenState);
 		return () => document.removeEventListener('fullscreenchange', updateFullscreenState);
 	});
 	function displayError(cause: unknown): void {
+		if (ended) return;
 		if (cause instanceof ApiError && (cause.status === 404 || cause.status === 409)) {
 			sequence++;
 			song = null;
@@ -126,8 +152,27 @@
 		let disposed = false;
 		let departureSent = false;
 		let claimRendering = false;
+		function finishPresentation(): void {
+			if (ended) return;
+			ended = true;
+			unsubscribe();
+			unsubscribe = () => {};
+			sequence++;
+			song = null;
+			problem = null;
+			zoomOpen = false;
+			if (lease) {
+				clearInterval(lease);
+				lease = null;
+			}
+			try {
+				window.close();
+			} catch {
+				// The browser may keep a tab it did not open by script.
+			}
+		}
 		function announceDeparture(): void {
-			if (departureSent || !displayId) return;
+			if (ended || departureSent || !displayId) return;
 			departureSent = true;
 			if (lease) {
 				clearInterval(lease);
@@ -146,7 +191,7 @@
 			}
 		}
 		function resumePage(event: PageTransitionEvent): void {
-			if (!event.persisted) return;
+			if (ended || !event.persisted) return;
 			departureSent = false;
 			void claim().catch(displayError);
 			if (!lease) lease = setInterval(() => void claim().catch(displayError), 5_000);
@@ -154,9 +199,9 @@
 		window.addEventListener('pagehide', announceDeparture);
 		window.addEventListener('pageshow', resumePage);
 		async function claim(): Promise<void> {
-			if (disposed || departureSent) return;
+			if (disposed || departureSent || ended) return;
 			const next = await request<PresentationSnapshot>(`${root}/claim`, 'POST', { displayId });
-			if (disposed || departureSent) return;
+			if (disposed || departureSent || ended) return;
 			problem = null;
 			if (
 				!claimRendering &&
@@ -168,19 +213,18 @@
 		}
 		void claim()
 			.then(() => {
-				if (disposed) return;
+				if (disposed || ended) return;
 				unsubscribe = watchPresentation(
 					data.presentation.id,
 					(next) => {
 						if (next) {
 							problem = null;
 							if (next.revision > presentation.revision) void showSnapshot(next);
-						} else {
-							song = null;
-							problem = t($locale, 'presentationConnectionLost');
-						}
+						} else finishPresentation();
 					},
-					() => (problem = t($locale, 'presentationConnectionLost'))
+					() => {
+						if (!ended) problem = t($locale, 'presentationConnectionLost');
+					}
 				);
 				lease = setInterval(() => void claim().catch(displayError), 5_000);
 			})
@@ -199,26 +243,51 @@
 	});
 </script>
 
+<svelte:window onpointerdown={closeZoomOutside} onkeydown={closeZoomOnEscape} />
+
 <svelte:head><title>{song?.title ?? t($locale, 'preview')} · Chordrrific</title></svelte:head>
 <div class="presentation-screen" bind:this={screenElement}>
-	<button
-		type="button"
-		class="presentation-theme-button"
-		aria-label={t($locale, shownTheme === 'dark' ? 'lightMode' : 'darkMode')}
-		title={t($locale, shownTheme === 'dark' ? 'lightMode' : 'darkMode')}
-		onclick={toggleTheme}
-	>
-		<Icon name={shownTheme === 'dark' ? 'sun' : 'moon'} size={19} />
-	</button>
-	{#if fullscreenAvailable && !fullscreenActive}<button
+	{#if !ended}
+		<button
 			type="button"
-			class="presentation-fullscreen-button"
-			aria-label={t($locale, 'enterFullscreen')}
-			title={t($locale, 'enterFullscreen')}
-			onclick={enterFullscreen}
+			class="presentation-theme-button"
+			aria-label={t($locale, shownTheme === 'dark' ? 'lightMode' : 'darkMode')}
+			title={t($locale, shownTheme === 'dark' ? 'lightMode' : 'darkMode')}
+			onclick={toggleTheme}
 		>
-			<Icon name="fullscreen" size={19} />
-		</button>{/if}
+			<Icon name={shownTheme === 'dark' ? 'sun' : 'moon'} size={19} />
+		</button>
+		<button
+			type="button"
+			class="presentation-zoom-button"
+			aria-label={`${t($locale, 'zoom')}: ${shownZoom}%`}
+			title={`${t($locale, 'zoom')}: ${shownZoom}%`}
+			aria-expanded={zoomOpen}
+			onclick={() => (zoomOpen = !zoomOpen)}
+		>
+			<Icon name="search" size={19} />
+		</button>
+		{#if zoomOpen}
+			<div class="presentation-zoom-popover">
+				<TextZoomPopover value={shownZoom} onChange={setZoom} />
+			</div>
+		{/if}
+		{#if fullscreenAvailable && !fullscreenActive}<button
+				type="button"
+				class="presentation-fullscreen-button"
+				aria-label={t($locale, 'enterFullscreen')}
+				title={t($locale, 'enterFullscreen')}
+				onclick={enterFullscreen}
+			>
+				<Icon name="fullscreen" size={19} />
+			</button>{/if}
+	{/if}
+	{#if ended}
+		<p class="presentation-ended" role="status">
+			{t($locale, 'presentationEnded')}
+			{t($locale, 'presentationMayClose')}
+		</p>
+	{/if}
 	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
 	{#if song}
 		<SongViewer
@@ -226,7 +295,7 @@
 			preferences={visualPreferences}
 			onPinChange={async () => false}
 			presentationOnly
-			presentationView={presentation.view}
+			presentationView={screenView}
 			presentationRevision={presentation.revision}
 			onPresentationReady={markRendered}
 		/>

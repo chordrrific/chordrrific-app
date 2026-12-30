@@ -102,22 +102,43 @@ describe('PRES-001: el visor y sus iconos de presentación', () => {
 		expect(start).toHaveBeenCalledTimes(1);
 	});
 
-	it('C13 y C10: el mando es un interruptor pulsado solo en la pestaña titular', () => {
+	it('C13 y C10: el mando queda junto a la lupa y los botones flotantes solo en el controlador', () => {
+		const end = vi.fn();
+		const advance = vi.fn();
 		const toggle = vi.fn();
-		render({ presentationAction: { kind: 'control', pressed: true, onClick: toggle } });
-		const remote = host.querySelector<HTMLButtonElement>('.viewer-presentation-control button');
+		render({
+			presentationEndAction: end,
+			presentationAdvanceAction: { onClick: advance, disabled: false },
+			presentationAction: { kind: 'control', pressed: true, onClick: toggle }
+		});
+		const zoom = host.querySelector('.viewer-zoom-control');
+		const remote = zoom?.nextElementSibling?.querySelector<HTMLButtonElement>('button');
+		const endButton = host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-end');
+		const advanceButton = host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-advance');
+		expect(remote?.getAttribute('aria-label')).toBe('Controlar presentación');
 		expect(remote?.getAttribute('aria-pressed')).toBe('true');
-		expect(remote?.getAttribute('aria-label')).toMatch(/presentaci[oó]n/i);
 		expect(remote?.querySelector('svg')?.getAttribute('stroke')).toBe('currentColor');
+		expect(endButton?.getAttribute('aria-label')).toBe('Terminar presentación');
+		expect(advanceButton?.getAttribute('aria-label')).toBe('Avanzar presentación');
+		expect(advanceButton?.disabled).toBe(false);
+		expect(host.querySelector('.toolbar button[aria-label="Terminar presentación"]')).toBeNull();
+		press(endButton!);
+		expect(end).toHaveBeenCalledOnce();
+		press(advanceButton!);
+		expect(advance).toHaveBeenCalledOnce();
 		press(remote!);
-		expect(toggle).toHaveBeenCalledTimes(1);
+		expect(toggle).toHaveBeenCalledOnce();
 		flushSync(() => unmount(mounted!));
 		mounted = null;
 		host.replaceChildren();
 		render({ presentationAction: { kind: 'control', pressed: false, onClick: toggle } });
+		expect(host.querySelector('.viewer-presentation-fab-end')).toBeNull();
+		expect(host.querySelector('.viewer-presentation-fab-advance')).toBeNull();
 		expect(
 			host
-				.querySelector<HTMLButtonElement>('.viewer-presentation-control button')
+				.querySelector<HTMLButtonElement>(
+					'.viewer-presentation-control button[aria-label="Controlar presentación"]'
+				)
 				?.getAttribute('aria-pressed')
 		).toBe('false');
 	});

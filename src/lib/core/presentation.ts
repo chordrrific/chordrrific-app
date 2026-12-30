@@ -17,6 +17,7 @@ export interface PresentationScroll {
 	blockId: string | null;
 	offsetRatio: number;
 	fallbackRatio: number;
+	advanceSteps?: number;
 }
 
 export interface PresentationView {
@@ -84,8 +85,23 @@ export function parsePresentationScroll(input: unknown): PresentationScroll {
 	return {
 		blockId,
 		offsetRatio: ratio(value.offsetRatio, 'Scroll offset'),
-		fallbackRatio: ratio(value.fallbackRatio, 'Scroll fallback')
+		fallbackRatio: ratio(value.fallbackRatio, 'Scroll fallback'),
+		...(value.advanceSteps === undefined
+			? {}
+			: { advanceSteps: integer(value.advanceSteps, 'Scroll steps', 0, 1000) })
 	};
+}
+
+export function retainPresentationAdvance(
+	previous: PresentationScroll,
+	next: PresentationScroll
+): PresentationScroll {
+	const samePassage =
+		previous.blockId === next.blockId &&
+		(previous.blockId !== null || Math.abs(previous.fallbackRatio - next.fallbackRatio) <= 0.02);
+	return samePassage && previous.advanceSteps
+		? { ...next, advanceSteps: previous.advanceSteps }
+		: next;
 }
 
 export function parsePresentationView(input: unknown): PresentationView {
@@ -136,12 +152,15 @@ export function parsePresentationView(input: unknown): PresentationView {
 export function resolvePresentationScrollTop(
 	anchor: PresentationScroll,
 	blocks: PresentationBlockPosition[],
-	maxScrollTop: number
+	maxScrollTop: number,
+	viewportHeight = 0
 ): number {
 	const maximum = Number.isFinite(maxScrollTop) ? Math.max(0, maxScrollTop) : 0;
 	const block = blocks.find((item) => item.id === anchor.blockId);
-	const target = block
+	const base = block
 		? block.top + block.height * anchor.offsetRatio
 		: maximum * anchor.fallbackRatio;
+	const height = Number.isFinite(viewportHeight) ? Math.max(0, viewportHeight) : 0;
+	const target = base + (anchor.advanceSteps ?? 0) * height * 0.5;
 	return Math.min(maximum, Math.max(0, target));
 }

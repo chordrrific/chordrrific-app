@@ -3,7 +3,11 @@ import { parsePresentationView } from '#lib/core/presentation.js';
 import { ValidationError } from '#lib/core/validation.js';
 import { requireUser } from '#lib/server/auth.js';
 import { api, readBody } from '#lib/server/http.js';
-import { publishPresentationView, publishPresentationViewer } from '#lib/server/presentations.js';
+import {
+	advancePresentationScroll,
+	publishPresentationView,
+	publishPresentationViewer
+} from '#lib/server/presentations.js';
 
 export const POST: RequestHandler = (event) =>
 	api(event, async () => {
@@ -12,6 +16,9 @@ export const POST: RequestHandler = (event) =>
 			throw new ValidationError('Control generation is required');
 		}
 		const userId = requireUser(event).id;
+		if (body.type === 'advanceScroll') {
+			return advancePresentationScroll(userId, event.params.id, body.tabId, body.epoch);
+		}
 		if (body.type === 'setView') {
 			return publishPresentationView(
 				userId,

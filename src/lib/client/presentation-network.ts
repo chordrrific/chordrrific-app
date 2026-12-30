@@ -56,6 +56,9 @@ export function presentationControllerApi(id: string): PresentationControllerApi
 		},
 		async setView(tabId, epoch, view) {
 			await request(`${root}/commands`, 'POST', { type: 'setView', tabId, epoch, view });
+		},
+		async advanceScroll(tabId, epoch) {
+			await request(`${root}/commands`, 'POST', { type: 'advanceScroll', tabId, epoch });
 		}
 	};
 }

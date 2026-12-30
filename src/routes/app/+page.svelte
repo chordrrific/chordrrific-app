@@ -216,6 +216,14 @@
 			presentationError(cause);
 		}
 	}
+	async function advancePresentation(): Promise<void> {
+		if (!presentationControlling || !presentation?.displayConnected) return;
+		try {
+			await presentationController?.advanceScroll();
+		} catch (cause) {
+			presentationError(cause);
+		}
+	}
 
 	let songs = $state<Song[]>([]);
 	let catalogLoaded = $state(false);
@@ -2394,14 +2402,7 @@
 							)}
 							onToggle={() => toggleShareMenu('viewer')}
 							onSelect={() => modalSong && void shareSongs([modalSong])}
-						/>{/if}{#if presentation}<button
-							class="icon-button"
-							aria-label={t($locale, 'endPresentation')}
-							title={t($locale, 'endPresentation')}
-							onclick={() => void endPresentation()}
-						>
-							<Icon name="close" />
-						</button>{/if}<button
+						/>{/if}<button
 						class="icon-button danger"
 						disabled={busy || !modalSong}
 						onclick={() => modalSong && void deleteSongs([modalSong.id])}
@@ -2599,6 +2600,15 @@
 										onClick: () => void togglePresentationControl()
 									}
 								: { kind: 'start', onClick: () => void startPresentation() }}
+						presentationEndAction={presentation && presentationControlling && !trashMode
+							? () => void endPresentation()
+							: undefined}
+						presentationAdvanceAction={presentation && presentationControlling && !trashMode
+							? {
+									onClick: () => void advancePresentation(),
+									disabled: !presentation.displayConnected
+								}
+							: undefined}
 						presentationStatus={presentation
 							? !presentation.displayConnected
 								? 'offline'

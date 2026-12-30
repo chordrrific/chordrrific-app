@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppPage from '../../src/routes/app/+page.svelte';
 import type { PageData } from '../../src/routes/app/$types.js';
 import type { Song } from '../../src/lib/client/types.js';
-import type { PresentationSnapshot } from '../../src/lib/client/presentation-network.js';
+import {
+	presentationTabId,
+	type PresentationSnapshot
+} from '../../src/lib/client/presentation-network.js';
 import { defaultUserPreferences } from '../../src/lib/core/user-preferences.js';
 import { locale } from '../../src/lib/client/i18n.js';
 import { notifications, toasts } from '../../src/lib/client/notifications.js';
@@ -66,6 +69,9 @@ class FakeEventSource {
 		if (type === 'ended') this.endedListeners.push(listener);
 	}
 	close(): void {}
+	emit(next: PresentationSnapshot): void {
+		this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(next) }));
+	}
 	end(): void {
 		for (const listener of this.endedListeners) listener();
 	}
@@ -75,6 +81,7 @@ let host: HTMLDivElement;
 let mounted: ReturnType<typeof mount> | null = null;
 let currentPresentation: PresentationSnapshot | null;
 let deleteFails: boolean;
+let advanceFails: boolean;
 let fetchMock: ReturnType<
 	typeof vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>
 >;
@@ -84,6 +91,13 @@ async function openViewer(): Promise<void> {
 		(host.querySelector<HTMLButtonElement>('.song-card-title-button') as HTMLButtonElement).click()
 	);
 	await vi.waitFor(() => expect(host.querySelector('.song-viewer')).not.toBeNull());
+}
+
+async function takeControl(): Promise<void> {
+	const tabId = presentationTabId('controller');
+	currentPresentation = { ...activePresentation, controllerTabId: tabId, controlEpoch: 1 };
+	flushSync(() => FakeEventSource.latest?.emit(currentPresentation!));
+	await vi.waitFor(() => expect(host.querySelector('.viewer-presentation-fab-end')).not.toBeNull());
 }
 
 async function renderPage(): Promise<void> {
@@ -107,6 +121,7 @@ beforeEach(() => {
 	document.body.append(host);
 	currentPresentation = null;
 	deleteFails = false;
+	advanceFails = false;
 	FakeEventSource.latest = null;
 	locale.set('es');
 	localStorage.clear();
@@ -140,12 +155,16 @@ beforeEach(() => {
 			currentPresentation = null;
 			return Response.json({ ok: true });
 		}
+		if (path === '/api/presentations/end-control-session/commands' && method === 'POST') {
+			if (advanceFails) return Response.json({ message: 'No se pudo avanzar' }, { status: 503 });
+			return Response.json(currentPresentation);
+		}
 		if (path === '/api/notifications' && method === 'POST')
 			return Response.json({
 				id: 'error-1',
 				kind: 'error',
 				title: 'Error',
-				body: 'No se pudo terminar'
+				body: advanceFails ? 'No se pudo avanzar' : 'No se pudo terminar'
 			});
 		throw new Error(`Solicitud inesperada: ${method} ${path}`);
 	});
@@ -175,35 +194,88 @@ describe('CP-01 a CP-03 y CP-06: control para terminar la presentación', () => 
 		).toBeNull();
 	});
 
-	it('CP-02: el icono tachado ocupa el lugar de Abrir, seguido del mando', async () => {
+	it('CP-02: el mando ocupa el lugar de Abrir y los botones flotantes aparecen al controlar', async () => {
 		currentPresentation = activePresentation;
 		await renderPage();
 		const zoom = host.querySelector('.viewer-zoom-control');
-		const endControl = zoom?.nextElementSibling;
-		const remoteControl = endControl?.nextElementSibling;
-		expect(endControl?.classList.contains('viewer-presentation-control')).toBe(true);
-		expect(endControl?.querySelector('button')?.getAttribute('aria-label')).toBe(
-			'Terminar presentación'
-		);
-		expect(endControl?.querySelectorAll('svg path').length).toBeGreaterThan(1);
-		expect(remoteControl?.querySelector('button')?.getAttribute('aria-label')).toBe(
-			'Controlar presentación'
-		);
+		const remote = zoom?.nextElementSibling?.querySelector<HTMLButtonElement>('button');
+		expect(remote?.getAttribute('aria-label')).toBe('Controlar presentación');
+		expect(host.querySelector('.viewer-presentation-fab-end')).toBeNull();
+		await takeControl();
+		const end = host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-end');
+		expect(end?.getAttribute('aria-label')).toBe('Terminar presentación');
+		expect(end?.querySelectorAll('svg path').length).toBeGreaterThan(1);
+		expect(host.querySelector('.viewer-presentation-fab-advance')).not.toBeNull();
+		expect(host.querySelector('.toolbar button[aria-label="Terminar presentación"]')).toBeNull();
 		expect(
 			host.querySelector('.song-dialog-header button[aria-label="Terminar presentación"]')
 		).toBeNull();
 	});
 
+	it('C19 y C26: desconexión deshabilita avanzar y el relevo oculta ambos botones', async () => {
+		currentPresentation = activePresentation;
+		await renderPage();
+		await takeControl();
+		const advance = host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-advance');
+		expect(advance?.disabled).toBe(false);
+		const offline = { ...currentPresentation!, displayConnected: false, revision: 2 };
+		currentPresentation = offline;
+		flushSync(() => FakeEventSource.latest?.emit(offline));
+		await vi.waitFor(() =>
+			expect(
+				host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-advance')?.disabled
+			).toBe(true)
+		);
+		expect(host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-end')?.disabled).toBe(
+			false
+		);
+		const taken = { ...offline, controllerTabId: 'other-tab', controlEpoch: 2, revision: 3 };
+		currentPresentation = taken;
+		flushSync(() => FakeEventSource.latest?.emit(taken));
+		await vi.waitFor(() => expect(host.querySelector('.viewer-presentation-fab-end')).toBeNull());
+		expect(host.querySelector('.viewer-presentation-fab-advance')).toBeNull();
+	});
+
+	it('C21 y C26: avanzar envía la orden del controlador y un rechazo muestra el error', async () => {
+		currentPresentation = activePresentation;
+		await renderPage();
+		await takeControl();
+		flushSync(() =>
+			host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-advance')?.click()
+		);
+		await vi.waitFor(() =>
+			expect(
+				fetchMock.mock.calls.some(([path, init]) => {
+					if (
+						String(path) !== '/api/presentations/end-control-session/commands' ||
+						init?.method !== 'POST'
+					)
+						return false;
+					const body: unknown = JSON.parse(String(init.body));
+					return (
+						typeof body === 'object' &&
+						body !== null &&
+						'type' in body &&
+						body.type === 'advanceScroll'
+					);
+				})
+			).toBe(true)
+		);
+		advanceFails = true;
+		flushSync(() =>
+			host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-advance')?.click()
+		);
+		await vi.waitFor(() =>
+			expect(get(notifications).some((entry) => entry.body === 'No se pudo avanzar')).toBe(true)
+		);
+		expect(host.querySelector('.viewer-presentation-fab-advance')).not.toBeNull();
+	});
+
 	it('CP-03: terminar envía DELETE y restablece Abrir presentación', async () => {
 		currentPresentation = activePresentation;
 		await renderPage();
-		flushSync(() =>
-			host
-				.querySelector<HTMLButtonElement>(
-					'.viewer-presentation-control button[aria-label="Terminar presentación"]'
-				)
-				?.click()
-		);
+		await takeControl();
+		flushSync(() => host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-end')?.click());
 		await vi.waitFor(() =>
 			expect(
 				host.querySelector('.viewer-presentation-control button')?.getAttribute('aria-label')
@@ -216,6 +288,7 @@ describe('CP-01 a CP-03 y CP-06: control para terminar la presentación', () => 
 			)
 		).toBe(true);
 		expect(host.querySelector('button[aria-label="Controlar presentación"]')).toBeNull();
+		expect(host.querySelector('.viewer-presentation-fab-end')).toBeNull();
 	});
 
 	it('CP-03: otro Visor vuelve a Abrir presentación al recibir el fin de sesión', async () => {
@@ -228,25 +301,20 @@ describe('CP-01 a CP-03 y CP-06: control para terminar la presentación', () => 
 			).toBe('Abrir presentación')
 		);
 		expect(host.querySelector('button[aria-label="Controlar presentación"]')).toBeNull();
+		expect(host.querySelector('.viewer-presentation-fab-end')).toBeNull();
 	});
 
 	it('CP-06: un error conserva la sesión y avisa al usuario', async () => {
 		currentPresentation = activePresentation;
 		deleteFails = true;
 		await renderPage();
-		flushSync(() =>
-			host
-				.querySelector<HTMLButtonElement>(
-					'.viewer-presentation-control button[aria-label="Terminar presentación"]'
-				)
-				?.click()
-		);
+		await takeControl();
+		flushSync(() => host.querySelector<HTMLButtonElement>('.viewer-presentation-fab-end')?.click());
 		await vi.waitFor(() =>
 			expect(get(notifications).some((entry) => entry.body === 'No se pudo terminar')).toBe(true)
 		);
-		expect(
-			host.querySelector('.viewer-presentation-control button[aria-label="Terminar presentación"]')
-		).not.toBeNull();
+		expect(host.querySelector('.viewer-presentation-fab-end')).not.toBeNull();
+		expect(host.querySelector('.viewer-presentation-fab-advance')).not.toBeNull();
 		expect(currentPresentation?.id).toBe(activePresentation.id);
 	});
 });
