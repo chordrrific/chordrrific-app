@@ -1,6 +1,7 @@
 export const tutorialSectionIds = [
 	'library',
 	'viewer',
+	'presentation',
 	'collections',
 	'editing',
 	'menus',

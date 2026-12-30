@@ -32,6 +32,7 @@ describe('tutorial progress', () => {
 		expect(availableTutorialSections(false, true)).toEqual([
 			'library',
 			'viewer',
+			'presentation',
 			'collections',
 			'editing',
 			'menus'
@@ -43,6 +44,14 @@ describe('tutorial progress', () => {
 				true
 			)
 		).toBe(false);
+	});
+
+	it('keeps previous completion but leaves the new presentation tour pending per user', () => {
+		const previous = ['library', 'viewer', 'editing', 'menus'];
+		expect(parseTutorialProgress(JSON.stringify(previous))).toEqual(previous);
+		expect(tutorialIsComplete(previous, false)).toBe(false);
+		expect(tutorialIsComplete([...previous, 'presentation'], false)).toBe(true);
+		expect(tutorialStorageKey('alice')).not.toBe(tutorialStorageKey('bob'));
 	});
 
 	it('migrates the three old library tours only when all were completed', () => {

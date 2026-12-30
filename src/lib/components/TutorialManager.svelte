@@ -62,6 +62,10 @@
 					title: 'Visualización de canciones',
 					description: 'Descubre las opciones del visor'
 				},
+				presentation: {
+					title: 'Modo presentación y control',
+					description: 'Aprende a presentar y controlar una canción desde otro dispositivo'
+				},
 				collections: {
 					title: 'Colecciones',
 					description: 'Ordena canciones y fija opciones para una colección'
@@ -233,6 +237,52 @@
 				viewerEmpty: {
 					title: 'Prepara el visor',
 					description: 'Crea o importa una canción; después podrás abrirla desde la biblioteca.'
+				},
+				presentationViewer: { title: 'Visor', description: 'Modo presentación y control' },
+				presentationStart: {
+					title: 'Iniciar presentación',
+					description:
+						'«Abrir presentación» inicia una sesión de presentación en otra pestaña. Si ya hay una sesión, aquí aparece «Controlar presentación».'
+				},
+				presentationDisplay: {
+					title: 'Presentación',
+					description:
+						'En la pantalla de presentación puedes cambiar a «Pantalla completa», ajustar el tamaño del texto y alternar entre modo claro/oscuro.'
+				},
+				presentationController: {
+					title: 'Controlador',
+					description:
+						'En otro dispositivo, desde la misma cuenta, abre una canción y pulsa «Controlar presentación» para cambiar la canción, los ajustes o el desplazamiento.'
+				},
+				presentationHandoff: {
+					title: 'Cambiar controlador',
+					description:
+						'Si pulsas «Controlar presentación» desde un nuevo dispositivo, este tomará el control sustituyendo al anterior.'
+				},
+				presentationEnd: {
+					title: 'Terminar presentación',
+					description:
+						'Pulsa «Terminar presentación» desde el controlador activo para finalizar la sesión de presentación.'
+				},
+				presentationState: {
+					title: 'Estado',
+					description:
+						'El indicador junto a «Controlar presentación» indica si la presentación está desconectada, tiene un cambio pendiente o está actualizada.'
+				},
+				presentationAdvance: {
+					title: 'Avanzar',
+					description:
+						'«Avanzar presentación» permite desplazar la misma hacia abajo. También puedes usar la rueda o deslizar cuando el visor ya está al final de la canción.'
+				},
+				presentationStop: {
+					title: 'Dejar de controlar',
+					description:
+						'Puedes desactivar «Controlar presentación» temporalmente y volverlo a activar, la presentación conservará su último estado mientras tanto.'
+				},
+				presentationEmpty: {
+					title: 'Sin canciones',
+					description:
+						'Crea o importa primero una canción para abrir el visor e iniciar una presentación.'
 				},
 				collectionEmpty: {
 					title: 'Añade canciones a una colección',
@@ -464,6 +514,10 @@
 					description: 'Learn to filter and organize your songs'
 				},
 				viewer: { title: 'Viewing songs', description: 'Discover the viewer options' },
+				presentation: {
+					title: 'Presentation mode and control',
+					description: 'Learn to present and control a song from another device'
+				},
 				collections: {
 					title: 'Collections',
 					description: 'Order songs and pin options for a collection'
@@ -620,6 +674,51 @@
 				viewerEmpty: {
 					title: 'Prepare the viewer',
 					description: 'Create or import a song, then open it from the library.'
+				},
+				presentationViewer: { title: 'Viewer', description: 'Presentation mode and control' },
+				presentationStart: {
+					title: 'Start presentation',
+					description:
+						'“Open presentation” starts a presentation session in another tab. If a session already exists, “Control presentation” appears here.'
+				},
+				presentationDisplay: {
+					title: 'Presentation',
+					description:
+						'On the presentation display, you can switch to “Full screen”, adjust the text size and switch between light and dark modes.'
+				},
+				presentationController: {
+					title: 'Controller',
+					description:
+						'On another device, using the same account, open a song and select “Control presentation” to change the song, settings or scroll position.'
+				},
+				presentationHandoff: {
+					title: 'Switch controller',
+					description:
+						'If you select “Control presentation” on a new device, it takes control from the previous one.'
+				},
+				presentationEnd: {
+					title: 'End presentation',
+					description:
+						'Select “End presentation” on the active controller to end the presentation session.'
+				},
+				presentationState: {
+					title: 'Status',
+					description:
+						'The indicator beside “Control presentation” shows whether the presentation is disconnected, has a pending change or is up to date.'
+				},
+				presentationAdvance: {
+					title: 'Advance',
+					description:
+						'“Advance presentation” lets you scroll the presentation down. You can also use the wheel or swipe when the Viewer is already at the end of the song.'
+				},
+				presentationStop: {
+					title: 'Stop controlling',
+					description:
+						'You can turn off “Control presentation” temporarily and turn it on again; meanwhile, the presentation keeps its last state.'
+				},
+				presentationEmpty: {
+					title: 'No songs',
+					description: 'First create or import a song to open the Viewer and start a presentation.'
 				},
 				collectionEmpty: {
 					title: 'Add songs to a collection',
@@ -1149,7 +1248,13 @@
 		try {
 			await navigate(sectionRoute(id));
 			if (!mounted) return;
-			if (id === 'library' || id === 'viewer' || id === 'collections' || id === 'editing') {
+			if (
+				id === 'library' ||
+				id === 'viewer' ||
+				id === 'presentation' ||
+				id === 'collections' ||
+				id === 'editing'
+			) {
 				await waitForLibraryCatalog();
 				if (!mounted) return;
 			}
@@ -1179,9 +1284,12 @@
 					await settle();
 				}
 			}
-			if ((id === 'viewer' || id === 'editing') && !visible('[data-tour="song-dialog"]')) {
+			if (
+				(id === 'viewer' || id === 'presentation' || id === 'editing') &&
+				!visible('[data-tour="song-dialog"]')
+			) {
 				openedDialog = click(
-					id === 'viewer' ? '.song-card-title-button' : '[data-tour="card-edit"]'
+					id === 'editing' ? '[data-tour="card-edit"]' : '.song-card-title-button'
 				);
 				if (
 					!openedDialog &&
@@ -1189,7 +1297,7 @@
 				) {
 					window.dispatchEvent(
 						new CustomEvent('chordrrific:tutorial-open-song', {
-							detail: { mode: id === 'viewer' ? 'view' : 'edit' }
+							detail: { mode: id === 'editing' ? 'edit' : 'view' }
 						})
 					);
 					await settle();
@@ -1286,6 +1394,39 @@
 			const definitions: Record<TutorialSectionId, Array<[string, string]>> = {
 				library: [],
 				collections: [],
+				presentation:
+					visible('.song-viewer') && visible('.viewer-presentation-control button')
+						? [
+								['.song-viewer', 'presentationViewer'],
+								['.viewer-presentation-control button', 'presentationStart'],
+								['.viewer-presentation-control button', 'presentationDisplay'],
+								['.viewer-presentation-control button', 'presentationController'],
+								['.viewer-presentation-control button', 'presentationHandoff'],
+								[
+									visible('.viewer-presentation-fab-end')
+										? '.viewer-presentation-fab-end'
+										: '.viewer-presentation-control button',
+									'presentationEnd'
+								],
+								[
+									visible('.presentation-status')
+										? '.presentation-status'
+										: '.viewer-presentation-control button',
+									'presentationState'
+								],
+								[
+									visible('.viewer-presentation-fab-advance')
+										? '.viewer-presentation-fab-advance'
+										: '.viewer-presentation-control button',
+									'presentationAdvance'
+								],
+								['.viewer-presentation-control button', 'presentationStop']
+							]
+						: [
+								visible('[data-tour="song-dialog"]')
+									? ['[data-tour="song-dialog"]', 'presentationViewer']
+									: ['[data-tour="new-song"]', 'presentationEmpty']
+							],
 				viewer: visible('.song-viewer')
 					? [
 							['.song-viewer', 'viewer'],
@@ -1484,6 +1625,7 @@
 							});
 			const sectionWasShown =
 				(id !== 'viewer' || visible('.song-viewer') !== null) &&
+				(id !== 'presentation' || visible('.viewer-presentation-control button') !== null) &&
 				(id !== 'collections' || collectionChip !== null) &&
 				(id !== 'editing' || visible('[data-tour="assistant-body"]') !== null);
 			if (steps.length === 0) {
@@ -1574,7 +1716,12 @@
 			if (!checklistInstance) return;
 			const items = checklistInstance.getItems();
 			const index = items.findIndex((item) => item.id === 'collections');
-			if (next && index < 0) items.splice(2, 0, collectionItem());
+			if (next && index < 0)
+				items.splice(
+					items.findIndex((item) => item.id === 'editing'),
+					0,
+					collectionItem()
+				);
 			else if (!next && index >= 0) items.splice(index, 1);
 			const wasVisible = checklistInstance.isVisible();
 			const wasOpen = checklistInstance.isOpen();
