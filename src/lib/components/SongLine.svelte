@@ -11,11 +11,13 @@
 		line,
 		extensionPosition = 'normal',
 		query = '',
+		layoutStyle,
 		onChordClick
 	} = $props<{
 		line: PreviewLine;
 		extensionPosition?: string;
 		query?: string;
+		layoutStyle?: string;
 		onChordClick?: (label: string, symbol: string) => void;
 	}>();
 	let layout = $derived.by(() => {
@@ -57,6 +59,7 @@
 
 <div
 	class="row"
+	style={layoutStyle}
 	class:has-chords={line.hasChords}
 	class:comment={line.commentStyle !== undefined}
 	class:italic={line.commentStyle === 'italic'}

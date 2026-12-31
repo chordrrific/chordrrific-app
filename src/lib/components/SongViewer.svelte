@@ -5,8 +5,9 @@
 	import { chordDiagramShapes, type ChordDiagramInstrument } from '#lib/client/chord-diagrams.js';
 	import type { ChordDiagramShape } from '#lib/client/chord-diagram-types.js';
 	import { generalToneOffset } from '#lib/client/viewer-defaults.js';
+	import { blockLabelMarginTop, blockLayoutVariables } from '#lib/client/block-layout.js';
 	import { defaultUserPreferences, type UserPreferences } from '#lib/core/user-preferences.js';
-	import { viewerStyleVariables } from '#lib/core/viewer-styles.js';
+	import { viewerStyleVariables, type BlockStyleKey } from '#lib/core/viewer-styles.js';
 	import {
 		resolvePresentationScrollTop,
 		type PresentationScroll,
@@ -94,6 +95,25 @@
 		onViewStateChange?: (view: PresentationView) => void;
 	}>();
 	let content = $derived(song.content);
+	function layoutStyle(
+		key: BlockStyleKey,
+		top: number,
+		bottom: number,
+		inlineComment = false,
+		attachedLabel = false
+	): string {
+		return blockLayoutVariables(
+			preferences.viewerStyles.light[key],
+			key,
+			top,
+			bottom,
+			inlineComment,
+			attachedLabel
+		);
+	}
+	function attachedLabelStyle(key: BlockStyleKey, top: number): string {
+		return blockLabelMarginTop(preferences.viewerStyles.light[key], top);
+	}
 	const viewerId = $props.id();
 	let notation = $state<Notation>(defaultUserPreferences.defaultNotation);
 	let notationInitialized = $state(false);
@@ -792,9 +812,15 @@
 	sourceIndex: number,
 	targetSourceIndex: number,
 	expanded: boolean,
-	sectionLabel: string | null = null
+	sectionLabel: string | null = null,
+	outerSpacing?: string
 )}
-	<div id={`${viewerId}-chorus-reference-${sourceIndex}`} class="chorus-reference" class:expanded>
+	<div
+		id={`${viewerId}-chorus-reference-${sourceIndex}`}
+		class="chorus-reference"
+		class:expanded
+		style={outerSpacing}
+	>
 		{#if !presentationOnly}<button
 				type="button"
 				class="chorus-toggle"
@@ -862,6 +888,18 @@
 	{#if part.kind === 'line'}
 		<SongLine
 			line={part}
+			layoutStyle={part.commentStyle
+				? layoutStyle(
+						part.commentStyle === 'box'
+							? 'commentBox'
+							: part.commentStyle === 'italic'
+								? 'commentItalic'
+								: 'commentStandard',
+						0.2,
+						0.2,
+						true
+					)
+				: undefined}
 			extensionPosition={preferences.extensionPosition}
 			query={shownQuery}
 			onChordClick={presentationOnly
@@ -1382,17 +1420,29 @@
 				{@render chordList('above')}
 				{#each preview.blocks as block, blockIndex (blockIndex)}
 					{#if block.kind === 'section'}
+						{@const sectionStyle =
+							block.section === 'chorus'
+								? 'chorus'
+								: block.section === 'bridge'
+									? 'bridge'
+									: 'verse'}
+						{@const attachedLabel =
+							(Boolean(block.label) && !block.recalled) ||
+							(block.recalled && block.targetSourceIndex !== undefined)}
+						{@const outerTop = blockIndex === 0 ? 0 : 1}
 						{#if block.recalled && block.targetSourceIndex !== undefined}
 							{@render chorusReference(
 								block.sourceIndex,
 								block.targetSourceIndex,
 								true,
-								block.label
+								block.label,
+								attachedLabelStyle(sectionStyle, outerTop)
 							)}
 						{/if}
 						{#if block.label && !block.recalled}
 							<div
 								class="section-label"
+								style={attachedLabelStyle(sectionStyle, outerTop)}
 								class:label-verse={block.section === 'verse' || block.section === 'plain'}
 								class:label-chorus={block.section === 'chorus'}
 								class:label-bridge={block.section === 'bridge'}
@@ -1403,6 +1453,13 @@
 						<div
 							id={`${viewerId}-section-${block.sourceIndex}`}
 							class="paragraph"
+							style={layoutStyle(
+								sectionStyle,
+								attachedLabel ? 0 : outerTop,
+								1,
+								false,
+								attachedLabel
+							)}
 							data-presentation-block={String(blockIndex)}
 							class:chorus={block.section === 'chorus'}
 							class:bridge={block.section === 'bridge'}
@@ -1447,6 +1504,15 @@
 					{:else if block.kind === 'comment'}
 						<div
 							class="song-comment"
+							style={layoutStyle(
+								block.style === 'box'
+									? 'commentBox'
+									: block.style === 'italic'
+										? 'commentItalic'
+										: 'commentStandard',
+								blockIndex === 0 ? 0 : 1,
+								1
+							)}
 							data-presentation-block={String(blockIndex)}
 							class:italic={block.style === 'italic'}
 							class:box={block.style === 'box'}

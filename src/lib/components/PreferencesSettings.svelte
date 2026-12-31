@@ -317,7 +317,9 @@
 			...other,
 			size: value.size,
 			weight: value.weight,
-			italic: value.italic
+			italic: value.italic,
+			...(value.spacing ? { spacing: value.spacing } : {}),
+			...(value.borders ? { borders: { ...value.borders } } : {})
 		};
 		if (draft.viewerStyles[styleTheme].palettePreset === 'custom')
 			draft.viewerStyles[styleTheme].customStyleColors = captureThemeStyleColors(
@@ -1000,6 +1002,8 @@
 									<ViewerStyleControl
 										label={t($locale, item.label)}
 										value={draft.viewerStyles[styleTheme][item.key]}
+										layout={group.title === 'styleBlocksGroup' ||
+											group.title === 'styleCommentsGroup'}
 										theme={styleTheme}
 										editableColors={draft.viewerStyles[styleTheme].palettePreset === 'custom'}
 										onRequestCustom={requestCustomTheme}

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { locale, t } from '#lib/client/i18n.js';
-	import type { ViewerTextStyle, ViewerTheme } from '#lib/core/viewer-styles.js';
+	import type { BlockSpacing, ViewerTextStyle, ViewerTheme } from '#lib/core/viewer-styles.js';
 	import StyleColorPicker from './StyleColorPicker.svelte';
+	import BlockBorderControl from './BlockBorderControl.svelte';
 	let {
 		label,
 		value,
@@ -9,6 +10,7 @@
 		editableColors,
 		previewBackground,
 		colorsOnly = false,
+		layout = false,
 		onRequestCustom,
 		onChange
 	} = $props<{
@@ -18,6 +20,7 @@
 		editableColors: boolean;
 		previewBackground?: string;
 		colorsOnly?: boolean;
+		layout?: boolean;
 		onRequestCustom: () => void;
 		onChange: (value: ViewerTextStyle) => void;
 	}>();
@@ -93,7 +96,24 @@
 				{onRequestCustom}
 				onChange={(background) => update({ background })}
 			/>{/if}
+		{#if layout}
+			<label>
+				{t($locale, 'styleSpacing')}
+				<select
+					value={value.spacing ?? 'normal'}
+					onchange={(event) => update({ spacing: event.currentTarget.value as BlockSpacing })}
+				>
+					<option value="normal">{t($locale, 'spacingNormal')}</option>
+					<option value="large">{t($locale, 'spacingLarge')}</option>
+					<option value="very-large">{t($locale, 'spacingVeryLarge')}</option>
+					<option value="extra-large">{t($locale, 'spacingExtraLarge')}</option>
+				</select>
+			</label>
+		{/if}
 	</div>
+	{#if layout && value.borders}
+		<BlockBorderControl value={value.borders} onChange={(borders) => update({ borders })} />
+	{/if}
 	<div
 		class="style-example"
 		style={`color:${value.color};background:${value.background || previewBackground || (theme === 'dark' ? '#1d2926' : '#ffffff')};font-size:${value.size}%;font-weight:${value.weight};font-style:${value.italic ? 'italic' : 'normal'}`}

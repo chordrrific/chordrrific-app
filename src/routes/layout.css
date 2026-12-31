@@ -407,9 +407,6 @@ button.danger {
 .viewer {
 	--viewer-comment-background: #ecefed;
 	--viewer-comment-border: #8c9b92;
-	--viewer-transpose-background: #eef4f0;
-	--viewer-transpose-border: #b6cbbb;
-	--viewer-transpose-color: #215540;
 	--viewer-chorus-background: #f0f5f2;
 	--viewer-chorus-border: #56806c;
 	--viewer-bridge-border: #91a59a;
@@ -880,10 +877,10 @@ button.danger {
 	max-width: 100%;
 	margin: 0.3rem 0 0.8rem;
 	padding: 0.2rem 0.5rem;
-	border: 1px solid var(--viewer-transpose-border);
+	border: 1px solid var(--accent);
 	border-radius: 0.3rem;
-	background: var(--viewer-transpose-background);
-	color: var(--viewer-transpose-color);
+	background: var(--soft);
+	color: var(--accent);
 	font-size: 0.9em;
 	overflow-wrap: anywhere;
 }
@@ -2853,9 +2850,6 @@ button.dialog-scrim.template-picker-scrim {
 :root[data-theme='dark'] .viewer {
 	--viewer-comment-background: #303b36;
 	--viewer-comment-border: #91a99b;
-	--viewer-transpose-background: #283c32;
-	--viewer-transpose-border: #648d73;
-	--viewer-transpose-color: #a4d5b5;
 	--viewer-chorus-background: #273b32;
 	--viewer-chorus-border: #83b99a;
 	--viewer-bridge-border: #91b9a0;
@@ -3473,4 +3467,39 @@ body:has(dialog[open]) .toast-stack {
 :root[data-theme='dark'] .viewer .chorus-reference a,
 :root[data-theme='dark'] .viewer .chorus-reference .section-label-suffix {
 	color: var(--song-dark-labelChorus-color);
+}
+
+/* Layout shared by the viewer and the presentation. Adjacent vertical margins collapse. */
+:root .viewer :is(.paragraph, .row.comment, .song-comment) {
+	margin-top: var(--block-margin-top);
+	margin-bottom: var(--block-margin-bottom);
+	padding-top: var(--block-pad-top);
+	padding-right: var(--block-pad-right);
+	padding-bottom: var(--block-pad-bottom);
+	padding-left: var(--block-pad-left);
+	border-top: var(--block-top-width) var(--block-top-style) var(--accent);
+	border-right: var(--block-right-width) var(--block-right-style) var(--accent);
+	border-bottom: var(--block-bottom-width) var(--block-bottom-style) var(--accent);
+	border-left: var(--block-left-width) var(--block-left-style) var(--accent);
+}
+:root .viewer .paragraph:is(.chorus, .bridge) {
+	padding-left: calc(var(--block-pad-left) + 1.25em);
+}
+:root .viewer .paragraph.recalled {
+	border-top-width: var(--block-top-recalled-width);
+	border-right-width: var(--block-right-recalled-width);
+	border-bottom-width: var(--block-bottom-recalled-width);
+	border-left-width: var(--block-left-recalled-width);
+	border-style: dashed;
+	position: relative;
+}
+:root .viewer .paragraph.recalled::after {
+	content: '';
+	position: absolute;
+	inset: 3px;
+	pointer-events: none;
+	border-top: var(--block-top-inner-width) dashed var(--accent);
+	border-right: var(--block-right-inner-width) dashed var(--accent);
+	border-bottom: var(--block-bottom-inner-width) dashed var(--accent);
+	border-left: var(--block-left-inner-width) dashed var(--accent);
 }

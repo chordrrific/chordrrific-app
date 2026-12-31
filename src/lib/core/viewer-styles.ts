@@ -20,6 +20,50 @@ export const viewerStyleKeys = [
 	'labelBridge'
 ] as const;
 export type ViewerStyleKey = (typeof viewerStyleKeys)[number];
+export const blockStyleKeys = [
+	'verse',
+	'chorus',
+	'bridge',
+	'commentStandard',
+	'commentItalic',
+	'commentBox'
+] as const;
+export type BlockStyleKey = (typeof blockStyleKeys)[number];
+export const blockSpacingLevels = ['normal', 'large', 'very-large', 'extra-large'] as const;
+export type BlockSpacing = (typeof blockSpacingLevels)[number];
+export const blockBorderStyles = ['off', 'thin', 'medium', 'thick', 'double'] as const;
+export type BlockBorderStyle = (typeof blockBorderStyles)[number];
+export const blockBorderSides = ['top', 'right', 'bottom', 'left'] as const;
+export type BlockBorderSide = (typeof blockBorderSides)[number];
+export type BlockBorders = Record<BlockBorderSide, BlockBorderStyle>;
+const spacingInRem: Record<BlockSpacing, number> = {
+	normal: 0,
+	large: 0.5,
+	'very-large': 1,
+	'extra-large': 2
+};
+const emptyBorders: BlockBorders = { top: 'off', right: 'off', bottom: 'off', left: 'off' };
+const defaultBorders: Record<BlockStyleKey, BlockBorders> = {
+	verse: { ...emptyBorders },
+	chorus: { ...emptyBorders, left: 'thick' },
+	bridge: { ...emptyBorders, left: 'medium' },
+	commentStandard: { ...emptyBorders },
+	commentItalic: { ...emptyBorders },
+	commentBox: { top: 'thin', right: 'thin', bottom: 'thin', left: 'thin' }
+};
+
+export function isBlockStyleKey(key: ViewerStyleKey): key is BlockStyleKey {
+	return blockStyleKeys.includes(key as BlockStyleKey);
+}
+
+export function blockSpacingIncrementRem(previous: BlockSpacing, next: BlockSpacing): number {
+	return Math.max(spacingInRem[previous], spacingInRem[next]);
+}
+
+export function nextBlockBorderStyle(style: BlockBorderStyle): BlockBorderStyle {
+	return blockBorderStyles[(blockBorderStyles.indexOf(style) + 1) % blockBorderStyles.length];
+}
+
 export const editorStyleKeys = [
 	'text',
 	'chord',
@@ -37,6 +81,8 @@ export type ViewerTextStyle = {
 	size: number;
 	weight: number;
 	italic: boolean;
+	spacing?: BlockSpacing;
+	borders?: BlockBorders;
 };
 export type ViewerLineStyle = {
 	color: string;
@@ -98,6 +144,10 @@ function textStyle(
 	return { color, background, size, weight, italic };
 }
 
+function blockStyle(style: ViewerTextStyle, key: BlockStyleKey): ViewerTextStyle {
+	return { ...style, spacing: 'normal', borders: { ...defaultBorders[key] } };
+}
+
 function themeStyles(
 	dark: boolean
 ): Omit<ViewerThemeStyles, 'palettePreset' | 'customPalette' | 'customStyleColors'> {
@@ -108,14 +158,20 @@ function themeStyles(
 		subtitle: textStyle(dark ? '#b7d5c3' : '#465e51', 120),
 		byline: textStyle(dark ? '#9eb4a5' : '#65756a', 95),
 		copyright: textStyle(dark ? '#9eb4a5' : '#65756a', 85),
-		verse: textStyle(ink),
-		chorus: textStyle(ink, 100, 400, dark ? '#273b32' : '#f0f5f2'),
-		bridge: textStyle(ink),
+		verse: blockStyle(textStyle(ink), 'verse'),
+		chorus: blockStyle(textStyle(ink, 100, 400, dark ? '#273b32' : '#f0f5f2'), 'chorus'),
+		bridge: blockStyle(textStyle(ink), 'bridge'),
 		chord: textStyle(accent, 100, 700),
 		annotation: textStyle(accent, 100, 700),
-		commentStandard: textStyle(ink, 100, 400, dark ? '#303b36' : '#ecefed'),
-		commentItalic: textStyle(ink, 100, 400, dark ? '#303b36' : '#ecefed', true),
-		commentBox: textStyle(ink),
+		commentStandard: blockStyle(
+			textStyle(ink, 100, 400, dark ? '#303b36' : '#ecefed'),
+			'commentStandard'
+		),
+		commentItalic: blockStyle(
+			textStyle(ink, 100, 400, dark ? '#303b36' : '#ecefed', true),
+			'commentItalic'
+		),
+		commentBox: blockStyle(textStyle(ink), 'commentBox'),
 		bisText: textStyle(dark ? '#e5eee9' : '#29433a', 95),
 		bisComment: textStyle(dark ? '#a9bdb3' : '#6a7b72', 78),
 		labelVerse: textStyle(accent, 95, 400, dark ? '#263a30' : '#e8ece9'),
@@ -514,11 +570,13 @@ export function cleanViewerStyles(value: unknown): ViewerStyles {
 		for (const key of viewerStyleKeys) {
 			const entry =
 				source[key] ?? (key === 'copyright' ? defaultViewerStyles[theme].copyright : undefined);
+			const block = isBlockStyleKey(key);
+			const allowedFields = block
+				? ['color', 'background', 'size', 'weight', 'italic', 'spacing', 'borders']
+				: ['color', 'background', 'size', 'weight', 'italic'];
 			if (
 				!object(entry) ||
-				Object.keys(entry).some(
-					(field) => !['color', 'background', 'size', 'weight', 'italic'].includes(field)
-				) ||
+				Object.keys(entry).some((field) => !allowedFields.includes(field)) ||
 				typeof entry.color !== 'string' ||
 				!hexColor.test(entry.color) ||
 				typeof entry.background !== 'string' ||
@@ -532,7 +590,28 @@ export function cleanViewerStyles(value: unknown): ViewerStyles {
 				typeof entry.italic !== 'boolean'
 			)
 				throw new ValidationError(`Invalid viewer style: ${theme}.${key}`);
-			styles[key] = { ...entry } as ViewerTextStyle;
+			if (block) {
+				const spacing = entry.spacing ?? 'normal';
+				const borders = entry.borders ?? defaultBorders[key];
+				if (
+					!blockSpacingLevels.includes(spacing as BlockSpacing) ||
+					!object(borders) ||
+					Object.keys(borders).some(
+						(side) => !blockBorderSides.includes(side as BlockBorderSide)
+					) ||
+					blockBorderSides.some(
+						(side) => !blockBorderStyles.includes(borders[side] as BlockBorderStyle)
+					)
+				)
+					throw new ValidationError(`Invalid block layout: ${theme}.${key}`);
+				styles[key] = {
+					...entry,
+					spacing: spacing as BlockSpacing,
+					borders: { ...borders }
+				} as ViewerTextStyle;
+			} else {
+				styles[key] = { ...entry } as ViewerTextStyle;
+			}
 		}
 		const line = source.bisLine;
 		if (
@@ -657,6 +736,10 @@ export function cleanViewerStyles(value: unknown): ViewerStyles {
 		dark.size = light.size;
 		dark.weight = light.weight;
 		dark.italic = light.italic;
+		if (isBlockStyleKey(key)) {
+			dark.spacing = light.spacing;
+			dark.borders = light.borders ? { ...light.borders } : undefined;
+		}
 	}
 	for (const key of editorStyleKeys) {
 		result.dark.editor[key].size = result.light.editor[key].size;
@@ -693,7 +776,11 @@ export function cloneViewerStyles(styles: ViewerStyles): ViewerStyles {
 				bisLine: source.customStyleColors.bisLine
 			}
 		};
-		for (const key of viewerStyleKeys) copy[key] = { ...source[key] };
+		for (const key of viewerStyleKeys)
+			copy[key] = {
+				...source[key],
+				...(source[key].borders ? { borders: { ...source[key].borders } } : {})
+			};
 		return copy;
 	};
 	return { light: cloneTheme(styles.light), dark: cloneTheme(styles.dark) };
