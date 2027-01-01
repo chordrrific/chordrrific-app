@@ -15,6 +15,11 @@ import {
 } from './transpose-presentation.js';
 import { ValidationError } from './validation.js';
 import { cleanViewerStyles, defaultViewerStyles, type ViewerStyles } from './viewer-styles.js';
+import {
+	cleanAutomaticNumberingPreferences,
+	defaultAutomaticNumberingPreferences,
+	type AutomaticNumberingPreferences
+} from './automatic-numbering.js';
 
 export const defaultBisMarkerTemplate = '%{chordrrific.bis.repeat|(x%{})|(bis)}';
 export const bisMetadataNames = new Set(['chordrrific.bis.label', 'chordrrific.bis.repeat']);
@@ -41,6 +46,7 @@ export interface UserPreferences extends TransposeDisplayPreferences {
 	extensionPosition: ExtensionPosition;
 	defaultInstrument: (typeof viewerInstruments)[number];
 	defaultChorusMode: (typeof chorusModes)[number];
+	automaticNumbering: AutomaticNumberingPreferences;
 	defaultChordsMode: ChordsMode;
 	defaultChordsSize: number;
 	defaultChordsRows: ChordsRows;
@@ -66,6 +72,7 @@ export const defaultUserPreferences: UserPreferences = {
 	extensionPosition: 'normal',
 	defaultInstrument: 'guitar',
 	defaultChorusMode: 'label',
+	automaticNumbering: defaultAutomaticNumberingPreferences,
 	defaultChordsMode: 'hidden',
 	defaultChordsSize: 100,
 	defaultChordsRows: 0,
@@ -116,6 +123,9 @@ export function cleanUserPreferencesPatch(
 				break;
 			case 'viewerStyles':
 				patch.viewerStyles = cleanViewerStyles(input[key]);
+				break;
+			case 'automaticNumbering':
+				patch.automaticNumbering = cleanAutomaticNumberingPreferences(input[key]);
 				break;
 			case 'defaultNotation':
 				if (!viewerNotations.some((value) => value === input[key]))

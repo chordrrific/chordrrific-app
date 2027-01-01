@@ -1,6 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { cleanViewerStyles, defaultViewerStyles } from '#lib/core/viewer-styles.js';
+import {
+	cleanAutomaticNumberingPreferences,
+	defaultAutomaticNumberingPreferences
+} from '#lib/core/automatic-numbering.js';
 import { db } from './db';
 
 const cookieName = 'chordrrific_session';
@@ -97,6 +101,9 @@ export async function readSession(event: RequestEvent): Promise<App.Locals['user
 		defaultChorusMode: session.user.defaultChorusMode as NonNullable<
 			App.Locals['user']
 		>['defaultChorusMode'],
+		automaticNumbering: session.user.automaticNumbering
+			? cleanAutomaticNumberingPreferences(session.user.automaticNumbering)
+			: defaultAutomaticNumberingPreferences,
 		defaultChordsMode: session.user.defaultChordsMode as NonNullable<
 			App.Locals['user']
 		>['defaultChordsMode'],

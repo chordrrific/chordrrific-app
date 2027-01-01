@@ -9,7 +9,13 @@
 	import { keyboardShortcuts } from '#lib/client/keyboard-shortcuts.js';
 	import { notifyTransient } from '#lib/client/notifications.js';
 	import { rememberPreferencesExpander } from '#lib/client/preferences-expander-state.js';
+	import { cloneAutomaticNumberingPreferences } from '#lib/client/automatic-numbering.js';
 	import { expandMetadataTemplate } from '#lib/core/metadata-template.js';
+	import {
+		automaticNumberFormats,
+		defaultAutomaticNumberingPreferences,
+		numberedSectionKinds
+	} from '#lib/core/automatic-numbering.js';
 	import {
 		transposeDisplayText,
 		transposeMetadataNames
@@ -179,6 +185,18 @@
 		expanded: 'chorusExpanded',
 		hidden: 'chorusHidden'
 	} as const;
+	const numberingSectionLabels = {
+		chorus: 'styleChorus',
+		verse: 'styleVerse',
+		bridge: 'styleBridge'
+	} as const;
+	const numberingFormatLabels = {
+		decimal: 'numberingDecimal',
+		roman: 'numberingRoman',
+		cardinal: 'numberingCardinal',
+		'ordinal-masculine': 'numberingOrdinalMasculine',
+		'ordinal-feminine': 'numberingOrdinalFeminine'
+	} as const;
 	const chordsModeLabels = {
 		hidden: 'chordsHidden',
 		above: 'chordsAbove',
@@ -207,6 +225,9 @@
 					extensionPosition: value.extensionPosition,
 					defaultInstrument: value.defaultInstrument,
 					defaultChorusMode: value.defaultChorusMode,
+					automaticNumbering: cloneAutomaticNumberingPreferences(
+						value.automaticNumbering ?? defaultAutomaticNumberingPreferences
+					),
 					defaultChordsMode: value.defaultChordsMode,
 					defaultChordsSize: value.defaultChordsSize,
 					defaultChordsRows: value.defaultChordsRows,
@@ -247,6 +268,7 @@
 			draft.minorChordDisplaySuffix !== saved.minorChordDisplaySuffix ||
 			draft.defaultInstrument !== saved.defaultInstrument ||
 			draft.defaultChorusMode !== saved.defaultChorusMode ||
+			JSON.stringify(draft.automaticNumbering) !== JSON.stringify(saved.automaticNumbering) ||
 			draft.defaultChordsMode !== saved.defaultChordsMode ||
 			draft.defaultChordsSize !== saved.defaultChordsSize ||
 			draft.defaultChordsRows !== saved.defaultChordsRows ||
@@ -465,7 +487,11 @@
 		return shape ? previewChords.map(() => [shape]) : [];
 	});
 	function reset() {
-		draft = { ...saved, viewerStyles: cloneViewerStyles(saved.viewerStyles) };
+		draft = {
+			...saved,
+			automaticNumbering: cloneAutomaticNumberingPreferences(saved.automaticNumbering),
+			viewerStyles: cloneViewerStyles(saved.viewerStyles)
+		};
 		message = '';
 		mobileMenuOpen = false;
 		openSelect = null;
@@ -486,10 +512,12 @@
 			const updated = await request<UserPreferences>('/api/auth/preferences', 'PATCH', value);
 			draft = {
 				...updated,
+				automaticNumbering: cloneAutomaticNumberingPreferences(updated.automaticNumbering),
 				viewerStyles: cloneViewerStyles(updated.viewerStyles)
 			};
 			saved = {
 				...updated,
+				automaticNumbering: cloneAutomaticNumberingPreferences(updated.automaticNumbering),
 				viewerStyles: cloneViewerStyles(updated.viewerStyles)
 			};
 			await refreshAll();
@@ -894,6 +922,31 @@
 						onOpenChange={(open) => (openSelect = open ? 'chorus' : null)}
 						onChange={(value) => (draft.defaultChorusMode = value)}
 					/>
+					<PreferenceGroup title={t($locale, 'automaticNumbering')}>
+						{#each numberedSectionKinds as kind (kind)}
+							<fieldset class="automatic-numbering-part">
+								<legend>{t($locale, numberingSectionLabels[kind])}</legend>
+								<label class="choice">
+									<input type="checkbox" bind:checked={draft.automaticNumbering[kind].enabled} />{t(
+										$locale,
+										'numberingEnabled'
+									)}
+								</label>
+								<label>
+									<span>{t($locale, 'numberingFormat')}</span>
+									<select bind:value={draft.automaticNumbering[kind].format}>
+										{#each automaticNumberFormats as format (format)}
+											<option value={format}>{t($locale, numberingFormatLabels[format])}</option>
+										{/each}
+									</select>
+								</label>
+								<label>
+									<span>{t($locale, 'numberingLabelSeparator')}</span>
+									<input type="text" bind:value={draft.automaticNumbering[kind].labelSeparator} />
+								</label>
+							</fieldset>
+						{/each}
+					</PreferenceGroup>
 					<PreferenceGroup title={t($locale, 'bisMarkerText')}>
 						<input
 							type="text"
@@ -1359,6 +1412,23 @@
 		align-items: center;
 		gap: 0.6rem;
 		font-size: 0.95rem;
+	}
+	.automatic-numbering-part {
+		display: grid;
+		gap: 0.65rem;
+		min-width: 0;
+		margin: 0;
+		padding: 0.7rem;
+		border: 1px solid var(--border, #dce6df);
+		border-radius: 0.5rem;
+	}
+	.automatic-numbering-part legend {
+		padding: 0 0.3rem;
+		font-weight: 600;
+	}
+	.automatic-numbering-part select,
+	.automatic-numbering-part input[type='text'] {
+		width: 100%;
 	}
 	.preference-slider output {
 		min-width: 5.5rem;

@@ -486,6 +486,10 @@ function attribute(value: string, name: string): string {
 	const match = new RegExp(`(?:^|\\s)${name}=(?:"([^"]*)"|'([^']*)'|([^\\s]+))`).exec(value);
 	return match?.[1] ?? match?.[2] ?? match?.[3] ?? '';
 }
+function labelOf(value: string): string {
+	const explicit = attribute(value, 'label');
+	return explicit || (!/(?:^|\s)[\w-]+\s*=/.test(value) ? value.trim() : '');
+}
 function plainNode(kind: AssistantKind, extras: Partial<AssistantNode> = {}): AssistantNode {
 	return { id: assistantId(), kind, ...extras };
 }
@@ -587,14 +591,14 @@ export function parseAssistantSong(content: string): AssistantSong {
 					continue;
 				}
 				const node = plainNode('bis', {
-					label: attribute(directive.value, 'label'),
+					label: labelOf(directive.value),
 					repeat: attribute(directive.value, 'repeat'),
 					children: []
 				});
 				target().push(node);
 				bisStack.push(node);
 			} else if (!bisStack.length) {
-				const node = plainNode(kind, { label: attribute(directive.value, 'label'), children: [] });
+				const node = plainNode(kind, { label: labelOf(directive.value), children: [] });
 				song.body.push(node);
 				section = node;
 			} else target().push(plainNode('manual', { name: directive.rawName, raw: line }));
@@ -609,7 +613,7 @@ export function parseAssistantSong(content: string): AssistantSong {
 		}
 		if (directive.name === 'chorus' && !bisStack.length) {
 			section = null;
-			song.body.push(plainNode('chorus-reference', { label: attribute(directive.value, 'label') }));
+			song.body.push(plainNode('chorus-reference', { label: labelOf(directive.value) }));
 			continue;
 		}
 		if (['comment', 'comment_italic', 'comment_box'].includes(directive.name)) {
@@ -668,7 +672,7 @@ function serializeNodes(nodes: AssistantNode[], depth = 0, separateBlocks = fals
 			continue;
 		}
 		if (node.kind === 'chorus-reference') {
-			result.push(`{chorus${node.label ? `: label="${safeAttribute(node.label)}"` : ''}}`);
+			result.push(`{chorus${node.label ? ` label="${safeAttribute(node.label)}"` : ''}}`);
 			continue;
 		}
 		if (node.kind === 'comment') {

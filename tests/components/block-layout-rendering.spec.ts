@@ -118,7 +118,8 @@ describe('CH-064: espaciado y bordes en Visor y presentación', () => {
 			'{start_of_bridge}\n[C]Puente\n{end_of_bridge}\n{comment_box: Recuadro}';
 		await show(content);
 		const normalVerse = getComputedStyle(element('.paragraph:not(.chorus):not(.bridge)'));
-		const normalTop = px(normalVerse.marginTop);
+		const normalVerseLabel = getComputedStyle(element('.section-label.label-verse'));
+		const normalTop = px(normalVerseLabel.marginTop);
 		const normalBottom = px(normalVerse.marginBottom);
 		expect(getComputedStyle(element('.paragraph.chorus')).borderLeftWidth).toBe('3px');
 		expect(getComputedStyle(element('.paragraph.bridge')).borderLeftWidth).toBe('2px');
@@ -131,7 +132,8 @@ describe('CH-064: espaciado y bordes en Visor y presentación', () => {
 		Object.assign(styles.dark.bridge, { borders: bridgeBorders });
 		await show(content, styles);
 		const verse = getComputedStyle(element('.paragraph:not(.chorus):not(.bridge)'));
-		expect(px(verse.marginTop)).toBe(normalTop + 16);
+		const verseLabel = getComputedStyle(element('.section-label.label-verse'));
+		expect(px(verseLabel.marginTop)).toBe(normalTop + 16);
 		expect(px(verse.marginBottom)).toBe(normalBottom + 16);
 		expect(getComputedStyle(element('.paragraph.chorus')).borderLeftColor).toBe('rgb(18, 52, 86)');
 		expect(getComputedStyle(element('.paragraph.bridge')).borderLeftColor).toBe('rgb(18, 52, 86)');

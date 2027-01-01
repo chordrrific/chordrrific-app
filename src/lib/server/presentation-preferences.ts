@@ -15,6 +15,7 @@ const visualKeys = [
 	'extensionPosition',
 	'defaultInstrument',
 	'defaultChorusMode',
+	'automaticNumbering',
 	'defaultChordsMode',
 	'defaultChordsSize',
 	'defaultChordsRows',
@@ -41,6 +42,8 @@ export function parsePresentationVisualPreferences(input: unknown): UserPreferen
 		if (record[key] !== undefined) picked[key] = record[key];
 	}
 	if (picked.viewerStyles === null) picked.viewerStyles = defaultUserPreferences.viewerStyles;
+	if (picked.automaticNumbering === null)
+		picked.automaticNumbering = defaultUserPreferences.automaticNumbering;
 	return { ...defaultUserPreferences, ...cleanUserPreferencesPatch(picked) };
 }
 

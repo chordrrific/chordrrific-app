@@ -31,6 +31,7 @@ model User {
   extensionPosition        String               @default("normal")
   defaultInstrument        String               @default("guitar")
   defaultChorusMode        String               @default("label")
+  automaticNumbering       Json                 @default("{\"chorus\":{\"enabled\":false,\"format\":\"decimal\",\"labelSeparator\":\" — \"},\"verse\":{\"enabled\":true,\"format\":\"decimal\",\"labelSeparator\":\" — \"},\"bridge\":{\"enabled\":false,\"format\":\"decimal\",\"labelSeparator\":\" — \"}}")
   defaultChordsMode        String               @default("hidden")
   defaultChordsSize        Int                  @default(100)
   defaultChordsRows        Int                  @default(0)

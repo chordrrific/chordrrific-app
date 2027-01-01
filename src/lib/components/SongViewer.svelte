@@ -6,6 +6,11 @@
 	import type { ChordDiagramShape } from '#lib/client/chord-diagram-types.js';
 	import { generalToneOffset } from '#lib/client/viewer-defaults.js';
 	import { blockLabelMarginTop, blockLayoutVariables } from '#lib/client/block-layout.js';
+	import {
+		displayChorusReferenceLabel,
+		displaySectionLabel,
+		numberPreviewBlocks
+	} from '#lib/client/automatic-numbering.js';
 	import { defaultUserPreferences, type UserPreferences } from '#lib/core/user-preferences.js';
 	import { viewerStyleVariables, type BlockStyleKey } from '#lib/core/viewer-styles.js';
 	import {
@@ -275,6 +280,7 @@
 				)
 			: null
 	);
+	let blockNumbers = $derived(numberPreviewBlocks(preview?.blocks ?? []));
 	let hasChords = $derived(preview?.hasChords ?? false);
 	let hasChorusReferences = $derived(preview?.hasChorusReferences ?? false);
 	let originalKey = $derived(preview?.originalKey ?? null);
@@ -815,6 +821,13 @@
 	sectionLabel: string | null = null,
 	outerSpacing?: string
 )}
+	{@const referenceLabel = displayChorusReferenceLabel(
+		targetSourceIndex,
+		sectionLabel,
+		blockNumbers,
+		preferences.automaticNumbering,
+		$locale
+	)}
 	<div
 		id={`${viewerId}-chorus-reference-${sourceIndex}`}
 		class="chorus-reference"
@@ -833,18 +846,15 @@
 				</svg>
 			</button>{/if}
 		{#if presentationOnly}<span>
-				<HighlightedText text={t($locale, 'chorusLabel')} query={shownQuery} />
+				<HighlightedText text={referenceLabel.heading} query={shownQuery} />
 			</span>{:else}<a
 				href={`#${viewerId}-section-${targetSourceIndex}`}
 				onclick={(event) => void followChorusReference(event, sourceIndex, targetSourceIndex)}
 			>
-				<HighlightedText text={t($locale, 'chorusLabel')} query={shownQuery} />
-			</a>{/if}
-		{#if sectionLabel}
-			<span class="section-label-suffix">
-				: <HighlightedText text={sectionLabel} query={shownQuery} />
-			</span>
-		{/if}
+				<HighlightedText text={referenceLabel.heading} query={shownQuery} />
+			</a>{/if}{#if referenceLabel.suffix}<span class="section-label-suffix">
+				<HighlightedText text={referenceLabel.suffix} query={shownQuery} />
+			</span>{/if}
 	</div>
 {/snippet}
 
@@ -1420,6 +1430,12 @@
 				{@render chordList('above')}
 				{#each preview.blocks as block, blockIndex (blockIndex)}
 					{#if block.kind === 'section'}
+						{@const displayLabel = displaySectionLabel(
+							block,
+							blockNumbers,
+							preferences.automaticNumbering,
+							$locale
+						)}
 						{@const sectionStyle =
 							block.section === 'chorus'
 								? 'chorus'
@@ -1427,7 +1443,7 @@
 									? 'bridge'
 									: 'verse'}
 						{@const attachedLabel =
-							(Boolean(block.label) && !block.recalled) ||
+							(Boolean(displayLabel) && !block.recalled) ||
 							(block.recalled && block.targetSourceIndex !== undefined)}
 						{@const outerTop = blockIndex === 0 ? 0 : 1}
 						{#if block.recalled && block.targetSourceIndex !== undefined}
@@ -1439,7 +1455,7 @@
 								attachedLabelStyle(sectionStyle, outerTop)
 							)}
 						{/if}
-						{#if block.label && !block.recalled}
+						{#if displayLabel && !block.recalled}
 							<div
 								class="section-label"
 								style={attachedLabelStyle(sectionStyle, outerTop)}
@@ -1447,7 +1463,7 @@
 								class:label-chorus={block.section === 'chorus'}
 								class:label-bridge={block.section === 'bridge'}
 							>
-								<HighlightedText text={block.label} query={shownQuery} />
+								<HighlightedText text={displayLabel} query={shownQuery} />
 							</div>
 						{/if}
 						<div

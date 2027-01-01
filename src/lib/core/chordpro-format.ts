@@ -69,6 +69,14 @@ const valueDirectives = new Set([
 ]);
 const rawEnvironments = new Set(['tab', 'abc', 'ly', 'svg', 'textblock']);
 const sectionEnvironments = new Set(['chorus', 'verse', 'bridge']);
+const labelDirectives = new Set([
+	'start_of_chorus',
+	'start_of_verse',
+	'start_of_bridge',
+	'chorus',
+	'x_chordrrific_start_of_bis'
+]);
+const labelAttribute = /(^|\s)label\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))/;
 export interface DirectiveSpan {
 	start: number;
 	end: number;
@@ -228,12 +236,27 @@ function canonicalize(line: string): string {
 			let value = token.value.replace(/^\s*:\s*|^\s+/, '').trim();
 			if (['comment', 'comment_italic', 'comment_box'].includes(name))
 				value = value.replaceAll('\\{', '{');
-			result +=
-				value && !identity(name)
-					? `{${name}: ${value}}`
-					: value
-						? `{${name} ${value}}`
-						: `{${name}}`;
+			if (labelDirectives.has(name)) {
+				const labelled = labelAttribute.exec(value);
+				if (labelled) {
+					const label = labelled[2] ?? labelled[3] ?? labelled[4];
+					value = value
+						.replace(labelAttribute, (_attribute, prefix: string) =>
+							label ? `${prefix}label="${label.replaceAll('"', '&quot;')}"` : ''
+						)
+						.trim();
+				} else if (value && !/^[\w-]+\s*=/.test(value)) {
+					value = `label="${value.replaceAll('"', '&quot;')}"`;
+				}
+				result += value ? `{${name} ${value}}` : `{${name}}`;
+			} else {
+				result +=
+					value && !identity(name)
+						? `{${name}: ${value}}`
+						: value
+							? `{${name} ${value}}`
+							: `{${name}}`;
+			}
 		}
 		cursor = token.end;
 	}

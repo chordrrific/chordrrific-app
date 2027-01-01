@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "automaticNumbering" JSONB NOT NULL DEFAULT '{"chorus":{"enabled":false,"format":"decimal","labelSeparator":" — "},"verse":{"enabled":true,"format":"decimal","labelSeparator":" — "},"bridge":{"enabled":false,"format":"decimal","labelSeparator":" — "}}';
